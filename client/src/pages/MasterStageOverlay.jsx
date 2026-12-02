@@ -5,6 +5,7 @@ import { AnimatePresence, motion, MotionConfig } from 'framer-motion'
 import { RotateCcw, Star, Radio } from 'lucide-react'
 import OverlayLayout from '../components/OverlayLayout'
 import { resolveStingerTiming } from '../lib/broadcastMotion'
+import { BroadcastBgmPlayer, getTrackMeta } from '../lib/broadcastAudio'
 import {
   COBALT,
   getSpeedWinners,
@@ -105,7 +106,18 @@ const DEFAULT_STAGE_STATE = {
     },
     ticker: { visible: false, text: 'SIRKUIT PANJAT TEBING SOLO RAYA 2026 — LIVE STREAMING RESMI', showSponsors: true },
     bumper: { visible: false, title: 'SEGERA DIMULAI', subtitle: 'Sirkuit Panjat Tebing Solo Raya 2026', countdownEndTime: null, showSponsors: true },
-    replay: { active: false, mode: 'replay', label: 'REPLAY', sublabel: '', speedLabel: 'SLOW-MO', savedPath: '', clipTimestamp: null, durationSec: 0 }
+    replay: { active: false, mode: 'replay', label: 'REPLAY', sublabel: '', speedLabel: 'SLOW-MO', savedPath: '', clipTimestamp: null, durationSec: 0 },
+    bgm: {
+      playing: false,
+      trackId: 'summit-horizon',
+      title: 'Summit Horizon',
+      artist: 'FPTI Broadcast Audio',
+      volume: 0.35,
+      customUrl: '',
+      showNowPlaying: true,
+      periodicSec: 45,
+      announceNonce: 0
+    }
   },
   stinger: {
     nonce: 0,
@@ -145,6 +157,11 @@ function MasterStageOverlay() {
   })
   const [flashEvent, setFlashEvent] = useState(null)
   const [activeStinger, setActiveStinger] = useState(null)
+  const [nowPlayingToast, setNowPlayingToast] = useState(null)
+  const bgmPlayerRef = useRef(null)
+  const nowPlayingTimerRef = useRef(null)
+  const lastBgmSignatureRef = useRef('')
+  const lastBgmNonceRef = useRef(0)
   const [instantSwap, setInstantSwap] = useState(false)
   const [sceneKey, setSceneKey] = useState(0)
   const [isLoadingData, setIsLoadingData] = useState(true)
@@ -300,15 +317,31 @@ function MasterStageOverlay() {
         })
       }
       prevReplayActiveRef.current = Boolean(nextState?.layers?.replay?.active)
-      setStageState((prev) => ({
-        ...prev,
-        ...nextState,
-        boulderRotation: { ...prev.boulderRotation, ...(nextState.boulderRotation || {}) },
-        branding: { ...prev.branding, ...(nextState.branding || {}) },
-        layers: { ...prev.layers, ...(nextState.layers || {}) },
-        stinger: { ...prev.stinger, ...(nextState.stinger || {}) }
-      }))
+      setStageState((prev) => {
+        const mergedLayers = { ...prev.layers }
+        if (nextState?.layers) {
+          for (const [k, v] of Object.entries(nextState.layers)) {
+            mergedLayers[k] = v && typeof v === 'object' ? { ...(prev.layers?.[k] || {}), ...v } : v
+          }
+        }
+        return {
+          ...prev,
+          ...nextState,
+          boulderRotation: { ...prev.boulderRotation, ...(nextState.boulderRotation || {}) },
+          branding: { ...prev.branding, ...(nextState.branding || {}) },
+          layers: mergedLayers,
+          stinger: { ...prev.stinger, ...(nextState.stinger || {}) }
+        }
+      })
     }
+
+    const onPreviewMessage = (event) => {
+      if (event.origin !== window.location.origin) return
+      if (event.data?.type === 'broadcast-preview-patch' && event.data.patch) {
+        applyStageState(event.data.patch, false)
+      }
+    }
+    window.addEventListener('message', onPreviewMessage)
 
     const triggerStingerCurtain = (stingerObj) => {
       if (!stingerObj) return 0
@@ -468,6 +501,7 @@ function MasterStageOverlay() {
       if (pendingSwapTimerRef.current) clearTimeout(pendingSwapTimerRef.current)
       if (replaySwapTimerRef.current) clearTimeout(replaySwapTimerRef.current)
       if (instantSwapRafRef.current) cancelAnimationFrame(instantSwapRafRef.current)
+      window.removeEventListener('message', onPreviewMessage)
       window.removeEventListener('obsSourceVisibleChanged', onObsChange)
       window.removeEventListener('obsSourceActiveChanged', onObsChange)
       socket.disconnect()
@@ -589,6 +623,56 @@ function MasterStageOverlay() {
     getActiveClimberForRoute
   ])
 
+  const splitTwoLowerThirds = useMemo(() => {
+    if (effectiveCategory !== 'boulder' || stageState.layoutMode !== 'split-2' || !climbers.length) {
+      return []
+    }
+    const routes = (stageState.splitRoutes || [1, 2]).slice(0, 2)
+    return routes
+      .map((routeNum, idx) => {
+        const active = getActiveClimberForRoute(routeNum)
+        let targetClimber = active?.climber || null
+        let targetScore = active?.score || null
+        let isStandby = false
+
+        if (!targetClimber) {
+          // In Bergantian / waiting state, show the next/standby climber for this wall
+          const fallback = climbers[(idx + Number(routeNum) - 1) % climbers.length] || climbers[0]
+          if (fallback) {
+            targetClimber = fallback
+            targetScore = (boulderRouteScores[routeNum] || {})[fallback.id] || null
+            isStandby = true
+          }
+        }
+        if (!targetClimber) return null
+
+        const lbEntry = boulderLeaderboard.find((l) => Number(l.id) === Number(targetClimber.id))
+        const totalTops = (lbEntry?.scores || []).filter((s) => s.isTop).length
+        const totalZones = (lbEntry?.scores || []).filter((s) => s.isZone).length
+        const totalAttempts = (lbEntry?.scores || []).reduce((acc, score) => acc + boulderAttempts(score), 0)
+
+        return {
+          routeNumber: routeNum,
+          isStandby,
+          climber: targetClimber,
+          score: targetScore,
+          totalScore: lbEntry?.totalScore || 0,
+          totalTops: lbEntry ? totalTops : (targetScore?.reached_top ? 1 : 0),
+          totalZones: lbEntry ? totalZones : (targetScore?.reached_zone ? 1 : 0),
+          totalAttempts: lbEntry ? totalAttempts : boulderAttempts(targetScore)
+        }
+      })
+      .filter(Boolean)
+  }, [
+    effectiveCategory,
+    stageState.layoutMode,
+    stageState.splitRoutes,
+    climbers,
+    boulderRouteScores,
+    boulderLeaderboard,
+    getActiveClimberForRoute
+  ])
+
   const { layers, layoutMode, branding } = stageState
   const isFrameMode = layoutMode === 'frame-leaderboard'
   const isObservationMode = layoutMode === 'observation'
@@ -618,6 +702,73 @@ function MasterStageOverlay() {
   )
   const showsSplitHud = !isFrameMode && (layers.splitHud?.visible || isSplitView) && layoutMode !== 'single' && !isObservationMode
   const hasHeader = Boolean(layers.headerBar?.visible)
+
+  // Background Music (No-Copyright) + Occasional Now-Playing Screen Pill
+  const bgmLayer = layers.bgm || DEFAULT_STAGE_STATE.layers.bgm
+  const bgmPlaying = Boolean(bgmLayer.playing)
+  const bgmTrackId = bgmLayer.trackId || 'summit-horizon'
+  const bgmVolume = bgmLayer.volume ?? 0.35
+  const bgmCustomUrl = bgmLayer.customUrl || ''
+  const bgmShowNowPlaying = bgmLayer.showNowPlaying !== false
+  const bgmPeriodicSec = Math.max(15, Number(bgmLayer.periodicSec) || 45)
+  const bgmAnnounceNonce = Number(bgmLayer.announceNonce || 0)
+
+  const triggerNowPlaying = useCallback((meta) => {
+    if (nowPlayingTimerRef.current) clearTimeout(nowPlayingTimerRef.current)
+    setNowPlayingToast({
+      key: `${meta.id}-${Date.now()}`,
+      title: meta.title,
+      artist: meta.artist
+    })
+    nowPlayingTimerRef.current = setTimeout(() => {
+      setNowPlayingToast(null)
+      nowPlayingTimerRef.current = null
+    }, 6500)
+  }, [])
+
+  useEffect(() => {
+    const isEmbeddedPreview = typeof window !== 'undefined' && window.self !== window.top
+    if (!isEmbeddedPreview) {
+      if (!bgmPlayerRef.current) {
+        bgmPlayerRef.current = new BroadcastBgmPlayer()
+      }
+      if (bgmPlaying) {
+        bgmPlayerRef.current.start(bgmTrackId, bgmVolume, bgmCustomUrl)
+      } else {
+        bgmPlayerRef.current.stop()
+      }
+    }
+
+    const meta = getTrackMeta(bgmTrackId, bgmLayer.title, bgmCustomUrl)
+    const sig = `${bgmPlaying}|${bgmTrackId}|${bgmCustomUrl}`
+    const nonceChanged = bgmAnnounceNonce > 0 && bgmAnnounceNonce !== lastBgmNonceRef.current
+
+    if (nonceChanged) {
+      lastBgmNonceRef.current = bgmAnnounceNonce
+      triggerNowPlaying(meta)
+    } else if (bgmPlaying && bgmShowNowPlaying && sig !== lastBgmSignatureRef.current) {
+      triggerNowPlaying(meta)
+    } else if (!bgmPlaying) {
+      setNowPlayingToast(null)
+    }
+    lastBgmSignatureRef.current = sig
+  }, [bgmPlaying, bgmTrackId, bgmVolume, bgmCustomUrl, bgmLayer.title, bgmShowNowPlaying, bgmAnnounceNonce, triggerNowPlaying])
+
+  useEffect(() => {
+    if (!bgmPlaying || !bgmShowNowPlaying) return undefined
+    const meta = getTrackMeta(bgmTrackId, bgmLayer.title, bgmCustomUrl)
+    const interval = setInterval(() => {
+      triggerNowPlaying(meta)
+    }, bgmPeriodicSec * 1000)
+    return () => clearInterval(interval)
+  }, [bgmPlaying, bgmShowNowPlaying, bgmTrackId, bgmLayer.title, bgmCustomUrl, bgmPeriodicSec, triggerNowPlaying])
+
+  useEffect(() => {
+    return () => {
+      if (bgmPlayerRef.current) bgmPlayerRef.current.stop()
+      if (nowPlayingTimerRef.current) clearTimeout(nowPlayingTimerRef.current)
+    }
+  }, [])
   const roundPhase = stageState.boulderRotation?.roundPhase || 'climbing'
   const autoRoundBadge = normalizeRoundLabel(branding?.roundBadge || (effectiveCategory === 'speed'
     ? stageState.speedRound || competition?.status || 'QUALIFICATION'
@@ -874,41 +1025,66 @@ function MasterStageOverlay() {
               ) : (
                 <motion.div
                   key="boulder-lt-wrap"
-                  initial={{ y: 70, opacity: 0 }}
+                  initial={{ y: 50, opacity: 0 }}
                   animate={{ y: 0, opacity: 1 }}
-                  exit={{ y: 70, opacity: 0 }}
-                  transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+                  exit={{ y: 50, opacity: 0 }}
+                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                   className={`fixed broadcast-left broadcast-right z-20 flex flex-col items-center gap-2 ${layers.ticker?.visible ? 'broadcast-stage-with-ticker' : 'broadcast-bottom'}`}
                 >
-                  <div className="w-full max-w-6xl flex items-center gap-2">
+                  <div className={`w-full ${layoutMode === 'split-2' && splitTwoLowerThirds.length === 2 ? '' : 'max-w-6xl'} flex items-center gap-2`}>
                     <CategoryBannerPill label={autoCategoryBanner} />
                     <RoundBadgePill round={autoRoundBadge} />
                     <RoundPhasePill phase={roundPhase} />
                   </div>
-                  {focusedBoulderData && (
-                    <div className="w-full max-w-6xl"><SoloRayaBoulderLowerThird
-                      climber={focusedBoulderData.climber}
-                      score={focusedBoulderData.score}
-                      totalTops={focusedBoulderData.totalTops}
-                      totalZones={focusedBoulderData.totalZones}
-                      totalAttempts={focusedBoulderData.totalAttempts}
-                      totalScore={focusedBoulderData.totalScore}
-                      routeNumber={focusedBoulderData.routeNumber}
-                      competitionId={effectiveCompetitionId}
-                      variant={layers.lowerThird?.variant || 'lt-default'}
-                      flashEvent={isReplay ? null : flashEvent}
-                      categoryLabel={autoCategoryBanner}
-                      roundLabel={autoRoundBadge}
-                      showRouteBadge
-                    /></div>
+                  {layoutMode === 'split-2' && splitTwoLowerThirds.length === 2 ? (
+                    <div className="w-full grid grid-cols-2 gap-4 items-end">
+                      {splitTwoLowerThirds.map((slot) => (
+                        <div key={`split-lt-${slot.routeNumber}`} className="w-full min-w-0">
+                          <SoloRayaBoulderLowerThird
+                            climber={slot.climber}
+                            score={slot.score}
+                            totalTops={slot.totalTops}
+                            totalZones={slot.totalZones}
+                            totalAttempts={slot.totalAttempts}
+                            totalScore={slot.totalScore}
+                            routeNumber={slot.routeNumber}
+                            competitionId={effectiveCompetitionId}
+                            variant={layers.lowerThird?.variant || 'lt-default'}
+                            flashEvent={isReplay ? null : flashEvent}
+                            categoryLabel={autoCategoryBanner}
+                            roundLabel={autoRoundBadge}
+                            showRouteBadge
+                            compact
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    focusedBoulderData && (
+                      <div className="w-full max-w-6xl"><SoloRayaBoulderLowerThird
+                        climber={focusedBoulderData.climber}
+                        score={focusedBoulderData.score}
+                        totalTops={focusedBoulderData.totalTops}
+                        totalZones={focusedBoulderData.totalZones}
+                        totalAttempts={focusedBoulderData.totalAttempts}
+                        totalScore={focusedBoulderData.totalScore}
+                        routeNumber={focusedBoulderData.routeNumber}
+                        competitionId={effectiveCompetitionId}
+                        variant={layers.lowerThird?.variant || 'lt-default'}
+                        flashEvent={isReplay ? null : flashEvent}
+                        categoryLabel={autoCategoryBanner}
+                        roundLabel={autoRoundBadge}
+                        showRouteBadge
+                      /></div>
+                    )
                   )}
                 </motion.div>
               )
             )}
           </AnimatePresence>
 
-          {/* 10. UNIFIED BLOCKING SLATE / MODAL OVERLAY (mode="wait" prevents overlapping modals) */}
-          <AnimatePresence mode="wait">
+          {/* 10. UNIFIED BLOCKING SLATE / MODAL OVERLAY */}
+          <AnimatePresence>
             {activeModalKey === 'leaderboard' && (
               <motion.div
                 key="stage-leaderboard"
@@ -1029,6 +1205,46 @@ function MasterStageOverlay() {
           <AnimatePresence>
             {layers.ticker?.visible && !hasBlockingModal && (
               <BroadcastTickerBar ticker={layers.ticker} sponsors={sponsors} />
+            )}
+          </AnimatePresence>
+
+          {/* 12. OCCASIONAL NOW PLAYING MUSIC PILL */}
+          <AnimatePresence>
+            {nowPlayingToast && (
+              <motion.div
+                key={nowPlayingToast.key}
+                initial={{ opacity: 0, x: -36, scale: 0.96 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={{ opacity: 0, x: -24, scale: 0.97 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                className={`fixed left-8 z-30 pointer-events-none ${
+                  layers.ticker?.visible ? 'bottom-16' : 'bottom-8'
+                }`}
+              >
+                <div className="flex items-center gap-3 rounded-xl border border-sky-400/40 bg-[#041029]/95 px-4 py-2.5 text-white shadow-[0_14px_34px_rgba(2,8,28,0.65)]">
+                  <div className="flex items-end gap-[3px] h-5 px-1.5 py-1 rounded-md bg-sky-500/20 border border-sky-400/30">
+                    <span className="w-[3px] h-2 bg-sky-300 rounded-full animate-pulse" />
+                    <span className="w-[3px] h-3.5 bg-emerald-300 rounded-full animate-pulse" style={{ animationDelay: '150ms' }} />
+                    <span className="w-[3px] h-2.5 bg-sky-400 rounded-full animate-pulse" style={{ animationDelay: '300ms' }} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-black uppercase tracking-[0.16em] text-sky-300">
+                        Sedang Diputar
+                      </span>
+                      <span className="rounded bg-emerald-500/20 border border-emerald-400/35 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-300">
+                        No Copyright
+                      </span>
+                    </div>
+                    <div className="text-sm font-black tracking-tight text-white truncate max-w-[340px]">
+                      {nowPlayingToast.title}
+                    </div>
+                    <div className="text-[11px] font-medium text-slate-300 truncate max-w-[340px]">
+                      {nowPlayingToast.artist}
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
             )}
           </AnimatePresence>
           </div>
@@ -1333,7 +1549,9 @@ function SplitScreenHud({
           const hasTop = slotData?.score?.reached_top === 1 || slotData?.score?.reached_top === true
           const hasZone = slotData?.score?.reached_zone === 1 || slotData?.score?.reached_zone === true
           const isDuplicatedByLowerThird =
-            category === 'boulder' && hasLowerThird && Number(routeNum) === Number(focusedRoute)
+            category === 'boulder' &&
+            hasLowerThird &&
+            (Number(routeNum) === Number(focusedRoute) || (layoutMode === 'split-2' && idx < 2))
           const slotFlash =
             flashEvent?.discipline === 'boulder' && Number(flashEvent?.routeNumber) === Number(routeNum)
               ? flashEvent

@@ -5583,7 +5583,18 @@
             },
             ticker: { visible: false, text: 'SIRKUIT PANJAT TEBING SOLO RAYA 2026 — LIVE STREAMING RESMI', showSponsors: true },
             bumper: { visible: false, title: 'SEGERA DIMULAI', subtitle: 'Sirkuit Panjat Tebing Solo Raya 2026', countdownEndTime: null, showSponsors: true },
-            replay: { active: false, mode: 'replay', label: 'REPLAY', sublabel: '', metricLabel: '', speedLabel: 'SLOW-MO', savedPath: '', clipTimestamp: null, durationSec: 0, recapCurrent: 0, recapTotal: 0 }
+            replay: { active: false, mode: 'replay', label: 'REPLAY', sublabel: '', metricLabel: '', speedLabel: 'SLOW-MO', savedPath: '', clipTimestamp: null, durationSec: 0, recapCurrent: 0, recapTotal: 0 },
+            bgm: {
+                playing: false,
+                trackId: 'summit-horizon',
+                title: 'Summit Horizon',
+                artist: 'FPTI Broadcast Audio',
+                volume: 0.35,
+                customUrl: '',
+                showNowPlaying: true,
+                periodicSec: 45,
+                announceNonce: 0
+            }
         },
         stinger: {
             nonce: 0,

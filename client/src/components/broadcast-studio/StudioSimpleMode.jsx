@@ -11,16 +11,21 @@ import {
   Medal,
   Minimize2,
   Monitor,
+  Music,
   Palette,
   Pause,
   Play,
   Radio,
   RotateCcw,
   Sparkles,
+  Square,
   Tv,
   Users,
+  Volume2,
+  VolumeX,
   Zap
 } from 'lucide-react'
+import { NO_COPYRIGHT_TRACKS } from '../../lib/broadcastAudio'
 
 const SCENE_TEMPLATES = [
   { id: 'opening', label: 'Opening', sub: 'Layar pembuka', icon: Clapperboard },
@@ -84,10 +89,17 @@ export function StudioSimpleMode({
   onStartBreakCountdown,
   tickerDraft = '',
   onChangeTickerDraft,
-  onUpdateTicker
+  onUpdateTicker,
+  bgmMonitorLocal = false,
+  onToggleBgmMonitorLocal
 }) {
   const activeBgClass = BACKGROUNDS.find(([id]) => id === monitorBg)?.[2] || BACKGROUNDS[0][2]
   const isBoulder = stageState?.activeCategory !== 'speed'
+  const bgm = stageState?.layers?.bgm || {}
+  const bgmPlaying = Boolean(bgm.playing)
+  const bgmTrackId = bgm.trackId || 'summit-horizon'
+  const bgmVolume = Math.round((bgm.volume ?? 0.35) * 100)
+  const bgmShowNowPlaying = bgm.showNowPlaying !== false
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
@@ -435,6 +447,133 @@ export function StudioSimpleMode({
                 </button>
               )
             })}
+          </div>
+        </section>
+
+        {/* 5. Musik Latar (No Copyright) & Info Lagu di Layar */}
+        <section className="rounded-xl border border-white/[0.08] bg-[#0F172A] p-3.5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-white flex items-center gap-1.5">
+              <Music size={14} className="text-sky-400" /> 5. Musik Latar (No Copyright)
+            </h2>
+            <div className="flex items-center gap-1.5">
+              {onToggleBgmMonitorLocal && (
+                <button
+                  type="button"
+                  onClick={onToggleBgmMonitorLocal}
+                  title="Dengarkan musik di perangkat ini juga"
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold cursor-pointer ${
+                    bgmMonitorLocal
+                      ? 'border-sky-400/50 bg-sky-500/20 text-sky-200'
+                      : 'border-white/10 bg-[#101828] text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {bgmMonitorLocal ? <Volume2 size={12} /> : <VolumeX size={12} />}
+                  {bgmMonitorLocal ? 'Monitor ON' : 'Monitor OFF'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const track = NO_COPYRIGHT_TRACKS.find((t) => t.id === bgmTrackId) || NO_COPYRIGHT_TRACKS[0]
+                  onUpdateStage({
+                    layers: {
+                      bgm: {
+                        ...bgm,
+                        playing: !bgmPlaying,
+                        trackId: track.id,
+                        title: track.title,
+                        artist: track.artist
+                      }
+                    }
+                  })
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white cursor-pointer ${
+                  bgmPlaying ? 'bg-[#E11D23] hover:bg-red-500' : 'bg-emerald-600 hover:bg-emerald-500'
+                }`}
+              >
+                {bgmPlaying ? <Square size={12} /> : <Play size={12} />}
+                {bgmPlaying ? 'Stop Musik' : 'Putar Musik'}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <select
+              value={bgmTrackId}
+              onChange={(e) => {
+                const track = NO_COPYRIGHT_TRACKS.find((t) => t.id === e.target.value) || NO_COPYRIGHT_TRACKS[0]
+                onUpdateStage({
+                  layers: {
+                    bgm: {
+                      ...bgm,
+                      trackId: track.id,
+                      title: track.title,
+                      artist: track.artist,
+                      customUrl: ''
+                    }
+                  }
+                })
+              }}
+              className="w-full rounded-lg border border-white/15 bg-[#070B14] px-2.5 py-2 text-xs text-slate-100"
+            >
+              {NO_COPYRIGHT_TRACKS.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title} — {t.genre}
+                </option>
+              ))}
+            </select>
+
+            <div className="flex items-center gap-2 rounded-lg border border-white/10 bg-[#101828] px-2.5 py-1.5">
+              <Volume2 size={13} className="text-slate-400 shrink-0" />
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={bgmVolume}
+                onChange={(e) => {
+                  const vol = Number(e.target.value) / 100
+                  onUpdateStage({ layers: { bgm: { ...bgm, volume: vol } } })
+                }}
+                className="w-full accent-[#167BFF]"
+              />
+              <span className="text-[11px] font-bold text-slate-300 tabular-nums w-9 text-right">
+                {bgmVolume}%
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={bgmShowNowPlaying}
+                onChange={(e) =>
+                  onUpdateStage({
+                    layers: { bgm: { ...bgm, showNowPlaying: e.target.checked } }
+                  })
+                }
+                className="accent-[#167BFF]"
+              />
+              Munculkan judul lagu sesekali di layar (tiap 45 dtk)
+            </label>
+
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateStage({
+                  layers: {
+                    bgm: {
+                      ...bgm,
+                      announceNonce: Number(bgm.announceNonce || 0) + 1
+                    }
+                  }
+                })
+              }
+              className="rounded-lg border border-sky-400/40 bg-sky-500/15 hover:bg-sky-500/25 px-2.5 py-1 text-[11px] font-bold text-sky-200 cursor-pointer"
+            >
+              ♫ Tampilkan Lagu Sekarang
+            </button>
           </div>
         </section>
       </div>

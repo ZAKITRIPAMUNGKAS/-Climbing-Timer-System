@@ -171,13 +171,14 @@ export function SoloRayaBoulderLowerThird({
   variant = 'lt-default',
   flashEvent = null,
   categoryLabel,
-  roundLabel
+  roundLabel,
+  compact = false
 }) {
   if (!climber) return null
   const identityKey = `${variant}-${competitionId || 'c'}-${routeNumber || 'r'}-${climber.id ?? climber.name}`
 
   return (
-    <AnimatePresence mode="wait" initial={true}>
+    <AnimatePresence initial={true}>
       <motion.div
         key={identityKey}
         className="relative w-full"
@@ -200,6 +201,7 @@ export function SoloRayaBoulderLowerThird({
             routeNumber={routeNumber}
             showRouteBadge={showRouteBadge}
             flashEvent={flashEvent}
+            compact={compact}
           />
         )}
       </motion.div>
@@ -207,7 +209,7 @@ export function SoloRayaBoulderLowerThird({
   )
 }
 
-function DefaultLowerThird({ climber, score, totalTops, totalZones, totalAttempts, totalScore, routeNumber, showRouteBadge, flashEvent }) {
+function DefaultLowerThird({ climber, score, totalTops, totalZones, totalAttempts, totalScore, routeNumber, showRouteBadge, flashEvent, compact = false }) {
   const route = resolveRouteState(score)
   const stats = [
     ['TOP', totalTops ?? Number(route.hasTop)],
@@ -232,16 +234,17 @@ function DefaultLowerThird({ climber, score, totalTops, totalZones, totalAttempt
         <BroadcastPlate tone="obsidian" className="broadcast-boulder-lower">
           <BibBlock climber={climber} />
           <NameLockup climber={climber} routeNumber={routeNumber} showRouteBadge={showRouteBadge} />
-          <dl className="broadcast-stats !pr-0">
+          <dl className={`broadcast-stats !pr-0 ${compact ? '!px-1.5' : ''}`}>
             {stats.map(([label, value], i) => (
               <motion.div
                 key={label}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: BUILD.statsStart + i * BUILD.statsStep, duration: BUILD.stat, ease: EASE.data }}
+                className={compact ? '!min-w-[56px] !px-2' : ''}
               >
-                <dt className="opacity-70 !text-sm">{label}</dt>
-                <dd className="bc-data"><TickValue value={value} /></dd>
+                <dt className={`opacity-70 ${compact ? '!text-[11px]' : '!text-sm'}`}>{label}</dt>
+                <dd className={`bc-data ${compact ? '!text-[22px]' : ''}`}><TickValue value={value} /></dd>
               </motion.div>
             ))}
             {/* Live current-route cell — the ONLY cell that changes colour */}
@@ -249,10 +252,10 @@ function DefaultLowerThird({ climber, score, totalTops, totalZones, totalAttempt
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: BUILD.statsStart + stats.length * BUILD.statsStep, duration: BUILD.stat, ease: EASE.data }}
-              className={`relative overflow-hidden !min-w-[96px] transition-colors duration-300 ${routeTone}`}
+              className={`relative overflow-hidden transition-colors duration-300 ${compact ? '!min-w-[74px] !px-2' : '!min-w-[96px]'} ${routeTone}`}
             >
-              <dt className="!text-sm opacity-80">B{routeNumber || 1}</dt>
-              <dd className="bc-data !text-[22px] whitespace-nowrap"><TickValue value={route.label} /></dd>
+              <dt className={`${compact ? '!text-[11px]' : '!text-sm'} opacity-80`}>B{routeNumber || 1}</dt>
+              <dd className={`bc-data whitespace-nowrap ${compact ? '!text-[18px]' : '!text-[22px]'}`}><TickValue value={route.label} /></dd>
               {route.key !== 'att' && (
                 <span
                   key={`sheen-${route.key}`}

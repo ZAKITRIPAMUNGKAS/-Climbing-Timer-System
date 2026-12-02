@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { io } from '../utils/realtimeSocket'
+import { BroadcastBgmPlayer } from '../lib/broadcastAudio'
 import {
   Radio,
   Tv,
@@ -359,6 +360,8 @@ function BroadcastControlPage() {
   const [stingerSpeed, setStingerSpeed] = useState('normal')
   const [stingerAccent, setStingerAccent] = useState('cobalt')
   const [stingerAutoOnLayout, setStingerAutoOnLayout] = useState(true)
+  const [bgmMonitorLocal, setBgmMonitorLocal] = useState(true)
+  const bgmMonitorPlayerRef = useRef(null)
   const [brandingDraft, setBrandingDraft] = useState(DEFAULT_STAGE_STATE.branding)
   const [introDraft, setIntroDraft] = useState(DEFAULT_STAGE_STATE.layers.introSlate)
   const [sponsorShowcaseDraft, setSponsorShowcaseDraft] = useState(DEFAULT_STAGE_STATE.layers.sponsorShowcase)
@@ -595,16 +598,65 @@ function BroadcastControlPage() {
       .catch(() => setBoulderClimbers([]))
   }, [stageState.activeCategory, stageState.competitionId])
 
-  const emitUpdate = useCallback((patch) => {
-    socketRef.current?.emit('broadcast:update', patch)
+  const postPreviewPatch = useCallback((patch) => {
+    try {
+      const frames = document.querySelectorAll('iframe')
+      frames.forEach((frame) => {
+        if (frame.contentWindow && (frame.src || '').includes('/stage')) {
+          frame.contentWindow.postMessage({ type: 'broadcast-preview-patch', patch }, window.location.origin)
+        }
+      })
+    } catch {}
   }, [])
 
+  const emitUpdate = useCallback((patch) => {
+    if (patch && typeof patch === 'object') {
+      setStageState((prev) => {
+        const mergedLayers = { ...prev.layers }
+        if (patch.layers) {
+          for (const [k, v] of Object.entries(patch.layers)) {
+            mergedLayers[k] = v && typeof v === 'object' ? { ...(prev.layers?.[k] || {}), ...v } : v
+          }
+        }
+        return {
+          ...prev,
+          ...(patch.activeCategory !== undefined ? { activeCategory: patch.activeCategory } : {}),
+          ...(patch.competitionId !== undefined ? { competitionId: patch.competitionId } : {}),
+          ...(patch.speedRound !== undefined ? { speedRound: patch.speedRound } : {}),
+          ...(patch.layoutMode !== undefined ? { layoutMode: patch.layoutMode } : {}),
+          ...(patch.boulderFormat !== undefined ? { boulderFormat: patch.boulderFormat } : {}),
+          ...(patch.boulderFocusMode !== undefined ? { boulderFocusMode: patch.boulderFocusMode } : {}),
+          ...(patch.boulderFocusRoute !== undefined ? { boulderFocusRoute: patch.boulderFocusRoute } : {}),
+          ...(patch.boulderFocusClimberId !== undefined ? { boulderFocusClimberId: patch.boulderFocusClimberId } : {}),
+          layers: mergedLayers
+        }
+      })
+    }
+    if (patch && !patch._triggerStinger) {
+      postPreviewPatch(patch)
+    }
+    socketRef.current?.emit('broadcast:update', patch)
+  }, [postPreviewPatch])
+
   const toggleLayer = useCallback((layerName, explicitVisible = undefined) => {
+    setStageState((prev) => {
+      const current = Boolean(prev.layers?.[layerName]?.visible)
+      const nextVisible = explicitVisible !== undefined ? Boolean(explicitVisible) : !current
+      const patch = { layers: { [layerName]: { visible: nextVisible } } }
+      postPreviewPatch(patch)
+      return {
+        ...prev,
+        layers: {
+          ...prev.layers,
+          [layerName]: { ...(prev.layers?.[layerName] || {}), visible: nextVisible }
+        }
+      }
+    })
     socketRef.current?.emit('broadcast:toggle-layer', {
       layer: layerName,
       visible: explicitVisible
     })
-  }, [])
+  }, [postPreviewPatch])
 
   const triggerStinger = useCallback((override = {}) => {
     socketRef.current?.emit('broadcast:trigger-stinger', {
@@ -717,11 +769,23 @@ function BroadcastControlPage() {
   }, [obsConnected, obsScenes, stageState.obsSettings])
 
   // Handle layout switching (+ clear blocking slates + optional atomic Stinger + OBS scene sync)
-  const handleSelectLayout = async (mode) => {
+  const handleSelectLayout = async (mode, withStinger = Boolean(stingerAutoOnLayout)) => {
     const splitActive = mode === 'split-2' || mode === 'split-3' || mode === 'split-4' || mode === 'pip-leaderboard'
-    const willTriggerStinger = Boolean(stingerAutoOnLayout && stageState.layoutMode !== mode)
+    const willTriggerStinger = Boolean(withStinger && stageState.layoutMode !== mode)
+    const previewPatch = {
+      layoutMode: mode,
+      layers: {
+        splitHud: { visible: splitActive },
+        introSlate: { visible: false },
+        bumper: { visible: false, countdownEndTime: null },
+        podium: { visible: false },
+        leaderboard: { visible: false },
+        startList: { visible: false },
+        sponsorShowcase: { visible: false }
+      }
+    }
 
-    // Optimistic UI update so layout button highlight stays steady without flickering
+    // Optimistic UI + instant preview iframe update
     setStageState((prev) => ({
       ...prev,
       layoutMode: mode,
@@ -736,18 +800,10 @@ function BroadcastControlPage() {
         sponsorShowcase: { ...(prev.layers?.sponsorShowcase || {}), visible: false }
       }
     }))
+    postPreviewPatch(previewPatch)
 
     emitUpdate({
-      layoutMode: mode,
-      layers: {
-        splitHud: { visible: splitActive },
-        introSlate: { visible: false },
-        bumper: { visible: false, countdownEndTime: null },
-        podium: { visible: false },
-        leaderboard: { visible: false },
-        startList: { visible: false },
-        sponsorShowcase: { visible: false }
-      },
+      ...previewPatch,
       ...(willTriggerStinger
         ? {
             _triggerStinger: {
@@ -1345,11 +1401,28 @@ function BroadcastControlPage() {
   }, [previewSceneId, studioScenes, stageState.branding?.eventSubtitle, activeClimberSample])
 
   const applySceneLive = async (sceneId, withTransition = false) => {
+    const applyOptimisticPatch = (patch) => {
+      setStageState((prev) => {
+        const mergedLayers = { ...prev.layers }
+        if (patch.layers) {
+          for (const [k, v] of Object.entries(patch.layers)) {
+            mergedLayers[k] = { ...(prev.layers?.[k] || {}), ...v }
+          }
+        }
+        return {
+          ...prev,
+          ...(patch.layoutMode ? { layoutMode: patch.layoutMode } : {}),
+          layers: mergedLayers
+        }
+      })
+      emitUpdate(patch)
+    }
+
     if (withTransition) {
       triggerStinger()
     }
     if (sceneId === 'opening') {
-      emitUpdate({
+      applyOptimisticPatch({
         layers: {
           introSlate: { visible: true },
           bumper: { visible: false },
@@ -1362,7 +1435,7 @@ function BroadcastControlPage() {
       return
     }
     if (sceneId === 'break') {
-      emitUpdate({
+      applyOptimisticPatch({
         layers: {
           bumper: {
             visible: true,
@@ -1370,36 +1443,43 @@ function BroadcastControlPage() {
             subtitle: bumperSubtitleDraft || 'Sirkuit Panjat Tebing Solo Raya 2026'
           },
           introSlate: { visible: false },
-          podium: { visible: false }
+          podium: { visible: false },
+          leaderboard: { visible: false },
+          startList: { visible: false },
+          sponsorShowcase: { visible: false }
         }
       })
       return
     }
     if (sceneId === 'closing') {
-      emitUpdate({
+      applyOptimisticPatch({
         layers: {
           podium: { visible: true },
           introSlate: { visible: false },
           bumper: { visible: false },
-          leaderboard: { visible: false }
+          leaderboard: { visible: false },
+          startList: { visible: false },
+          sponsorShowcase: { visible: false }
         }
       })
       return
     }
     if (sceneId === 'leaderboard') {
-      emitUpdate({
+      applyOptimisticPatch({
         layoutMode: 'frame-leaderboard',
         layers: {
           leaderboard: { visible: true },
           introSlate: { visible: false },
           bumper: { visible: false },
-          podium: { visible: false }
+          podium: { visible: false },
+          startList: { visible: false },
+          sponsorShowcase: { visible: false }
         }
       })
       return
     }
     if (sceneId === 'single-athlete') {
-      emitUpdate({
+      applyOptimisticPatch({
         layoutMode: 'single',
         layers: {
           lowerThird: { visible: true },
@@ -1407,6 +1487,8 @@ function BroadcastControlPage() {
           bumper: { visible: false },
           leaderboard: { visible: false },
           podium: { visible: false },
+          startList: { visible: false },
+          sponsorShowcase: { visible: false },
           splitHud: { visible: false }
         }
       })
@@ -1701,6 +1783,30 @@ function BroadcastControlPage() {
     ? 'Podium Juara'
     : null
 
+  useEffect(() => {
+    const bgm = stageState.layers?.bgm
+    if (!bgmMonitorPlayerRef.current) {
+      bgmMonitorPlayerRef.current = new BroadcastBgmPlayer()
+    }
+    if (bgmMonitorLocal && bgm?.playing) {
+      bgmMonitorPlayerRef.current.start(bgm.trackId || 'summit-horizon', bgm.volume ?? 0.35, bgm.customUrl || '')
+    } else {
+      bgmMonitorPlayerRef.current.stop()
+    }
+  }, [
+    bgmMonitorLocal,
+    stageState.layers?.bgm?.playing,
+    stageState.layers?.bgm?.trackId,
+    stageState.layers?.bgm?.volume,
+    stageState.layers?.bgm?.customUrl
+  ])
+
+  useEffect(() => {
+    return () => {
+      if (bgmMonitorPlayerRef.current) bgmMonitorPlayerRef.current.stop()
+    }
+  }, [])
+
   return (
     <div
       className={
@@ -1775,9 +1881,9 @@ function BroadcastControlPage() {
             const mapped = sceneId === 'split-2' || sceneId === 'split-4' ? 'split-screen' : sceneId
             setPreviewSceneId(mapped)
             if (sceneId === 'split-2' || sceneId === 'split-4') {
-              handleSelectLayout(sceneId)
+              handleSelectLayout(sceneId, false)
             } else {
-              applySceneLive(sceneId, Boolean(stingerAutoOnLayout))
+              applySceneLive(sceneId, false)
             }
           }}
           stageState={stageState}
@@ -1798,6 +1904,8 @@ function BroadcastControlPage() {
           tickerDraft={tickerDraft}
           onChangeTickerDraft={setTickerDraft}
           onUpdateTicker={(text) => emitUpdate({ layers: { ticker: { text, visible: true } } })}
+          bgmMonitorLocal={bgmMonitorLocal}
+          onToggleBgmMonitorLocal={() => setBgmMonitorLocal((v) => !v)}
         />
       )}
 
