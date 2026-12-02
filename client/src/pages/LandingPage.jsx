@@ -1,8 +1,61 @@
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { Link, useNavigate } from 'react-router-dom'
-import { ChevronRight, Clock, Calendar, Users, Newspaper, Trophy, MapPin, Mail, Phone, Instagram, Facebook } from 'lucide-react'
+import {
+  ChevronRight,
+  Calendar,
+  Users,
+  Trophy,
+  MapPin,
+  Mail,
+  Phone,
+  Instagram,
+  Youtube,
+  Timer,
+  Award,
+  ArrowRight
+} from 'lucide-react'
 import './LandingPage.css'
+
+function SectionEyebrow({ label, showLine = false }) {
+  return (
+    <div className="inline-flex items-center gap-2.5 mb-2">
+      <span className="text-[#EF4444] font-black text-sm leading-none select-none">/</span>
+      <span className="text-[11px] font-bold tracking-[0.2em] text-zinc-300 uppercase">
+        {label}
+      </span>
+      {showLine && <span className="hidden sm:inline-block w-12 h-[1.5px] bg-[#EF4444]/80 ml-1" />}
+    </div>
+  )
+}
+
+function MountainBackdrop({ className = '' }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 1440 220"
+      preserveAspectRatio="none"
+      className={`pointer-events-none select-none ${className}`}
+    >
+      <path
+        fill="currentColor"
+        d="M0 220 L0 165 L130 95 L255 155 L395 65 L550 145 L720 48 L890 138 L1060 72 L1215 142 L1340 88 L1440 135 L1440 220 Z"
+      />
+    </svg>
+  )
+}
+
+function formatNewsDate(article) {
+  const raw = article?.date || article?.published_at || article?.created_at
+  if (!raw) return 'Terbaru'
+  const parsed = new Date(raw)
+  if (Number.isNaN(parsed.getTime())) return String(raw)
+  return new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+  }).format(parsed)
+}
 
 function LandingPage() {
   const navigate = useNavigate()
@@ -13,51 +66,46 @@ function LandingPage() {
   const [daysUntil, setDaysUntil] = useState(null)
   const [loading, setLoading] = useState(true)
 
-  // Helper function to parse Indonesian date
   const parseIndonesianDate = (dateStr) => {
     if (!dateStr) return null
-    
+
     const monthMap = {
-      'januari': 0, 'februari': 1, 'maret': 2, 'april': 3, 'mei': 4, 'juni': 5,
-      'juli': 6, 'agustus': 7, 'september': 8, 'oktober': 9, 'november': 10, 'desember': 11
+      januari: 0, februari: 1, maret: 2, april: 3, mei: 4, juni: 5,
+      juli: 6, agustus: 7, september: 8, oktober: 9, november: 10, desember: 11
     }
-    
-    // Try to parse format like "15 Desember 2024"
+
     const parts = dateStr.toLowerCase().trim().split(/\s+/)
     if (parts.length >= 3) {
-      const day = parseInt(parts[0])
+      const day = parseInt(parts[0], 10)
       const monthName = parts[1]
-      const year = parseInt(parts[2])
-      
-      if (monthMap[monthName] !== undefined && !isNaN(day) && !isNaN(year)) {
+      const year = parseInt(parts[2], 10)
+
+      if (monthMap[monthName] !== undefined && !Number.isNaN(day) && !Number.isNaN(year)) {
         const date = new Date(year, monthMap[monthName], day)
-        // Validate the date
         if (date.getDate() === day && date.getMonth() === monthMap[monthName] && date.getFullYear() === year) {
           return date
         }
       }
     }
-    
-    // Try ISO format (YYYY-MM-DD)
+
     const isoDate = new Date(dateStr)
-    if (!isNaN(isoDate.getTime())) {
+    if (!Number.isNaN(isoDate.getTime())) {
       return isoDate
     }
-    
+
     return null
   }
 
-  // Helper function to calculate days until event
   const calculateDaysUntil = (eventDate) => {
     if (!eventDate) return null
-    
+
     const today = new Date()
     today.setHours(0, 0, 0, 0)
     eventDate.setHours(0, 0, 0, 0)
-    
+
     const diffTime = eventDate - today
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
-    
+
     return diffDays >= 0 ? diffDays : null
   }
 
@@ -69,30 +117,32 @@ function LandingPage() {
           fetch('/api/schedules'),
           fetch('/api/news')
         ])
-        const athletesData = await athletesRes.json()
-        const schedulesData = await schedulesRes.json()
-        const newsData = await newsRes.json()
-        
-        setAthletes(athletesData.slice(0, 3)) // Ambil 3 pertama untuk preview
-        setSchedules(schedulesData.slice(0, 3)) // Ambil 3 pertama untuk preview
-        setNews(newsData.slice(0, 3)) // Ambil 3 pertama untuk preview
-        
-        // Find next upcoming event
-        const upcomingEvents = schedulesData.filter(e => e.status === 'upcoming')
+        const athletesData = athletesRes.ok ? await athletesRes.json() : []
+        const schedulesData = schedulesRes.ok ? await schedulesRes.json() : []
+        const newsData = newsRes.ok ? await newsRes.json() : []
+
+        const safeAthletes = Array.isArray(athletesData) ? athletesData : []
+        const safeSchedules = Array.isArray(schedulesData) ? schedulesData : []
+        const safeNews = Array.isArray(newsData) ? newsData : []
+
+        setAthletes(safeAthletes.slice(0, 3))
+        setSchedules(safeSchedules.slice(0, 3))
+        setNews(safeNews.slice(0, 3))
+
+        const upcomingEvents = safeSchedules.filter((e) => e.status === 'upcoming')
         if (upcomingEvents.length > 0) {
-          // Sort by date to get the nearest one
-          const sortedEvents = upcomingEvents.sort((a, b) => {
+          const sortedEvents = [...upcomingEvents].sort((a, b) => {
             const dateA = parseIndonesianDate(a.date)
             const dateB = parseIndonesianDate(b.date)
             if (!dateA) return 1
             if (!dateB) return -1
             return dateA - dateB
           })
-          
+
           const nearestEvent = sortedEvents[0]
           const eventDate = parseIndonesianDate(nearestEvent.date)
           const days = calculateDaysUntil(eventDate)
-          
+
           setNextEvent(nearestEvent)
           setDaysUntil(days)
         }
@@ -106,119 +156,166 @@ function LandingPage() {
   }, [])
 
   return (
-    <div className="bg-rich-black min-h-screen text-off-white font-body selection:bg-crimson selection:text-white">
+    <div className="bg-[#111114] min-h-screen text-[#F5F5F5] font-body selection:bg-[#DC2626] selection:text-white overflow-x-hidden">
       {/* --- HERO SECTION --- */}
-      <section id="home" className="relative h-screen flex items-center justify-center overflow-hidden">
-        {/* Background Image Overlay */}
-        <div 
-          className="absolute inset-0 bg-cover bg-center"
-          style={{
-            backgroundImage: "url('/beranda.jpeg')"
-          }}
+      <section id="home" className="relative min-h-[620px] lg:min-h-[86vh] flex items-center overflow-hidden pt-20 pb-16 sm:pb-24">
+        {/* Background Photo + Editorial Vignette */}
+        <div
+          className="absolute inset-0 bg-cover bg-right sm:bg-center"
+          style={{ backgroundImage: "url('/hero-landing.jpg')" }}
         >
-          <div className="absolute inset-0 bg-gradient-to-t from-rich-black via-rich-black/70 to-transparent"></div>
-          <div className="absolute inset-0 bg-black/40"></div>
+          <div className="absolute inset-0 bg-gradient-to-r from-[#0F0F13]/95 via-[#0F0F13]/65 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#141417] via-transparent to-[#0E0E12]/55" />
         </div>
 
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-center md:text-left pt-24 sm:pt-28 md:pt-32 pb-20">
-          <motion.div 
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8 }}
-          >
-            <h2 className="text-goldenrod font-bold tracking-[0.2em] text-xs sm:text-sm mb-3 sm:mb-4 uppercase">Federasi Panjat Tebing Indonesia</h2>
-            <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-heading font-extrabold leading-tight mb-4 sm:mb-6">
-              Raih Puncak <br className="hidden sm:block" />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-white via-gray-200 to-gray-500">
-                Tanpa Batas
-              </span>
-            </h1>
-            <p className="text-gray-400 text-base sm:text-lg max-w-xl mx-auto md:mx-0 mb-8 sm:mb-10 leading-relaxed px-4 sm:px-0">
-              Wadah resmi pengembangan atlet panjat tebing di Kabupaten Karanganyar. 
-              Membentuk karakter tangguh, disiplin, dan berprestasi.
-            </p>
-            
-            <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center md:justify-start px-4 sm:px-0">
-              <Link 
-                to="/jadwal"
-                className="px-6 sm:px-8 py-3 sm:py-4 bg-crimson text-white font-bold rounded hover:bg-red-700 transition-all flex items-center justify-center gap-2 group text-sm sm:text-base"
-              >
-                Lihat Jadwal Lomba
-                <ChevronRight size={18} className="sm:w-5 sm:h-5 group-hover:translate-x-1 transition-transform" />
-              </Link>
-              <Link 
-                to="/atlet"
-                className="px-6 sm:px-8 py-3 sm:py-4 border border-white/20 text-white font-bold rounded hover:bg-white/10 transition-all backdrop-blur-sm text-sm sm:text-base"
-              >
-                Profil Atlet
-              </Link>
-            </div>
-          </motion.div>
-        </div>
+        {/* Subtle Mountain Ridge Transition at bottom of Hero */}
+        <MountainBackdrop className="absolute bottom-0 left-0 right-0 w-full h-24 sm:h-32 text-[#141417]/95 z-10" />
 
-        {/* Floating Stats Card */}
-        {nextEvent && daysUntil !== null && (
-          <motion.div 
-            initial={{ opacity: 0, x: 50 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.5, duration: 0.8 }}
-            className="hidden lg:block absolute bottom-10 lg:bottom-20 right-4 lg:right-20 bg-white/5 backdrop-blur-xl border border-white/10 p-4 lg:p-6 rounded-2xl w-56 lg:w-64 shadow-2xl"
-          >
-            <div className="flex items-center gap-4 mb-4 border-b border-white/10 pb-4">
-              <div className="bg-goldenrod p-2 rounded-lg text-black">
-                <Calendar size={20}/>
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative z-20">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
+            {/* Hero Copy */}
+            <motion.div
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7 }}
+              className="lg:col-span-8 text-center lg:text-left"
+            >
+              <div className="flex justify-center lg:justify-start">
+                <SectionEyebrow label="Federasi Panjat Tebing Indonesia" showLine />
               </div>
-              <div>
-                <p className="text-xs text-gray-400 uppercase">Event Selanjutnya</p>
-                <p className="font-bold text-sm line-clamp-2">{nextEvent.title}</p>
+
+              <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-[64px] font-heading font-black italic leading-[1.03] tracking-tight mb-5">
+                <span className="block text-white">Raih Puncak</span>
+                <span className="block text-[#FBBF24]">Tanpa Batas</span>
+              </h1>
+
+              <p className="text-zinc-300/90 text-sm sm:text-base max-w-xl mx-auto lg:mx-0 mb-8 leading-relaxed">
+                Wadah resmi pengembangan atlet panjat tebing di Kabupaten Karanganyar.
+                Membentuk karakter tangguh, disiplin, dan berprestasi di tingkat daerah,
+                nasional, hingga internasional.
+              </p>
+
+              <div className="flex flex-col sm:flex-row gap-3.5 justify-center lg:justify-start">
+                <Link
+                  to="/jadwal"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-gradient-to-r from-[#DC2626] to-[#B91C1C] hover:brightness-110 text-white font-bold rounded-lg shadow-lg shadow-red-600/30 transition-all group text-sm"
+                >
+                  <span>Lihat Jadwal Lomba</span>
+                  <ChevronRight size={17} className="group-hover:translate-x-1 transition-transform" />
+                </Link>
+                <Link
+                  to="/atlet"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-[#16161B]/80 hover:bg-[#1F1F26] border border-amber-400/45 hover:border-amber-400 text-white font-bold rounded-lg backdrop-blur-sm transition-all text-sm"
+                >
+                  <Users size={16} className="text-amber-400" />
+                  <span>Profil Atlet</span>
+                </Link>
               </div>
-            </div>
-            <div className="flex justify-between items-end">
-              <div className="text-3xl font-bold text-crimson">{daysUntil}</div>
-              <div className="text-sm text-gray-400 mb-1">
-                {daysUntil === 0 ? 'Hari ini' : daysUntil === 1 ? 'Hari lagi' : 'Hari lagi'}
-              </div>
-            </div>
-          </motion.div>
-        )}
+            </motion.div>
+
+            {/* Floating Next Event Card */}
+            {nextEvent && daysUntil !== null && (
+              <motion.div
+                initial={{ opacity: 0, x: 32 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.3, duration: 0.7 }}
+                className="lg:col-span-4 flex justify-center lg:justify-end"
+              >
+                <Link
+                  to="/jadwal"
+                  className="group w-full max-w-[300px] bg-[#141418]/85 hover:bg-[#18181E]/95 backdrop-blur-xl border border-red-500/30 hover:border-red-500/50 rounded-2xl p-5 shadow-2xl transition-all"
+                >
+                  <div className="flex items-start gap-3.5 pb-4 border-b border-white/10">
+                    <div className="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center flex-shrink-0 shadow-md shadow-amber-500/20">
+                      <Calendar size={19} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold tracking-[0.16em] text-zinc-400 uppercase">
+                        Event Selanjutnya
+                      </p>
+                      <p className="font-heading font-extrabold text-sm text-white uppercase leading-snug line-clamp-2 mt-0.5">
+                        {nextEvent.title}
+                      </p>
+                      {nextEvent.location && (
+                        <p className="text-xs text-zinc-400 mt-1 truncate">{nextEvent.location}</p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="pt-3.5 flex items-center justify-between">
+                    <div className="flex items-baseline gap-2.5">
+                      <span className="text-3xl font-black text-[#EF4444] tabular-nums">{daysUntil}</span>
+                      <span className="text-xs font-medium text-zinc-300">
+                        {daysUntil === 0 ? 'Hari ini' : 'Hari lagi'}
+                      </span>
+                    </div>
+                    <span className="w-7 h-7 rounded-full bg-white/10 group-hover:bg-amber-400 group-hover:text-slate-950 flex items-center justify-center text-zinc-200 transition-colors">
+                      <ChevronRight size={15} />
+                    </span>
+                  </div>
+                </Link>
+              </motion.div>
+            )}
+          </div>
+        </div>
       </section>
 
       {/* --- TENTANG SECTION --- */}
-      <section id="about" className="py-12 sm:py-16 md:py-20 bg-gunmetal">
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8">
+      <section id="about" className="relative py-14 sm:py-18 bg-[#141417] border-t border-white/5 overflow-hidden">
+        <MountainBackdrop className="absolute bottom-0 left-0 right-0 w-full h-36 text-white/[0.03]" />
+
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           <motion.div
-            initial={{ opacity: 0, y: 30 }}
+            initial={{ opacity: 0, y: 24 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.6 }}
-            className="max-w-4xl mx-auto text-center"
+            className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center"
           >
-            <div className="flex justify-center mb-4 sm:mb-6">
-              <img 
-                src="/logo.jpeg" 
-                alt="FPTI Karanganyar" 
-                className="w-24 h-24 sm:w-32 sm:h-32 rounded-full object-cover border-4 border-goldenrod/50 shadow-[0_0_30px_rgba(255,193,7,0.3)]"
-              />
+            {/* Crest + About Text */}
+            <div className="lg:col-span-7 flex flex-col sm:flex-row items-center sm:items-start gap-6 sm:gap-8">
+              <div className="flex flex-col items-center flex-shrink-0">
+                <div className="w-28 h-28 rounded-full p-1 bg-gradient-to-br from-amber-400 via-red-500 to-amber-500 shadow-[0_0_32px_rgba(245,158,11,0.22)]">
+                  <img
+                    src="/logo.jpeg"
+                    alt="FPTI Karanganyar"
+                    className="w-full h-full rounded-full object-cover bg-[#111114]"
+                  />
+                </div>
+                <span className="mt-2.5 text-[10px] font-bold tracking-[0.2em] text-zinc-400 uppercase">
+                  Karanganyar
+                </span>
+              </div>
+
+              <div className="sm:border-l sm:border-white/10 sm:pl-7 text-center sm:text-left">
+                <SectionEyebrow label="Tentang Kami" />
+                <h2 className="text-2xl sm:text-3xl font-heading font-extrabold text-white mb-3">
+                  FPTI Karanganyar
+                </h2>
+                <p className="text-zinc-300/90 text-sm leading-relaxed">
+                  FPTI Karanganyar adalah komunitas panjat tebing yang berdedikasi untuk
+                  mengembangkan olahraga panjat tebing di wilayah Karanganyar dan sekitarnya.
+                  Kami menyediakan fasilitas, pelatihan, dan sistem timer profesional untuk
+                  mendukung kegiatan kompetisi dan latihan panjat tebing.
+                </p>
+              </div>
             </div>
-            <h3 className="text-crimson font-bold uppercase tracking-widest text-xs sm:text-sm mb-2">Tentang Kami</h3>
-            <h2 className="text-3xl sm:text-4xl md:text-5xl font-heading font-bold mb-4 sm:mb-6">FPTI Karanganyar</h2>
-            <p className="text-gray-400 text-base sm:text-lg leading-relaxed mb-6 sm:mb-8 px-4 sm:px-0">
-              FPTI Karanganyar adalah komunitas panjat tebing yang berdedikasi untuk mengembangkan 
-              olahraga panjat tebing di wilayah Karanganyar dan sekitarnya. Kami menyediakan fasilitas, 
-              pelatihan, dan sistem timer profesional untuk mendukung kegiatan kompetisi dan latihan panjat tebing.
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-8 mt-8 sm:mt-12">
-              <div className="text-center">
-                <div className="text-4xl font-bold text-crimson mb-2">50+</div>
-                <div className="text-gray-400">Atlet Aktif</div>
+
+            {/* 3 Stat Cards */}
+            <div className="lg:col-span-5 grid grid-cols-3 gap-3 sm:gap-4">
+              <div className="rounded-2xl bg-[#19191E] border border-red-500/30 p-4 sm:p-5 text-center shadow-lg">
+                <Users size={22} className="mx-auto mb-2.5 text-[#EF4444]" />
+                <div className="text-2xl sm:text-3xl font-black text-white tabular-nums">50+</div>
+                <div className="text-[11px] sm:text-xs text-zinc-400 mt-1">Atlet Aktif</div>
               </div>
-              <div className="text-center">
-                <div className="text-4xl font-bold text-goldenrod mb-2">20+</div>
-                <div className="text-gray-400">Kejuaraan</div>
+              <div className="rounded-2xl bg-[#19191E] border border-amber-400/35 p-4 sm:p-5 text-center shadow-lg">
+                <Trophy size={22} className="mx-auto mb-2.5 text-amber-400" />
+                <div className="text-2xl sm:text-3xl font-black text-white tabular-nums">20+</div>
+                <div className="text-[11px] sm:text-xs text-zinc-400 mt-1">Kejuaraan</div>
               </div>
-              <div className="text-center">
-                <div className="text-4xl font-bold text-crimson mb-2">10+</div>
-                <div className="text-gray-400">Tahun Pengalaman</div>
+              <div className="rounded-2xl bg-[#19191E] border border-red-500/30 p-4 sm:p-5 text-center shadow-lg">
+                <Calendar size={22} className="mx-auto mb-2.5 text-[#EF4444]" />
+                <div className="text-2xl sm:text-3xl font-black text-white tabular-nums">10+</div>
+                <div className="text-[11px] sm:text-xs text-zinc-400 mt-1 leading-tight">Tahun Pengalaman</div>
               </div>
             </div>
           </motion.div>
@@ -226,58 +323,85 @@ function LandingPage() {
       </section>
 
       {/* --- ATLET SECTION --- */}
-      <section id="athletes" className="py-12 sm:py-16 md:py-20 bg-rich-black">
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 mb-8 sm:mb-12">
+      <section id="athletes" className="relative py-14 sm:py-18 bg-[#111114] border-t border-white/5 overflow-hidden">
+        <MountainBackdrop className="absolute top-0 left-0 right-0 w-full h-32 text-white/[0.025]" />
+
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 mb-8">
             <div>
-              <h3 className="text-crimson font-bold uppercase tracking-widest text-xs sm:text-sm mb-2">Squad Kami</h3>
-              <h2 className="text-3xl sm:text-4xl font-heading font-bold">Atlet Berprestasi</h2>
+              <SectionEyebrow label="Squad Kami" />
+              <h2 className="text-2xl sm:text-3xl font-heading font-extrabold text-white">
+                Atlet Berprestasi
+              </h2>
             </div>
-            <Link 
+            <Link
               to="/atlet"
-              className="text-sm border-b border-goldenrod text-goldenrod pb-1 hover:text-white hover:border-white transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-amber-400 hover:text-amber-300 transition-colors"
             >
-              Lihat Semua
+              <span>Lihat Semua Atlet</span>
+              <ArrowRight size={15} />
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
             {loading ? (
-              <div className="col-span-3 text-center text-gray-400 py-10">Memuat data...</div>
+              Array.from({ length: 3 }, (_, idx) => (
+                <div
+                  key={`ath-skel-${idx}`}
+                  className="h-[340px] rounded-2xl border border-white/10 bg-[#19191E] p-5 flex flex-col justify-end gap-3"
+                >
+                  <div className="skeleton-shimmer-dark h-6 w-28 rounded-md" />
+                  <div className="skeleton-shimmer-dark h-7 w-3/4 rounded-md" />
+                </div>
+              ))
             ) : athletes.length === 0 ? (
-              <div className="col-span-3 text-center text-gray-400 py-10">Belum ada data atlet</div>
+              <div className="col-span-full text-center text-zinc-400 py-10 rounded-2xl border border-white/10 bg-[#19191E]">
+                Belum ada data atlet
+              </div>
             ) : (
               athletes.map((athlete, index) => (
-              <motion.div
-                key={athlete.id}
-                initial={{ opacity: 0, y: 30 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: index * 0.1, duration: 0.6 }}
-                className="group relative h-[300px] sm:h-[350px] md:h-[400px] rounded-xl overflow-hidden cursor-pointer"
-              >
-                <img 
-                  src={athlete.image && athlete.image.startsWith('http') ? athlete.image : (athlete.image ? athlete.image : 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="800" height="600"%3E%3Crect fill="%23E11D23" width="800" height="600"/%3E%3Ctext fill="%23FFFFFF" font-family="Arial" font-size="24" x="50%25" y="50%25" text-anchor="middle" dominant-baseline="middle"%3ENo Image%3C/text%3E%3C/svg%3E')}
-                  alt={athlete.name}
-                  className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  loading="lazy"
-                  onError={(e) => {
-                    // Fallback ke SVG placeholder jika gambar gagal load
-                    e.target.src = `data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="800" height="600"%3E%3Crect fill="%23E11D23" width="800" height="600"/%3E%3Ctext fill="%23FFFFFF" font-family="Arial" font-size="20" x="50%25" y="50%25" text-anchor="middle" dominant-baseline="middle"%3E${encodeURIComponent(athlete.name)}%3C/text%3E%3C/svg%3E`;
-                  }}
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black via-black/60 to-transparent"></div>
-                
-                <div className="absolute bottom-0 left-0 w-full p-6 translate-y-4 group-hover:translate-y-0 transition-transform duration-300">
-                  <span className="bg-goldenrod text-black text-xs font-bold px-2 py-1 rounded mb-2 inline-block">
-                    {athlete.category}
-                  </span>
-                  <h3 className="text-2xl font-heading font-bold text-white mb-1">{athlete.name}</h3>
-                  <p className="text-gray-300 text-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                    {athlete.achievement || 'Tidak ada prestasi'}
-                  </p>
-                </div>
-              </motion.div>
+                <motion.div
+                  key={athlete.id}
+                  initial={{ opacity: 0, y: 24 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ delay: index * 0.08, duration: 0.5 }}
+                  onClick={() => navigate('/atlet')}
+                  className="group relative h-[340px] rounded-2xl border border-white/10 hover:border-amber-400/40 bg-[#19191E] overflow-hidden cursor-pointer shadow-xl transition-colors"
+                >
+                  <img
+                    src={
+                      athlete.image && athlete.image.startsWith('http')
+                        ? athlete.image
+                        : athlete.image
+                        ? athlete.image
+                        : `data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="800" height="600"%3E%3Crect fill="%2319191E" width="800" height="600"/%3E%3Ctext fill="%23F5F5F5" font-family="Arial" font-size="24" x="50%25" y="50%25" text-anchor="middle" dominant-baseline="middle"%3E${encodeURIComponent(athlete.name)}%3C/text%3E%3C/svg%3E`
+                    }
+                    alt={athlete.name}
+                    className="absolute inset-0 w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
+                    loading="lazy"
+                    onError={(e) => {
+                      e.target.src = `data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="800" height="600"%3E%3Crect fill="%2319191E" width="800" height="600"/%3E%3Ctext fill="%23F5F5F5" font-family="Arial" font-size="20" x="50%25" y="50%25" text-anchor="middle" dominant-baseline="middle"%3E${encodeURIComponent(athlete.name)}%3C/text%3E%3C/svg%3E`
+                    }}
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#0D0D10] via-[#0D0D10]/45 to-transparent" />
+
+                  <div className="absolute bottom-0 left-0 right-0 p-5">
+                    <span className="inline-flex items-center gap-1.5 bg-[#FBBF24] text-slate-950 text-[11px] font-extrabold px-2.5 py-1 rounded-md shadow-sm">
+                      <Award size={12} />
+                      <span>{athlete.category || 'Atlet FPTI'}</span>
+                    </span>
+                    <h3 className="text-xl font-heading font-extrabold text-white mt-2.5 leading-snug">
+                      {athlete.name}
+                    </h3>
+                    <div className="w-8 h-0.5 bg-[#EF4444] mt-2 transition-all duration-300 group-hover:w-14" />
+                    {athlete.achievement && (
+                      <p className="text-zinc-300 text-xs mt-2 line-clamp-1 opacity-0 max-h-0 group-hover:opacity-100 group-hover:max-h-10 transition-all duration-300">
+                        {athlete.achievement}
+                      </p>
+                    )}
+                  </div>
+                </motion.div>
               ))
             )}
           </div>
@@ -285,112 +409,190 @@ function LandingPage() {
       </section>
 
       {/* --- JADWAL SECTION --- */}
-      <section id="schedule" className="py-12 sm:py-16 md:py-20 bg-gunmetal">
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-8 sm:mb-12">
-            <h3 className="text-crimson font-bold uppercase tracking-widest text-xs sm:text-sm mb-2">Kalender</h3>
-            <h2 className="text-3xl sm:text-4xl font-heading font-bold">Jadwal Lomba</h2>
-          </div>
+      <section id="schedule" className="relative py-14 sm:py-18 bg-[#16161A] border-t border-white/5 overflow-hidden">
+        <MountainBackdrop className="absolute bottom-0 left-0 right-0 w-full h-28 text-white/[0.025]" />
 
-          <div className="max-w-3xl mx-auto px-4 sm:px-0">
-            {loading ? (
-              <div className="text-center text-gray-400 py-10">Memuat data...</div>
-            ) : schedules.length === 0 ? (
-              <div className="text-center text-gray-400 py-10">Belum ada data jadwal</div>
-            ) : (
-              schedules.map((event, index) => (
-              <motion.div
-                key={index}
-                initial={{ opacity: 0, x: -30 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: index * 0.1, duration: 0.6 }}
-                className={`flex gap-6 mb-8 ${event.status === 'past' ? 'opacity-50' : ''}`}
-              >
-                <div className="flex flex-col items-center">
-                  <div className={`w-4 h-4 rounded-full ${event.status === 'upcoming' ? 'bg-goldenrod shadow-[0_0_20px_rgba(255,193,7,0.5)]' : 'bg-gray-600'}`}></div>
-                  {index < 2 && <div className="w-[2px] h-20 bg-gray-700 mt-2"></div>}
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-4">
+              <SectionEyebrow label="Kalender" />
+              <h2 className="text-2xl sm:text-3xl font-heading font-extrabold text-white mb-3">
+                Jadwal Lomba
+              </h2>
+              <p className="text-zinc-400 text-sm leading-relaxed">
+                Ikuti berbagai agenda kompetisi panjat tebing tingkat daerah hingga regional
+                yang diselenggarakan oleh FPTI Karanganyar.
+              </p>
+            </div>
+
+            <div className="lg:col-span-8 space-y-4">
+              {loading ? (
+                <div className="rounded-2xl border border-white/10 bg-[#1B1B21] p-6 space-y-3">
+                  <div className="skeleton-shimmer-dark h-4 w-40" />
+                  <div className="skeleton-shimmer-dark h-6 w-2/3" />
+                  <div className="skeleton-shimmer-dark h-4 w-32" />
                 </div>
-                <div className="flex-1 pb-8 border-b border-gray-800">
-                  <div className="text-goldenrod text-sm font-bold mb-1">{event.date}</div>
-                  <h3 className="text-xl font-heading font-bold mb-2">{event.title}</h3>
-                  <p className="text-gray-400 text-sm mb-2">{event.location}</p>
-                  {event.status === 'upcoming' && (
-                    <span className="inline-block px-3 py-1 bg-crimson/20 text-crimson text-xs rounded-full">
-                      Akan Datang
-                    </span>
-                  )}
-                  {event.status === 'past' && (
-                    <span className="inline-block px-3 py-1 bg-gray-600/20 text-gray-400 text-xs rounded-full">
-                      Selesai
-                    </span>
-                  )}
+              ) : schedules.length === 0 ? (
+                <div className="rounded-2xl border border-white/10 bg-[#1B1B21] p-8 text-center text-zinc-400">
+                  Belum ada data jadwal
                 </div>
-              </motion.div>
-              ))
-            )}
+              ) : (
+                schedules.map((event, index) => (
+                  <motion.div
+                    key={event.id || index}
+                    initial={{ opacity: 0, x: -20 }}
+                    whileInView={{ opacity: 1, x: 0 }}
+                    viewport={{ once: true }}
+                    transition={{ delay: index * 0.08, duration: 0.5 }}
+                    className={`flex gap-4 sm:gap-5 ${event.status === 'past' ? 'opacity-55' : ''}`}
+                  >
+                    <div className="flex flex-col items-center pt-5">
+                      <span
+                        className={`w-3 h-3 rounded-full flex-shrink-0 ${
+                          event.status === 'upcoming'
+                            ? 'bg-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.8)]'
+                            : 'bg-zinc-600'
+                        }`}
+                      />
+                      {index < schedules.length - 1 && (
+                        <span className="w-px flex-1 bg-white/10 mt-2" />
+                      )}
+                    </div>
+
+                    <div className="flex-1 relative rounded-2xl bg-[#1B1B21] border border-amber-500/30 p-5 overflow-hidden shadow-lg">
+                      {/* Decorative red peak silhouette on right edge */}
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 220 120"
+                        className="pointer-events-none absolute right-0 bottom-0 h-full w-48 text-[#DC2626]/20"
+                        preserveAspectRatio="none"
+                      >
+                        <path
+                          fill="currentColor"
+                          d="M20 120 L75 55 L110 80 L165 18 L220 65 L220 120 Z"
+                        />
+                      </svg>
+
+                      <div className="relative z-10">
+                        <div className="inline-flex items-center gap-2 text-amber-400 text-xs font-bold uppercase tracking-wider">
+                          <Calendar size={13} />
+                          <span>{event.date}</span>
+                        </div>
+                        <h3 className="text-lg sm:text-xl font-heading font-extrabold text-white uppercase mt-1.5">
+                          {event.title}
+                        </h3>
+                        {event.location && (
+                          <div className="inline-flex items-center gap-1.5 text-zinc-400 text-xs mt-1.5">
+                            <MapPin size={13} className="text-zinc-500" />
+                            <span>{event.location}</span>
+                          </div>
+                        )}
+                        <div className="mt-3">
+                          {event.status === 'upcoming' ? (
+                            <span className="inline-block px-3 py-1 rounded-full bg-red-500/20 border border-red-500/40 text-red-300 text-[11px] font-bold">
+                              Akan Datang
+                            </span>
+                          ) : (
+                            <span className="inline-block px-3 py-1 rounded-full bg-zinc-700/40 border border-white/10 text-zinc-400 text-[11px] font-bold">
+                              Selesai
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </motion.div>
+                ))
+              )}
+            </div>
           </div>
         </div>
       </section>
 
       {/* --- BERITA SECTION --- */}
-      <section id="news" className="py-12 sm:py-16 md:py-20 bg-rich-black">
+      <section id="news" className="relative py-14 sm:py-18 bg-[#111114] border-t border-white/5 overflow-hidden">
         <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 mb-8 sm:mb-12">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 mb-8">
             <div>
-              <h3 className="text-crimson font-bold uppercase tracking-widest text-xs sm:text-sm mb-2">Update</h3>
-              <h2 className="text-3xl sm:text-4xl font-heading font-bold">Berita & Artikel</h2>
+              <SectionEyebrow label="Update" />
+              <h2 className="text-2xl sm:text-3xl font-heading font-extrabold text-white">
+                Berita & Artikel
+              </h2>
+              <p className="text-zinc-400 text-sm mt-1">
+                Kabar terbaru seputar kegiatan, prestasi atlet, kompetisi, dan perkembangan FPTI Karanganyar.
+              </p>
             </div>
-            <Link 
+            <Link
               to="/berita"
-              className="text-sm border-b border-goldenrod text-goldenrod pb-1 hover:text-white hover:border-white transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-amber-400 hover:text-amber-300 transition-colors flex-shrink-0"
             >
-              Lihat Semua
+              <span>Lihat Semua Berita</span>
+              <ArrowRight size={15} />
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
             {loading ? (
-              <div className="col-span-3 text-center text-gray-400 py-10">Memuat data...</div>
+              Array.from({ length: 3 }, (_, idx) => (
+                <div key={`news-skel-${idx}`} className="rounded-2xl bg-[#19191E] border border-white/10 overflow-hidden">
+                  <div className="skeleton-shimmer-dark h-44 w-full rounded-none" />
+                  <div className="p-5 space-y-2.5">
+                    <div className="skeleton-shimmer-dark h-5 w-4/5" />
+                    <div className="skeleton-shimmer-dark h-4 w-32" />
+                  </div>
+                </div>
+              ))
             ) : news.length === 0 ? (
-              <div className="col-span-3 text-center text-gray-400 py-10">Belum ada data berita</div>
+              <div className="col-span-full text-center text-zinc-400 py-10 rounded-2xl border border-white/10 bg-[#19191E]">
+                Belum ada data berita
+              </div>
             ) : (
               news.map((article, index) => (
-              <motion.div
-                key={article.id}
-                initial={{ opacity: 0, y: 30 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: index * 0.1, duration: 0.6 }}
-                onClick={() => navigate(`/berita/${article.id}`)}
-                className="bg-gunmetal rounded-xl overflow-hidden hover:scale-105 transition-transform duration-300 cursor-pointer group"
-              >
-                <div className="h-48 overflow-hidden">
-                  <img 
-                    src={article.image && article.image.startsWith('http') ? article.image : (article.image ? article.image : 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="800" height="600"%3E%3Crect fill="%23E11D23" width="800" height="600"/%3E%3Ctext fill="%23FFFFFF" font-family="Arial" font-size="24" x="50%25" y="50%25" text-anchor="middle" dominant-baseline="middle"%3ENo Image%3C/text%3E%3C/svg%3E')}
-                    alt={article.title}
-                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-                    loading="lazy"
-                    onError={(e) => {
-                      // Fallback ke SVG placeholder jika gambar gagal load
-                      e.target.src = `data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="800" height="600"%3E%3Crect fill="%23E11D23" width="800" height="600"/%3E%3Ctext fill="%23FFFFFF" font-family="Arial" font-size="20" x="50%25" y="50%25" text-anchor="middle" dominant-baseline="middle"%3E${encodeURIComponent(article.category || 'News')}%3C/text%3E%3C/svg%3E`;
-                    }}
-                  />
-                </div>
-                <div className="p-6">
-                  <span className={`inline-block px-3 py-1 ${
-                    article.color === 'crimson' 
-                      ? 'bg-crimson/20 text-crimson' 
-                      : 'bg-goldenrod/20 text-goldenrod'
-                  } text-xs rounded-full mb-3 font-bold`}>
-                    {article.category}
-                  </span>
-                  <h3 className="text-xl font-heading font-bold mb-2 text-white">{article.title}</h3>
-                  <p className="text-gray-400 text-sm leading-relaxed" dangerouslySetInnerHTML={{ 
-                    __html: article.description ? article.description.substring(0, 100) + '...' : 'Tidak ada deskripsi'
-                  }}></p>
-                </div>
-              </motion.div>
+                <motion.article
+                  key={article.id}
+                  initial={{ opacity: 0, y: 24 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ delay: index * 0.08, duration: 0.5 }}
+                  onClick={() => navigate(`/berita/${article.id}`)}
+                  className="bg-[#19191E] border border-white/10 hover:border-amber-400/35 rounded-2xl overflow-hidden transition-all duration-300 cursor-pointer group flex flex-col shadow-lg"
+                >
+                  <div className="relative h-44 overflow-hidden">
+                    <img
+                      src={
+                        article.image && article.image.startsWith('http')
+                          ? article.image
+                          : article.image
+                          ? article.image
+                          : `data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="800" height="600"%3E%3Crect fill="%2319191E" width="800" height="600"/%3E%3Ctext fill="%23F5F5F5" font-family="Arial" font-size="22" x="50%25" y="50%25" text-anchor="middle" dominant-baseline="middle"%3E${encodeURIComponent(article.category || 'Berita')}%3C/text%3E%3C/svg%3E`
+                      }
+                      alt={article.title}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      loading="lazy"
+                      onError={(e) => {
+                        e.target.src = `data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="800" height="600"%3E%3Crect fill="%2319191E" width="800" height="600"/%3E%3Ctext fill="%23F5F5F5" font-family="Arial" font-size="20" x="50%25" y="50%25" text-anchor="middle" dominant-baseline="middle"%3E${encodeURIComponent(article.category || 'News')}%3C/text%3E%3C/svg%3E`
+                      }}
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#19191E] via-transparent to-transparent" />
+                    <span
+                      className={`absolute bottom-3 left-4 inline-block px-2.5 py-0.5 rounded text-[11px] font-bold shadow ${
+                        article.color === 'goldenrod'
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'bg-[#DC2626] text-white'
+                      }`}
+                    >
+                      {article.category || 'Kegiatan'}
+                    </span>
+                  </div>
+                  <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between">
+                    <h3 className="text-sm sm:text-base font-heading font-bold text-white leading-snug line-clamp-2 group-hover:text-amber-300 transition-colors">
+                      {article.title}
+                    </h3>
+                    <div className="mt-3 pt-2.5 border-t border-white/5 flex items-center gap-1.5 text-xs text-zinc-400">
+                      <Calendar size={12} className="text-zinc-500" />
+                      <span>{formatNewsDate(article)}</span>
+                    </div>
+                  </div>
+                </motion.article>
               ))
             )}
           </div>
@@ -398,66 +600,103 @@ function LandingPage() {
       </section>
 
       {/* --- KONTAK SECTION --- */}
-      <section id="contact" className="py-12 sm:py-16 md:py-20 bg-gunmetal">
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-8 sm:mb-12">
-            <h3 className="text-crimson font-bold uppercase tracking-widest text-xs sm:text-sm mb-2">Hubungi Kami</h3>
-            <h2 className="text-3xl sm:text-4xl font-heading font-bold">Kontak</h2>
-          </div>
+      <section id="contact" className="relative py-14 sm:py-18 bg-[#151519] border-t border-white/5 overflow-hidden">
+        <MountainBackdrop className="absolute bottom-0 left-0 right-0 w-full h-24 text-white/[0.02]" />
 
-          <div className="max-w-4xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
-            <motion.div
-              initial={{ opacity: 0, y: 30 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              className="text-center p-6 bg-rich-black rounded-xl"
-            >
-              <MapPin className="mx-auto mb-4 text-goldenrod" size={32} />
-              <h3 className="font-heading font-bold mb-2">Alamat</h3>
-              <p className="text-gray-400 text-sm">Karanganyar, Jawa Tengah</p>
-            </motion.div>
-            <motion.div
-              initial={{ opacity: 0, y: 30 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: 0.1 }}
-              className="text-center p-6 bg-rich-black rounded-xl"
-            >
-              <Mail className="mx-auto mb-4 text-crimson" size={32} />
-              <h3 className="font-heading font-bold mb-2">Email</h3>
-              <p className="text-gray-400 text-sm">info@fptikaranganyar.my.id</p>
-            </motion.div>
-            <motion.div
-              initial={{ opacity: 0, y: 30 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: 0.2 }}
-              className="text-center p-6 bg-rich-black rounded-xl"
-            >
-              <Phone className="mx-auto mb-4 text-goldenrod" size={32} />
-              <h3 className="font-heading font-bold mb-2">Telepon</h3>
-              <p className="text-gray-400 text-sm">+62 XXX XXX XXXX</p>
-            </motion.div>
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            <div className="lg:col-span-4">
+              <SectionEyebrow label="Hubungi Kami" />
+              <h2 className="text-2xl sm:text-3xl font-heading font-extrabold text-white mb-3">
+                Kontak
+              </h2>
+              <p className="text-zinc-400 text-sm leading-relaxed">
+                Punya pertanyaan, kerja sama, atau ingin bergabung bersama kami? Silakan hubungi
+                FPTI Karanganyar melalui kontak berikut.
+              </p>
+            </div>
+
+            <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="rounded-2xl bg-[#1B1B21] border border-amber-500/25 p-5 shadow-lg">
+                <div className="w-10 h-10 rounded-xl bg-amber-400/10 border border-amber-400/25 flex items-center justify-center mb-3.5">
+                  <MapPin size={18} className="text-amber-400" />
+                </div>
+                <h3 className="font-heading font-bold text-sm text-white mb-1">Alamat</h3>
+                <p className="text-zinc-400 text-xs leading-relaxed">Karanganyar,<br />Jawa Tengah</p>
+              </div>
+
+              <div className="rounded-2xl bg-[#1B1B21] border border-amber-500/25 p-5 shadow-lg">
+                <div className="w-10 h-10 rounded-xl bg-amber-400/10 border border-amber-400/25 flex items-center justify-center mb-3.5">
+                  <Mail size={18} className="text-amber-400" />
+                </div>
+                <h3 className="font-heading font-bold text-sm text-white mb-1">Email</h3>
+                <p className="text-zinc-400 text-xs break-all">info@fptikaranganyar.my.id</p>
+              </div>
+
+              <div className="rounded-2xl bg-[#1B1B21] border border-amber-500/25 p-5 shadow-lg">
+                <div className="w-10 h-10 rounded-xl bg-amber-400/10 border border-amber-400/25 flex items-center justify-center mb-3.5">
+                  <Phone size={18} className="text-amber-400" />
+                </div>
+                <h3 className="font-heading font-bold text-sm text-white mb-1">Telepon</h3>
+                <p className="text-zinc-400 text-xs">+62 8XX XXXX XXXX</p>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
       {/* --- FOOTER --- */}
-      <footer className="py-8 sm:py-10 border-t border-white/10 text-center text-gray-500 text-sm bg-rich-black">
+      <footer className="bg-[#0B0B0E] border-t border-white/10 pt-8 pb-6 text-zinc-400">
         <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-center gap-6 mb-4">
-            <a href="#" className="hover:text-goldenrod transition-colors">
-              <Instagram size={20} />
-            </a>
-            <a href="#" className="hover:text-goldenrod transition-colors">
-              <Facebook size={20} />
-            </a>
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-6 pb-6 border-b border-white/5">
+            <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5 text-center sm:text-left">
+              <div className="flex items-center gap-2.5">
+                <img
+                  src="/logo.jpeg"
+                  alt="FPTI Karanganyar"
+                  className="w-9 h-9 rounded-full object-cover ring-1 ring-amber-400/40"
+                />
+                <div className="leading-tight">
+                  <div className="font-heading font-extrabold text-sm text-white">FPTI</div>
+                  <div className="text-[10px] font-bold text-amber-400 uppercase tracking-wider">Karanganyar</div>
+                </div>
+              </div>
+              <div className="hidden sm:block h-8 w-px bg-white/10" />
+              <div className="text-xs text-zinc-400 leading-relaxed">
+                <div>Federasi Panjat Tebing Indonesia</div>
+                <div>Kabupaten Karanganyar.</div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <a
+                href="#contact"
+                aria-label="Instagram FPTI Karanganyar"
+                className="w-9 h-9 rounded-lg bg-[#16161B] border border-white/10 hover:border-amber-400/50 hover:text-amber-400 flex items-center justify-center transition-colors"
+              >
+                <Instagram size={16} />
+              </a>
+              <a
+                href="#news"
+                aria-label="YouTube FPTI Karanganyar"
+                className="w-9 h-9 rounded-lg bg-[#16161B] border border-white/10 hover:border-amber-400/50 hover:text-amber-400 flex items-center justify-center transition-colors"
+              >
+                <Youtube size={16} />
+              </a>
+              <a
+                href="/timersistem"
+                aria-label="Timer Sistem FPTI Karanganyar"
+                title="Timer Sistem"
+                className="w-9 h-9 rounded-lg bg-[#16161B] border border-white/10 hover:border-amber-400/50 hover:text-amber-400 flex items-center justify-center transition-colors"
+              >
+                <Timer size={16} />
+              </a>
+            </div>
           </div>
-          <p>&copy; 2024 FPTI Karanganyar. All rights reserved.</p>
-          <p className="mt-2">
-            <a href="/timersistem" className="hover:text-goldenrod transition-colors">Timer Sistem</a> | 
-            <a href="/" className="hover:text-goldenrod transition-colors"> Beranda</a>
-          </p>
+
+          <div className="pt-5 text-center text-xs text-zinc-500">
+            &copy; {new Date().getFullYear()} FPTI Karanganyar. All rights reserved.
+          </div>
         </div>
       </footer>
     </div>
