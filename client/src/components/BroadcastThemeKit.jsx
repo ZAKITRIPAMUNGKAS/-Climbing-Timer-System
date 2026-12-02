@@ -15,9 +15,9 @@ export function parseTimeToSeconds(value) {
   return seconds ? Number(seconds[1] || 0) * 60 + Number(seconds[2]) : 0
 }
 
-export function formatBroadcastSeconds(seconds) {
+export function formatBroadcastSeconds(seconds, decimals = 3) {
   const value = Number(seconds)
-  return Number.isFinite(value) && value > 0 ? value.toFixed(3).padStart(6, '0') : '—'
+  return Number.isFinite(value) && value > 0 ? value.toFixed(decimals) : '—'
 }
 
 export function formatReactionTime(seconds) {
@@ -25,12 +25,12 @@ export function formatReactionTime(seconds) {
   return Number.isFinite(value) && value > 0 ? value.toFixed(3) : null
 }
 
-export function formatSpeedResult(seconds, status) {
+export function formatSpeedResult(seconds, status, decimals = 3) {
   const normalized = String(status || '').toUpperCase()
   if (normalized === 'FALSE_START' || normalized === 'FALSE START' || normalized === 'FS') return 'FS'
   if (['DNS', 'DNF', 'DSQ', 'FALL'].includes(normalized)) return normalized === 'FALL' ? 'DNF' : normalized
   if (normalized === 'INVALID') return 'DNF'
-  return formatBroadcastSeconds(parseTimeToSeconds(seconds))
+  return formatBroadcastSeconds(parseTimeToSeconds(seconds), decimals)
 }
 
 export function getSpeedWinners(race) {
@@ -75,10 +75,47 @@ export function normalizeRoundLabel(round) {
 }
 
 export function broadcastCategoryTitle(title, fallback = '') {
-  return String(title ?? '')
+  const cleaned = String(title ?? '')
     .replace(/^(?:(?:SEMI[ -]?FINALS?|FINALS?|QUALIFICATION)\s*[-–—|:]\s*)+/i, '')
     .replace(/(?:\s*[-–—|:]\s*(?:SEMI[ -]?FINALS?|FINALS?|QUALIFICATION))+$/i, '')
-    .trim() || fallback
+    .trim()
+  if (!cleaned || cleaned.length < 3) return fallback
+  const lower = cleaned.toLowerCase()
+  const singleToken = !/\s/.test(lower)
+  const uniqueAlpha = new Set(lower.replace(/[^a-z]/g, '')).size
+  const looksLikeTestMash =
+    /^(?:test|asdf|asdad|qwerty|sample|dummy|xxx)/i.test(lower) ||
+    /(.)\1{3,}/i.test(lower) ||
+    (singleToken && lower.length >= 6 && uniqueAlpha <= 4)
+  return looksLikeTestMash ? fallback : cleaned
+}
+
+export function formatBroadcastShortName(name, maxLength = 22) {
+  const base = String(name ?? '').replace(/\s*\([^)]+\)\s*$/, '').replace(/\s+/g, ' ').trim()
+  if (!base) return ''
+  const parts = base.split(' ')
+  const toTitle = (word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
+  const formatNormal = (words) =>
+    words.length === 1
+      ? words[0].toUpperCase()
+      : [...words.slice(0, -1).map(toTitle), words[words.length - 1].toUpperCase()].join(' ')
+
+  const full = formatNormal(parts)
+  if (full.length <= maxLength || parts.length <= 1) return full
+
+  const surname = parts[parts.length - 1].toUpperCase()
+  if (parts.length >= 3) {
+    const first = toTitle(parts[0])
+    const mids = parts.slice(1, -1).map((w) => `${w.charAt(0).toUpperCase()}.`).join(' ')
+    const compactMid = `${first} ${mids} ${surname}`
+    if (compactMid.length <= maxLength) return compactMid
+    const firstAndLast = `${first} ${surname}`
+    if (firstAndLast.length <= maxLength) return firstAndLast
+  }
+  const initials = parts.slice(0, -1).map((w) => `${w.charAt(0).toUpperCase()}.`).join(' ')
+  const allInitials = `${initials} ${surname}`
+  if (allInitials.length <= maxLength) return allInitials
+  return `${parts[0].charAt(0).toUpperCase()}. ${surname}`
 }
 
 export function boulderAttempts(score) {
@@ -304,21 +341,20 @@ export function ChampionshipHeaderBar({ branding, isLive = true }) {
           ))}
         </div>
 
-        {/* Event Title & Climbing Holds */}
+        {/* Event Title */}
         <div className="flex items-center gap-2 py-1 min-w-0">
-          <ClimbingHoldSvg className="w-5 h-5 flex-shrink-0 hidden sm:block" />
           <div className="min-w-0 leading-none">
-            <div className="flex items-baseline gap-1.5 flex-wrap">
+            <div className="flex items-baseline gap-2 flex-wrap">
               {branding?.kicker && (
                 <span
-                  className="text-xs font-extrabold italic text-[#0A2472] uppercase"
+                  className="text-[13px] font-extrabold italic text-[#0A2472] uppercase tracking-wider"
                   style={{ fontFamily: "'Montserrat', sans-serif" }}
                 >
                   {branding.kicker}
                 </span>
               )}
               <span
-                className="text-xl sm:text-2xl font-black italic text-[#0A2472] tracking-tight truncate"
+                className="text-2xl font-black italic text-[#0A2472] tracking-tight truncate"
                 style={{ fontFamily: "'Montserrat', sans-serif" }}
               >
                 {branding?.eventTitle || 'Panjat Tebing'}
@@ -326,14 +362,13 @@ export function ChampionshipHeaderBar({ branding, isLive = true }) {
             </div>
             {branding?.eventSubtitle && (
               <div
-                className="text-xs font-extrabold italic text-[#12369E] tracking-wide"
+                className="text-[13px] font-extrabold italic text-[#12369E] tracking-wide mt-0.5"
                 style={{ fontFamily: "'Montserrat', sans-serif" }}
               >
                 — {branding.eventSubtitle}
               </div>
             )}
           </div>
-          <ClimbingHoldSvg className="w-4 h-4 flex-shrink-0 hidden md:block" />
         </div>
       </div>
 
@@ -368,7 +403,7 @@ export function ChampionshipHeaderBar({ branding, isLive = true }) {
 // ============================================================================
 
 export function SoloRayaBoulderLowerThird({
-  climber, score, totalTops, totalZones, totalAttempts, totalScore, routeNumber, showRouteBadge = false
+  climber, score, totalTops, totalZones, totalAttempts, totalScore, routeNumber, showRouteBadge = false, competitionId = null
 }) {
   if (!climber) return null
   const top = score?.reached_top ?? score?.isTop
@@ -380,20 +415,43 @@ export function SoloRayaBoulderLowerThird({
     ['ZONE', totalZones ?? Number(hasZone)],
     ['ATTEMPTS', totalAttempts ?? boulderAttempts(score)]
   ]
-  if (totalScore !== undefined) stats.push(['SKOR', Number(totalScore).toFixed(1)])
+  if (totalScore !== undefined) stats.push(['SCORE', Number(totalScore).toFixed(1)])
+  const identityKey = `${competitionId || 'c'}-${routeNumber || 'r'}-${climber.id ?? climber.name}`
 
   return (
     <BroadcastPlate tone="obsidian" className="broadcast-boulder-lower">
-      <div className="broadcast-bib">
-        {climber.photo && <img src={climber.photo} alt="" className="size-11 rounded-full object-cover border border-white/50" />}
-        <span>{climber.bib_number ? String(climber.bib_number).padStart(2, '0') : '—'}</span>
+      <div className="broadcast-bib overflow-hidden">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={identityKey}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            className="flex items-center justify-center gap-2.5"
+          >
+            {climber.photo && <img src={climber.photo} alt="" className="size-11 rounded-full object-cover border border-white/50" />}
+            <span>{climber.bib_number ? String(climber.bib_number).padStart(2, '0') : '—'}</span>
+          </motion.div>
+        </AnimatePresence>
       </div>
-      <div className="min-w-0 px-3 py-2 flex flex-col justify-center">
-        <div className="flex items-center gap-2">
-          {showRouteBadge && routeNumber && <span className="broadcast-route-tag">B{routeNumber}</span>}
-          <div className="broadcast-name text-[clamp(18px,1.45vw,27px)] text-white">{climber.name}</div>
-        </div>
-        {climber.team && <div className="broadcast-team">{climber.team}</div>}
+      <div className="min-w-0 px-3 py-2 flex flex-col justify-center overflow-hidden">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={identityKey}
+            initial={{ opacity: 0, x: 10 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -10 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="min-w-0"
+          >
+            <div className="flex items-center gap-2">
+              {showRouteBadge && routeNumber && <span className="broadcast-route-tag">B{routeNumber}</span>}
+              <div className="broadcast-name text-[clamp(18px,1.45vw,27px)] text-white">{formatBroadcastShortName(climber.name, 60)}</div>
+            </div>
+            {climber.team && <div className="broadcast-team">{climber.team}</div>}
+          </motion.div>
+        </AnimatePresence>
       </div>
       <dl className="broadcast-stats">
         {stats.map(([label, value]) => (
@@ -417,29 +475,69 @@ export function SoloRayaBoulderLowerThird({
 
 function SpeedLane({ lane, climber }) {
   const status = climber.status?.toUpperCase()
-  const result = climber.result || '—'
+  const isRunning = status === 'RUNNING' && Boolean(climber.runningSince)
+  const [liveSec, setLiveSec] = useState(0)
+
+  useEffect(() => {
+    if (!isRunning) {
+      setLiveSec(0)
+      return
+    }
+    const tick = () => setLiveSec(Math.max(0, (Date.now() - climber.runningSince) / 1000))
+    tick()
+    const timer = setInterval(tick, 50)
+    return () => clearInterval(timer)
+  }, [isRunning, climber.runningSince])
+
+  const result = isRunning ? liveSec.toFixed(2) : (climber.result || '—')
+  const isStandby = !climber.name
+  const laneIdentityKey = `${lane}-${climber.name || 'standby'}-${climber.isNextPreview ? 'next' : 'live'}`
+
   return (
     <div className={`broadcast-speed-lane broadcast-speed-lane--${lane.toLowerCase()}`}>
-      <div className="min-w-0">
-        <div className="flex items-center gap-2 mb-0.5">
-          <span className="broadcast-route-tag">LANE {lane}</span>
-          {climber.isWinner && (
-            <span className="px-2 py-0.5 rounded bg-emerald-500 text-white text-[11px] font-black tracking-wider">
-              WIN
-            </span>
-          )}
-        </div>
-        <div className="broadcast-name text-[clamp(17px,1.35vw,25px)] text-white">{climber.name || 'Menunggu atlet'}</div>
-        {climber.team && <div className="broadcast-team">{climber.team}</div>}
+      <div className="min-w-0 overflow-hidden">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={laneIdentityKey}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            className="min-w-0"
+          >
+            <div className="flex items-center gap-2 mb-0.5">
+              <span className="broadcast-route-tag">LANE {lane}</span>
+              {climber.isNextPreview && (
+                <span className="px-2 py-0.5 rounded bg-amber-400/20 border border-amber-300/50 text-amber-200 text-[11px] font-black tracking-wider uppercase">
+                  NEXT HEAT
+                </span>
+              )}
+              {climber.isWinner && (
+                <span className="px-2 py-0.5 rounded bg-emerald-500 text-white text-[11px] font-black tracking-wider">
+                  WIN
+                </span>
+              )}
+              {isRunning && (
+                <span className="px-2 py-0.5 rounded bg-sky-500/25 border border-sky-400/50 text-sky-200 text-[11px] font-black tracking-wider uppercase">
+                  ON COURSE
+                </span>
+              )}
+            </div>
+            <div className={`broadcast-name text-[clamp(17px,1.35vw,25px)] truncate ${isStandby ? 'text-slate-300/75' : climber.isNextPreview ? 'text-sky-100' : 'text-white'}`}>
+              {climber.name ? formatBroadcastShortName(climber.name, 48) : 'STANDBY LANE'}
+            </div>
+            {climber.team && <div className="broadcast-team">{climber.team}</div>}
+          </motion.div>
+        </AnimatePresence>
       </div>
-      <div className="text-right min-w-[92px]">
-        <div className={`broadcast-value text-[clamp(24px,1.9vw,36px)] ${climber.isWinner ? 'text-amber-300' : 'text-white'}`}>
+      <div className="text-right min-w-[98px]">
+        <div className={`broadcast-value text-[clamp(24px,1.9vw,36px)] ${climber.isWinner ? 'text-amber-300' : isRunning ? 'text-sky-300' : 'text-white'}`}>
           {result}
         </div>
         {climber.reactionFormatted && <div className="broadcast-number text-xs text-sky-300">RT {climber.reactionFormatted}</div>}
         {climber.previousFormatted && <div className="broadcast-number text-xs text-amber-300">RUN 1 {climber.previousFormatted}</div>}
         {result === '—' && !climber.previousFormatted && (
-          <div className="text-[11px] font-bold tracking-wider uppercase text-sky-200/80">
+          <div className="text-[12px] font-bold tracking-wider uppercase text-sky-200/80">
             {status === 'RUNNING' ? 'ON COURSE' : 'READY'}
           </div>
         )}
@@ -463,21 +561,31 @@ export function SoloRayaSpeedLowerThird({ climberA, climberB, categoryLabel, rou
   )
 }
 
-export function SoloRayaTimerCard({ timerState }) {
+export function SoloRayaTimerCard({ timerState, wrapClassName = '!w-auto' }) {
   const { phase, isPaused, timeLeft } = timerState
   const idle = !phase || phase === 'IDLE'
   const expired = phase === 'CLIMBING' && timeLeft <= 0
   const warning = phase === 'CLIMBING' && !isPaused && timeLeft > 0 && timeLeft <= (timerState.config?.warningTime ?? 60)
   const danger = warning && timeLeft <= 10
   const label = isPaused ? 'PAUSED' : idle ? 'READY' : expired ? 'TIME UP' : phase === 'CLIMBING' ? 'CLIMB' : phase
+  const rawClock = idle && !(timeLeft > 0)
+    ? formatClockTime(timerState?.config?.climbDuration ?? 240)
+    : formatClockTime(timeLeft)
+  const displayClock = rawClock.replace(/^0(?=\d:)/, '')
+  const fullWidth = wrapClassName.includes('w-full')
   return (
     <BroadcastPlate
       tone="obsidian"
-      wrapClassName="!w-auto"
-      className={`broadcast-clock ${danger || expired ? 'broadcast-clock--danger' : warning ? 'broadcast-clock--warning' : ''}`}
+      wrapClassName={wrapClassName}
+      className={`broadcast-clock ${fullWidth ? 'w-full !justify-between' : ''} ${danger || expired ? 'broadcast-clock--danger' : warning ? 'broadcast-clock--warning' : ''}`}
     >
-      <span className="text-sky-200">{label}</span>
-      <strong className="broadcast-value">{idle && !(timeLeft > 0) ? '—:—' : formatClockTime(timeLeft)}</strong>
+      <span className="inline-flex items-center gap-2 text-sky-200">
+        {fullWidth && <span className="text-[13px] font-black tracking-[0.14em] text-sky-300/90 uppercase">BOULDER CLOCK</span>}
+        <span className="px-2 py-0.5 rounded bg-white/10 border border-white/15 text-[12px] font-black tracking-wider text-white">
+          {label}
+        </span>
+      </span>
+      <strong className={`broadcast-value ${idle && !(timeLeft > 0) ? 'opacity-75' : ''}`}>{displayClock}</strong>
     </BroadcastPlate>
   )
 }
@@ -492,7 +600,7 @@ function MatchTimes({ match }) {
         const id = match[`climber_${lane}_id`]
         const won = match.winner_id != null && String(match.winner_id) === String(id)
         return (
-          <div key={lane} className={`broadcast-match-lane ${won ? 'text-emerald-800' : ''}`}>
+          <div key={lane} className={`broadcast-match-lane ${won ? 'broadcast-match-lane--won font-bold' : ''}`}>
             <span className="broadcast-route-tag">{lane.toUpperCase()}</span>
             <span className="broadcast-name">{name || (lane === 'b' ? 'BYE' : 'Menunggu atlet')}</span>
             <span className="broadcast-number text-right">{formatSpeedResult(match[`climber_${lane}_total_time`], status)}</span>
@@ -503,69 +611,90 @@ function MatchTimes({ match }) {
   )
 }
 
-export function SoloRayaDockedLeaderboard({ leaderboard = [], title = 'LEADERBOARD', category = 'boulder', maxRows = 6, isLoading = false }) {
+export function SoloRayaDockedLeaderboard({
+  leaderboard = [],
+  title = 'LEADERBOARD',
+  category = 'boulder',
+  maxRows = 6,
+  focusedClimberIds = [],
+  wrapClassName = '',
+  isLoading = false
+}) {
   const isSpeed = category === 'speed'
   const matches = isSpeed && leaderboard.some(row => row.match)
   const columns = isSpeed ? 'broadcast-dock-row--speed' : 'broadcast-dock-row--boulder'
   const showSkeleton = isLoading && leaderboard.length === 0
+  const activeSet = new Set((focusedClimberIds || []).filter((id) => id !== null && id !== undefined).map((id) => String(id)))
+
   return (
-    <BroadcastPlate as="section" className="broadcast-dock" aria-busy={isLoading || undefined}>
+    <BroadcastPlate
+      as="section"
+      tone="obsidian"
+      wrapClassName={wrapClassName}
+      className="broadcast-dock broadcast-dock--dark flex flex-col min-h-0"
+      aria-busy={isLoading || undefined}
+    >
       <div className="broadcast-results-heading">
         <Trophy size={21} aria-hidden="true" /><h2>{title}</h2>
         {isLoading && (
-          <span className="ml-2 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sky-100">
+          <span className="ml-2 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-sky-100">
             <span className="size-1.5 rounded-full bg-sky-300 animate-ping" />
             Sync
           </span>
         )}
-        <TripleSlashAccent color="#fff" className="ml-auto h-5" />
+        <TripleSlashAccent color="#38BDF8" className="ml-auto h-5" />
       </div>
       {!matches && (
         <div className={`broadcast-dock-row ${columns} broadcast-column-head`}>
-          <span>#</span><span>ATLET</span>
+          <span>#</span><span>ATHLETE</span>
           {!isSpeed && <><span>TOP</span><span>ZONE</span></>}
-          <span className="text-right">{isSpeed ? 'WAKTU' : 'SKOR'}</span>
+          <span className="text-right">{isSpeed ? 'TIME' : 'SCORE'}</span>
         </div>
       )}
       {showSkeleton ? (
-        <div className="divide-y divide-[#0A2472]/10" aria-label="Memuat klasemen">
+        <div className="divide-y divide-sky-300/10" aria-label="Loading standings">
           {Array.from({ length: maxRows }, (_, idx) => (
             <div key={`dock-skel-${idx}`} className={`broadcast-dock-row ${columns} items-center`}>
-              <span className="skeleton-shimmer h-4 w-5" />
-              <span className="skeleton-shimmer h-4 w-[78%]" />
+              <span className="skeleton-shimmer-dark h-4 w-5" />
+              <span className="skeleton-shimmer-dark h-4 w-[78%]" />
               {!isSpeed && (
                 <>
-                  <span className="skeleton-shimmer mx-auto h-4 w-5" />
-                  <span className="skeleton-shimmer mx-auto h-4 w-5" />
+                  <span className="skeleton-shimmer-dark mx-auto h-4 w-5" />
+                  <span className="skeleton-shimmer-dark mx-auto h-4 w-5" />
                 </>
               )}
-              <span className="skeleton-shimmer ml-auto h-4 w-11" />
+              <span className="skeleton-shimmer-dark ml-auto h-4 w-12" />
             </div>
           ))}
         </div>
       ) : (
-        <>
-          {leaderboard.length === 0 && <p className="px-5 py-6 font-semibold">Menunggu hasil</p>}
+        <div className="min-h-0 overflow-hidden">
+          {leaderboard.length === 0 && <p className="px-5 py-6 font-semibold text-sky-100/80">Awaiting results</p>}
           {leaderboard.slice(0, maxRows).map(row => row.match ? (
             <div key={row.id} className="broadcast-dock-match">
               <MatchTimes match={row.match} />
             </div>
           ) : (
-            <div key={row.id} className={`broadcast-dock-row ${columns}`}>
-              <span className="broadcast-number">{row.rank}</span>
-              <span className="broadcast-name">{row.name}</span>
+            <div
+              key={row.id}
+              className={`broadcast-dock-row ${columns} ${activeSet.has(String(row.id)) ? 'broadcast-dock-row--active' : ''}`}
+            >
+              <span className="broadcast-number text-sky-300">{row.rank}</span>
+              <span className="broadcast-name" title={row.name}>{formatBroadcastShortName(row.name, isSpeed ? 22 : 17)}</span>
               {!isSpeed && (
                 <>
                   <span className="broadcast-number text-center">{(row.scores || []).filter(score => score.isTop).length}</span>
                   <span className="broadcast-number text-center">{(row.scores || []).filter(score => score.isZone).length}</span>
                 </>
               )}
-              <strong className="broadcast-number text-right">{isSpeed ? formatSpeedResult(row.totalScore, row.status) : Number(row.totalScore || 0).toFixed(1)}</strong>
+              <strong className="broadcast-number broadcast-score-cell text-right">
+                {isSpeed ? formatSpeedResult(row.totalScore, row.status, 3) : Number(row.totalScore || 0).toFixed(1)}
+              </strong>
             </div>
           ))}
-        </>
+        </div>
       )}
-      <div className="broadcast-ridge-footer"><MountainPeaksSvg className="h-12 w-52" /></div>
+      <div className="broadcast-ridge-footer"><MountainPeaksSvg color="rgba(147, 197, 253, 0.35)" className="h-8 w-44" /></div>
     </BroadcastPlate>
   )
 }
@@ -1274,6 +1403,9 @@ export function BroadcastSidebarRail({
   maxRows = 6,
   climbers = [],
   focusedClimberId = null,
+  activeClimberIds = [],
+  timerState = null,
+  showTimer = false,
   sponsors = [],
   branding = {},
   competition = null,
@@ -1285,6 +1417,11 @@ export function BroadcastSidebarRail({
     ? branding.headerLogos
     : ['/logo.jpeg']
   ).slice(0, 3)
+
+  const highlightedIds = [
+    ...(focusedClimberId ? [focusedClimberId] : []),
+    ...(activeClimberIds || [])
+  ]
 
   // Determine next up climbers after focusedClimberId (or top unranked / next in start order)
   const upcomingClimbers = (() => {
@@ -1310,28 +1447,36 @@ export function BroadcastSidebarRail({
     : 0
 
   const partnerSponsors = (sponsors || []).slice(0, 4)
+  const crestSubtitle = broadcastCategoryTitle(competition?.name, branding?.eventSubtitle || 'SOLO RAYA 2026')
 
   return (
-    <div className="h-full min-h-0 flex flex-col justify-between gap-2.5">
+    <div className="h-full min-h-0 flex flex-col justify-start gap-3">
+      {/* 0. Boulder Live Timer Docked in Sidebar Top (Never blocks camera aperture) */}
+      {showTimer && timerState && (
+        <SoloRayaTimerCard timerState={timerState} wrapClassName="w-full flex-shrink-0" />
+      )}
+
       {/* 1. Primary Docked Leaderboard */}
       <SoloRayaDockedLeaderboard
         leaderboard={leaderboard}
         category={category}
         title={dockedTitle}
         maxRows={maxRows}
+        focusedClimberIds={highlightedIds}
+        wrapClassName="min-h-0 flex-shrink overflow-hidden"
         isLoading={isLoading}
       />
 
-      {/* 2. On Deck / Rotation Queue Card (Fills middle gap under Leaderboard) */}
-      <BroadcastPlate as="section" tone="obsidian" className="p-0 overflow-hidden flex-shrink-0">
+      {/* 2. On Deck / Rotation Queue Card */}
+      <BroadcastPlate as="section" tone="obsidian" wrapClassName="flex-shrink-0" className="p-0 overflow-hidden">
         <div className="px-3.5 py-2 bg-[#12369E]/90 border-b border-sky-300/25 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Users size={15} className="text-sky-300 flex-shrink-0" aria-hidden="true" />
             <span
-              className="text-xs font-black italic uppercase tracking-wider text-white truncate"
+              className="text-[13px] font-black italic uppercase tracking-wider text-white truncate"
               style={{ fontFamily: "'Montserrat', sans-serif" }}
             >
-              {isBoulder ? 'ON DECK • GILIRAN BERIKUTNYA' : 'STATUS RONDE & PESERTA'}
+              {isBoulder ? 'ON DECK • UP NEXT' : 'HEAT & START ORDER'}
             </span>
           </div>
           <TripleSlashAccent color="#38BDF8" className="h-3.5" size="sm" />
@@ -1346,53 +1491,53 @@ export function BroadcastSidebarRail({
               >
                 <span className="skeleton-shimmer-dark h-5 w-8 flex-shrink-0" />
                 <div className="flex-1 space-y-1.5">
-                  <div className="skeleton-shimmer-dark h-3 w-3/4" />
-                  <div className="skeleton-shimmer-dark h-2.5 w-1/2" />
+                  <div className="skeleton-shimmer-dark h-3.5 w-3/4" />
+                  <div className="skeleton-shimmer-dark h-3 w-1/2" />
                 </div>
-                <span className="skeleton-shimmer-dark h-3 w-12 flex-shrink-0" />
+                <span className="skeleton-shimmer-dark h-3.5 w-12 flex-shrink-0" />
               </div>
             ))
           ) : upcomingClimbers.length > 0 ? (
             upcomingClimbers.map((c, idx) => (
               <div
                 key={c.id || idx}
-                className="flex items-center gap-2.5 px-2.5 py-1.5 rounded bg-white/5 border border-sky-300/15"
+                className="flex items-center gap-2.5 px-2.5 py-2 rounded bg-white/5 border border-sky-300/15"
               >
                 <span
-                  className="px-1.5 py-0.5 rounded bg-sky-400/20 border border-sky-300/40 text-[11px] font-black text-sky-200 tabular-nums flex-shrink-0"
+                  className="px-2 py-0.5 rounded bg-sky-400/20 border border-sky-300/40 text-[13px] font-black text-sky-200 tabular-nums flex-shrink-0"
                   style={{ fontFamily: "'Chakra Petch', monospace" }}
                 >
                   #{String(c.bib_number || idx + 1).padStart(2, '0')}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-bold text-white truncate uppercase">
-                    {extractCleanName(c.name)}
+                  <div className="text-[15px] font-bold text-white truncate leading-tight">
+                    {formatBroadcastShortName(c.name, 24)}
                   </div>
                   {c.team && (
-                    <div className="text-[10px] font-medium text-sky-200/80 truncate">
+                    <div className="text-[12px] font-semibold text-sky-200/85 uppercase tracking-wide truncate mt-0.5">
                       {c.team}
                     </div>
                   )}
                 </div>
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300 flex-shrink-0">
-                  {idx === 0 ? 'NEXT UP' : `ANTREAN ${idx + 1}`}
+                <span className="text-[12px] font-extrabold uppercase tracking-wider text-amber-300 flex-shrink-0">
+                  {idx === 0 ? 'NEXT' : idx === 1 ? '2ND' : '3RD'}
                 </span>
               </div>
             ))
           ) : (
             <div className="grid grid-cols-3 gap-2 py-1 text-center">
               <div className="rounded bg-white/5 border border-sky-300/15 py-1.5 px-1">
-                <div className="text-[10px] font-bold text-sky-300 uppercase">ATLET</div>
+                <div className="text-[11px] font-bold text-sky-300 uppercase">ATHLETES</div>
                 <div className="text-lg font-black text-white broadcast-number">{climbers.length || leaderboard.length || 0}</div>
               </div>
               <div className="rounded bg-white/5 border border-sky-300/15 py-1.5 px-1">
-                <div className="text-[10px] font-bold text-sky-300 uppercase">{isBoulder ? 'TOP' : 'BABAK'}</div>
+                <div className="text-[11px] font-bold text-sky-300 uppercase">{isBoulder ? 'TOP' : 'ROUND'}</div>
                 <div className="text-lg font-black text-emerald-400 broadcast-number">
                   {isBoulder ? totalTops : normalizeRoundLabel(roundBadge).slice(0, 6)}
                 </div>
               </div>
               <div className="rounded bg-white/5 border border-sky-300/15 py-1.5 px-1">
-                <div className="text-[10px] font-bold text-sky-300 uppercase">{isBoulder ? 'ZONE' : 'STATUS'}</div>
+                <div className="text-[11px] font-bold text-sky-300 uppercase">{isBoulder ? 'ZONE' : 'STATUS'}</div>
                 <div className="text-lg font-black text-amber-300 broadcast-number">
                   {isBoulder ? totalZones : 'LIVE'}
                 </div>
@@ -1402,63 +1547,85 @@ export function BroadcastSidebarRail({
         </div>
       </BroadcastPlate>
 
-      {/* 3. Studio Partner / Championship Crest Card (Anchors sidebar bottom flush with Lower Third) */}
-      <BroadcastPlate as="section" tone="cobalt" className="relative flex-1 min-h-[112px] p-3.5 overflow-hidden flex flex-col justify-between">
+      {/* 3. Studio Partner / Championship Crest Card (Fills remaining rail flush to bottom safe area) */}
+      <BroadcastPlate
+        as="section"
+        tone="cobalt"
+        wrapClassName="flex-1 min-h-[116px] flex"
+        className="relative w-full h-full p-3.5 overflow-hidden flex flex-col justify-between"
+      >
         <MountainPeaksSvg
           color="rgba(255,255,255,0.2)"
           className="pointer-events-none absolute -bottom-1 -right-2 w-[78%] h-20 opacity-45"
         />
         <div className="relative z-10 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2 min-w-0">
             {logos.map((logoUrl, idx) => (
               <div
                 key={`${logoUrl}-${idx}`}
-                className="w-7 h-7 rounded bg-white p-0.5 flex items-center justify-center overflow-hidden shadow"
+                className="w-8 h-8 rounded bg-white p-0.5 flex items-center justify-center overflow-hidden shadow flex-shrink-0"
               >
                 <img src={logoUrl} alt="" className="w-full h-full object-contain" />
               </div>
             ))}
-            <span className="ml-1 text-[10px] font-black tracking-[0.16em] uppercase text-sky-200">
+            <span className="ml-0.5 text-[13px] font-black tracking-[0.12em] uppercase text-sky-200 truncate">
               {partnerSponsors.length > 0 ? 'OFFICIAL PARTNERS' : 'OFFICIAL BROADCAST'}
             </span>
           </div>
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/15 border border-white/25 text-[10px] font-black uppercase text-white">
-            <span className="size-1.5 rounded-full bg-emerald-400" />
-            {normalizeRoundLabel(roundBadge)}
-          </span>
+          <TripleSlashAccent color="#FFFFFF" className="h-3.5 flex-shrink-0" size="sm" />
         </div>
 
         {partnerSponsors.length > 0 ? (
-          <div className="relative z-10 grid grid-cols-2 gap-2 my-1">
+          <div className="relative z-10 grid grid-cols-2 gap-2 my-auto py-1.5">
             {partnerSponsors.map((sp) => (
               <div
                 key={sp.id}
                 className="h-10 rounded bg-white/95 border border-[#0A2472]/30 px-2 py-1 flex items-center gap-2 shadow-sm"
               >
                 <img src={sp.logo_url} alt={sp.name} className="h-7 w-7 object-contain flex-shrink-0" />
-                <span className="text-[10px] font-black text-[#0A2472] uppercase truncate leading-tight">
+                <span className="text-[12px] font-black text-[#0A2472] uppercase truncate leading-tight">
                   {sp.name}
                 </span>
               </div>
             ))}
           </div>
         ) : (
-          <div className="relative z-10 my-auto py-1">
-            <div
-              className="text-base font-black italic uppercase tracking-tight text-white leading-tight"
-              style={{ fontFamily: "'Montserrat', sans-serif" }}
-            >
-              {branding?.kicker || 'SIRKUIT'} {branding?.eventTitle || 'PANJAT TEBING'}
+          <div className="relative z-10 my-auto py-1 space-y-2.5">
+            <div>
+              <div
+                className="text-lg font-black italic uppercase tracking-tight text-white leading-tight truncate"
+                style={{ fontFamily: "'Montserrat', sans-serif" }}
+              >
+                {branding?.kicker || 'SIRKUIT'} {branding?.eventTitle || 'PANJAT TEBING'}
+              </div>
+              <div className="text-[13px] font-bold text-sky-200 uppercase tracking-wider mt-0.5 truncate">
+                {crestSubtitle}
+              </div>
             </div>
-            <div className="text-xs font-bold text-sky-200 uppercase tracking-wider mt-0.5">
-              {competition?.name || branding?.eventSubtitle || 'SOLO RAYA 2026'}
+            <div className="grid grid-cols-3 gap-2">
+              <div className="rounded bg-white/10 border border-white/15 px-2 py-1.5 text-center">
+                <div className="text-[11px] font-bold text-sky-200 uppercase">ATHLETES</div>
+                <div className="text-lg font-black text-white leading-tight broadcast-number">{climbers.length || leaderboard.length || 0}</div>
+              </div>
+              <div className="rounded bg-white/10 border border-white/15 px-2 py-1.5 text-center">
+                <div className="text-[11px] font-bold text-sky-200 uppercase">{isBoulder ? 'TOPS' : 'ROUND'}</div>
+                <div className="text-lg font-black text-emerald-300 leading-tight broadcast-number">
+                  {isBoulder ? totalTops : normalizeRoundLabel(roundBadge).slice(0, 5)}
+                </div>
+              </div>
+              <div className="rounded bg-white/10 border border-white/15 px-2 py-1.5 text-center">
+                <div className="text-[11px] font-bold text-sky-200 uppercase">{isBoulder ? 'ZONES' : 'FEED'}</div>
+                <div className="text-lg font-black text-amber-300 leading-tight broadcast-number">
+                  {isBoulder ? totalZones : 'LIVE'}
+                </div>
+              </div>
             </div>
           </div>
         )}
 
-        <div className="relative z-10 flex items-center justify-between pt-1.5 border-t border-white/15 text-[10px] font-bold uppercase tracking-wider text-sky-100/90">
-          <span>{branding?.channelName || 'Solo Raya Climbing'}</span>
-          <TripleSlashAccent color="#FFFFFF" className="h-3" size="sm" />
+        <div className="relative z-10 flex items-center justify-between pt-1.5 border-t border-white/15 text-[13px] font-bold uppercase tracking-wider text-sky-100/90">
+          <span className="truncate">{branding?.channelName || 'Solo Raya Climbing'}</span>
+          <span className="text-sky-200/80 flex-shrink-0">{normalizeRoundLabel(roundBadge)}</span>
         </div>
       </BroadcastPlate>
     </div>

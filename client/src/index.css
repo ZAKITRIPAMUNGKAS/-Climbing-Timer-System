@@ -10,6 +10,23 @@
 .broadcast-left { left: 5vw; }
 .broadcast-right { right: 5vw; }
 
+.stage-canvas {
+  width: 1920px;
+  height: 1080px;
+  --stage-safe-x: 96px;
+  --stage-safe-y: 54px;
+}
+
+.stage-canvas .broadcast-safe {
+  inset: 54px 96px;
+}
+
+.stage-canvas .broadcast-top { top: 54px; }
+.stage-canvas .broadcast-bottom { bottom: 54px; }
+.stage-canvas .broadcast-left { left: 96px; }
+.stage-canvas .broadcast-right { right: 96px; }
+.stage-canvas .broadcast-stage-with-ticker { bottom: 102px; }
+
 .broadcast-preview {
   background: radial-gradient(ellipse at 36% 28%, #647489 0%, #39495f 54%, #222f42 100%);
 }
@@ -78,6 +95,12 @@
   --plate-outer: rgba(255, 255, 255, 0.7);
 }
 
+.broadcast-plate--obsidian {
+  --plate-fill: linear-gradient(180deg, #0D2259 0%, #061338 62%, #030A20 100%);
+  --plate-ink: #F8FAFC;
+  --plate-outer: rgba(56, 189, 248, 0.48);
+}
+
 .broadcast-plate--camera {
   --plate-fill: transparent;
   --plate-outer: rgba(255, 255, 255, 0.88);
@@ -104,7 +127,8 @@
 }
 
 .broadcast-camera-header {
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), 62% calc(100% - 8px), calc(62% - 8px) 100%, 0 100%);
+  --plate-cut: 12px;
+  overflow: hidden;
 }
 
 .broadcast-number,
@@ -129,7 +153,8 @@
   font-size: 13px;
   font-weight: 600;
   line-height: 1.2;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   overflow-wrap: anywhere;
 }
 
@@ -247,13 +272,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  min-width: 196px;
-  min-height: 52px;
+  min-width: 210px;
+  min-height: 54px;
   gap: 14px;
-  padding: 7px 16px;
+  padding: 8px 18px;
 }
 
-.broadcast-clock .broadcast-value { font-size: 34px; line-height: 1; color: #FFFFFF; }
+.broadcast-clock .broadcast-value { font-size: 40px; line-height: 1; color: #FFFFFF; }
 .broadcast-clock--warning { --plate-fill: linear-gradient(180deg, #D97706 0%, #92400E 100%); --plate-ink: #FEF3C7; --plate-outer: rgba(251, 191, 36, 0.85); }
 .broadcast-clock--danger { --plate-fill: linear-gradient(180deg, #DC2626 0%, #7F1D1D 100%); --plate-ink: #FEE2E2; --plate-outer: rgba(248, 113, 113, 0.9); }
 
@@ -292,25 +317,64 @@
   display: grid;
   align-items: center;
   gap: 8px;
-  padding: 9px 13px;
+  padding: 8px 14px;
   border-bottom: 1px solid #cbd5e9;
   font-size: 18px;
 }
 
-.broadcast-dock-row { min-height: 48px; }
-.broadcast-dock-row--boulder { grid-template-columns: 28px minmax(0, 1fr) 36px 40px 58px; }
+.broadcast-dock-row { min-height: 46px; font-size: 17px; }
+.broadcast-dock-row .broadcast-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.broadcast-dock-row .broadcast-score-cell {
+  font-size: 23px;
+  line-height: 1;
+}
+.broadcast-dock-row--boulder { grid-template-columns: 28px minmax(0, 1fr) 44px 48px 72px; }
 .broadcast-dock-row--speed,
-.broadcast-result-row { grid-template-columns: 30px minmax(0, 1fr) 74px; }
+.broadcast-result-row { grid-template-columns: 30px minmax(0, 1fr) 92px; }
 .broadcast-result-row--boulder {
   grid-template-columns: 30px minmax(0, 1fr) repeat(var(--broadcast-route-count), 28px) 64px;
 }
 
 .broadcast-column-head {
-  min-height: 34px;
+  min-height: 36px;
   padding-block: 7px;
   background: #e8eef9;
   font-size: 13px;
+  letter-spacing: 0.06em;
 }
+
+.broadcast-dock--dark .broadcast-dock-row {
+  border-bottom: 1px solid rgba(147, 197, 253, 0.14);
+  color: #F8FAFC;
+}
+.broadcast-dock--dark .broadcast-dock-row:not(.broadcast-column-head):not(.broadcast-dock-row--active):nth-child(even) {
+  background: rgba(255, 255, 255, 0.035);
+}
+.broadcast-dock--dark .broadcast-dock-row--active {
+  background: linear-gradient(90deg, rgba(29, 78, 216, 0.9) 0%, rgba(10, 36, 114, 0.96) 100%);
+  box-shadow: inset 4px 0 0 #38BDF8;
+}
+.broadcast-dock--dark .broadcast-column-head {
+  background: rgba(18, 54, 158, 0.48);
+  color: #93C5FD;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.28);
+}
+.broadcast-dock--dark .broadcast-score-cell {
+  color: #7DD3FC;
+}
+.broadcast-dock--dark .broadcast-dock-row--active .broadcast-score-cell {
+  color: #FFFFFF;
+}
+.broadcast-dock--dark .broadcast-dock-match {
+  border-bottom: 1px solid rgba(147, 197, 253, 0.14);
+  color: #F8FAFC;
+}
+.broadcast-match-lane--won { color: #047857; }
+.broadcast-dock--dark .broadcast-match-lane--won { color: #6EE7B7; }
 
 .broadcast-dock-row.broadcast-column-head > :nth-child(3):not(:last-child),
 .broadcast-dock-row.broadcast-column-head > :nth-child(4):not(:last-child) { text-align: center; }
@@ -331,7 +395,7 @@
   line-height: 1.16;
 }
 .broadcast-match-lane .broadcast-route-tag { text-align: center; }
-.broadcast-ridge-footer { display: flex; justify-content: flex-end; height: 48px; }
+.broadcast-ridge-footer { display: flex; justify-content: flex-end; height: 24px; opacity: 0.45; overflow: hidden; }
 .broadcast-results-group { display: grid; padding: 12px; gap: 14px; }
 .broadcast-results-group--two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .broadcast-results-group > div { border: 1px solid #cbd5e9; }
@@ -358,11 +422,15 @@
 .broadcast-stage-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(340px, 24vw, 480px);
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   align-items: start;
   gap: 12px 16px;
 }
-.broadcast-stage-camera { grid-column: 1; grid-row: 1; align-self: stretch; position: relative; z-index: 2; }
+.stage-canvas .broadcast-stage-columns {
+  grid-template-columns: minmax(0, 1fr) 460px;
+}
+.broadcast-stage-header { grid-column: 1; grid-row: 1; position: relative; z-index: 3; }
+.broadcast-stage-camera { grid-column: 1; grid-row: 2; align-self: stretch; position: relative; z-index: 2; }
 .broadcast-stage-dock {
   grid-column: 2;
   grid-row: 1 / -1;
@@ -374,13 +442,13 @@
   position: relative;
   z-index: 3;
 }
-.broadcast-stage-lower { grid-column: 1; grid-row: 2; position: relative; z-index: 3; }
+.broadcast-stage-lower { grid-column: 1; grid-row: 3; position: relative; z-index: 3; }
 
 /* Punches a clean transparent camera window while styling all outer studio matte margins & sidebar backdrop */
 .broadcast-camera-cutout {
   box-shadow:
-    0 0 0 1px rgba(147, 197, 253, 0.25),
-    0 0 0 120vmax rgba(4, 13, 41, 0.96);
+    0 0 0 1px rgba(147, 197, 253, 0.28),
+    0 0 0 2200px rgba(4, 13, 41, 1);
 }
 
 .broadcast-studio-standby {
@@ -554,7 +622,7 @@
   }
 }
 
-.overlay-container > * {
+.overlay-container > :not(.stage-viewport) {
   animation: slide-up 0.5s ease-out;
 }
 
@@ -578,6 +646,10 @@ dialog::backdrop {
 .stage-canvas,
 .stage-canvas * {
   transition: none;
+}
+
+.stage-canvas .broadcast-dock-row {
+  transition: background-color 180ms ease, box-shadow 180ms ease, color 180ms ease;
 }
 
 @keyframes replay-sheen {

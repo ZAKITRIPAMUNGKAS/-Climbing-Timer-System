@@ -138,8 +138,22 @@ function MasterStageOverlay() {
   })
   const [flashEvent, setFlashEvent] = useState(null)
   const [activeStinger, setActiveStinger] = useState(null)
+  const [instantSwap, setInstantSwap] = useState(false)
   const [sceneKey, setSceneKey] = useState(0)
   const [isLoadingData, setIsLoadingData] = useState(true)
+  const [stageScale, setStageScale] = useState(() => {
+    if (typeof window === 'undefined') return 1
+    return Math.min(window.innerWidth / 1920 || 1, window.innerHeight / 1080 || 1)
+  })
+
+  useEffect(() => {
+    const updateScale = () => {
+      setStageScale(Math.min(window.innerWidth / 1920 || 1, window.innerHeight / 1080 || 1))
+    }
+    updateScale()
+    window.addEventListener('resize', updateScale)
+    return () => window.removeEventListener('resize', updateScale)
+  }, [])
 
   const socketRef = useRef(null)
   const boulderSocketRef = useRef(null)
@@ -152,6 +166,9 @@ function MasterStageOverlay() {
   const stingerTimerRef = useRef(null)
   const pendingSwapTimerRef = useRef(null)
   const replaySwapTimerRef = useRef(null)
+  const pendingCommitRef = useRef(null)
+  const replayCommitRef = useRef(null)
+  const instantSwapRafRef = useRef(null)
 
   const effectiveCategory = lockUrlParams
     ? urlCategory || stageState.activeCategory || 'speed'
@@ -264,7 +281,17 @@ function MasterStageOverlay() {
     const socket = io()
     socketRef.current = socket
 
-    const applyStageState = (nextState) => {
+    const applyStageState = (nextState, behindCurtain = false) => {
+      if (behindCurtain) {
+        setInstantSwap(true)
+        if (instantSwapRafRef.current) cancelAnimationFrame(instantSwapRafRef.current)
+        instantSwapRafRef.current = requestAnimationFrame(() => {
+          instantSwapRafRef.current = requestAnimationFrame(() => {
+            setInstantSwap(false)
+            instantSwapRafRef.current = null
+          })
+        })
+      }
       prevReplayActiveRef.current = Boolean(nextState?.layers?.replay?.active)
       setStageState((prev) => ({
         ...prev,
@@ -295,22 +322,41 @@ function MasterStageOverlay() {
 
     socket.on('broadcast-state', (nextState) => {
       if (!nextState) return
-      if (pendingSwapTimerRef.current) {
-        clearTimeout(pendingSwapTimerRef.current)
-        pendingSwapTimerRef.current = null
+
+      const hasNewExplicitStinger = Boolean(
+        nextState.stinger?.nonce && nextState.stinger.nonce !== lastStingerNonceRef.current
+      )
+
+      // Queued latest-wins commit: if a stinger cover swap is already pending and no newer stinger arrived,
+      // update the queued payload so telemetry packets never cancel or bypass the cover barrier.
+      if (pendingSwapTimerRef.current && !hasNewExplicitStinger) {
+        pendingCommitRef.current = nextState
+        return
       }
-      if (replaySwapTimerRef.current) {
-        clearTimeout(replaySwapTimerRef.current)
-        replaySwapTimerRef.current = null
+      if (replaySwapTimerRef.current && !hasNewExplicitStinger) {
+        replayCommitRef.current = nextState
+        return
       }
 
-      if (nextState.stinger?.nonce && nextState.stinger.nonce !== lastStingerNonceRef.current) {
+      if (hasNewExplicitStinger) {
+        if (pendingSwapTimerRef.current) {
+          clearTimeout(pendingSwapTimerRef.current)
+          pendingSwapTimerRef.current = null
+        }
+        if (replaySwapTimerRef.current) {
+          clearTimeout(replaySwapTimerRef.current)
+          replaySwapTimerRef.current = null
+          replayCommitRef.current = null
+        }
         lastStingerNonceRef.current = nextState.stinger.nonce
+        pendingCommitRef.current = nextState
         const swapDelayMs = triggerStingerCurtain(nextState.stinger)
-        // Cover -> Swap -> Reveal: swap layout behind the opaque stinger curtain
+        // Cover -> Commit -> Reveal: swap layout behind the opaque stinger curtain
         pendingSwapTimerRef.current = setTimeout(() => {
           pendingSwapTimerRef.current = null
-          applyStageState(nextState)
+          const committed = pendingCommitRef.current
+          pendingCommitRef.current = null
+          if (committed) applyStageState(committed, true)
         }, swapDelayMs)
       } else {
         const nextReplayActive = Boolean(nextState.layers?.replay?.active)
@@ -321,6 +367,7 @@ function MasterStageOverlay() {
         if (replayChanged && !stingerRecentlyFired) {
           const replayLayer = nextState.layers?.replay || {}
           const isHighlightMode = replayLayer.mode === 'highlight'
+          replayCommitRef.current = nextState
           const swapDelayMs = triggerStingerCurtain({
             ephemeral: true,
             ephemeralId: `auto-replay-${Date.now()}`,
@@ -337,10 +384,12 @@ function MasterStageOverlay() {
           })
           replaySwapTimerRef.current = setTimeout(() => {
             replaySwapTimerRef.current = null
-            applyStageState(nextState)
+            const committed = replayCommitRef.current
+            replayCommitRef.current = null
+            if (committed) applyStageState(committed, true)
           }, swapDelayMs)
         } else {
-          applyStageState(nextState)
+          applyStageState(nextState, false)
         }
       }
     })
@@ -418,6 +467,7 @@ function MasterStageOverlay() {
       if (stingerTimerRef.current) clearTimeout(stingerTimerRef.current)
       if (pendingSwapTimerRef.current) clearTimeout(pendingSwapTimerRef.current)
       if (replaySwapTimerRef.current) clearTimeout(replaySwapTimerRef.current)
+      if (instantSwapRafRef.current) cancelAnimationFrame(instantSwapRafRef.current)
       window.removeEventListener('obsSourceVisibleChanged', onObsChange)
       window.removeEventListener('obsSourceActiveChanged', onObsChange)
       socket.disconnect()
@@ -577,17 +627,52 @@ function MasterStageOverlay() {
     effectiveCategory === 'speed' ? 'SPEED CLIMBING' : 'BOULDER'
   )
 
+  const activeLayoutKey = hasBlockingModal
+    ? null
+    : isFrameMode
+    ? 'frame-leaderboard'
+    : isObservationMode
+    ? 'observation'
+    : showsSplitHud
+    ? layoutMode
+    : 'single'
+
+  const activeModalKey = showIntroSlate
+    ? 'intro-slate'
+    : layers.bumper?.visible
+    ? 'bumper'
+    : showSponsorSlate
+    ? 'sponsor-slate'
+    : showPodium
+    ? 'podium'
+    : showStartList
+    ? 'start-list'
+    : showResults
+    ? 'leaderboard'
+    : null
+
+  const layoutEnterTransition = instantSwap
+    ? { duration: 0 }
+    : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
+  const layoutExitTransition = instantSwap
+    ? { duration: 0 }
+    : { duration: 0.13, ease: [0.4, 0, 1, 1] }
+
   return (
     <MotionConfig reducedMotion="user">
       <OverlayLayout>
-        <div
-          key={sceneKey}
-          className={`stage-canvas relative w-screen h-screen overflow-hidden select-none ${
-            previewMode
-              ? 'broadcast-preview'
-              : ''
-          }`}
-        >
+        <div className={`stage-viewport w-full h-full flex items-center justify-center overflow-hidden ${previewMode ? 'broadcast-preview' : ''}`}>
+          <div
+            style={{
+              width: '1920px',
+              height: '1080px',
+              transform: `scale(${stageScale})`,
+              transformOrigin: 'center center',
+              flexShrink: 0
+            }}
+            className="stage-canvas relative overflow-hidden select-none"
+          >
+          <div key={sceneKey} className="absolute inset-0 pointer-events-none">
           {/* 0. LIVESTREAM DATA SYNC INDICATOR (Shown smoothly while fetching/switching event) */}
           <AnimatePresence>
             {isLoadingData && !hasBlockingModal && (
@@ -596,7 +681,7 @@ function MasterStageOverlay() {
                 initial={{ opacity: 0, y: -12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
-                transition={{ duration: 0.25 }}
+                transition={{ duration: 0.2 }}
                 className="pointer-events-none fixed top-2 left-1/2 -translate-x-1/2 z-40"
               >
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#041029]/95 border border-sky-400/45 text-white shadow-xl backdrop-blur-md">
@@ -609,47 +694,98 @@ function MasterStageOverlay() {
             )}
           </AnimatePresence>
 
-          {/* 1. REFERENCE-STYLE STUDIO FRAME + DOCKED LEADERBOARD MODE */}
-          <AnimatePresence>
-            {isFrameMode && !hasBlockingModal && (
-              <SoloRayaFrameWithLeaderboard
-                branding={branding}
-                sponsors={sponsors}
-                category={effectiveCategory}
-                competition={competition}
-                boulderLeaderboard={boulderLeaderboard}
-                speedLeaderboard={speedLeaderboard}
-                speedRound={stageState.speedRound}
-                boulderTimer={boulderTimer}
-                showTimer={showTimer}
-                isReplay={isReplay}
-                replay={layers.replay}
-                hasTicker={layers.ticker?.visible}
-                focusedBoulderData={focusedBoulderData}
-                raceState={raceState}
-                climbers={climbers}
-                showLowerThird={showLowerThird}
-                categoryBanner={autoCategoryBanner}
-                roundBadge={autoRoundBadge}
-                roundPhase={roundPhase}
-                isLoading={isLoadingData}
-              />
+          {/* 1. UNIFIED ACTIVE STAGE LAYOUT SLOT (mode="wait" prevents overlapping exits/enters) */}
+          <AnimatePresence mode="wait" initial={false}>
+            {activeLayoutKey === 'frame-leaderboard' && (
+              <motion.div
+                key="layout-frame-leaderboard"
+                initial={{ opacity: instantSwap ? 1 : 0 }}
+                animate={{ opacity: 1, transition: layoutEnterTransition }}
+                exit={{ opacity: instantSwap ? 1 : 0, transition: layoutExitTransition }}
+                className="absolute inset-0 pointer-events-none"
+              >
+                <SoloRayaFrameWithLeaderboard
+                  branding={branding}
+                  sponsors={sponsors}
+                  category={effectiveCategory}
+                  competition={competition}
+                  boulderLeaderboard={boulderLeaderboard}
+                  speedLeaderboard={speedLeaderboard}
+                  speedRound={stageState.speedRound}
+                  boulderTimer={boulderTimer}
+                  showTimer={showTimer}
+                  isReplay={isReplay}
+                  replay={layers.replay}
+                  hasTicker={layers.ticker?.visible}
+                  focusedBoulderData={focusedBoulderData}
+                  raceState={raceState}
+                  climbers={climbers}
+                  showLowerThird={showLowerThird}
+                  categoryBanner={autoCategoryBanner}
+                  roundBadge={autoRoundBadge}
+                  roundPhase={roundPhase}
+                  isLoading={isLoadingData}
+                />
+              </motion.div>
             )}
-          </AnimatePresence>
 
-          {/* 1B. BOULDER OBSERVATION (ROUTE READING) MODE */}
-          <AnimatePresence>
-            {isObservationMode && !hasBlockingModal && (
-              <ObservationHud
-                competition={competition}
-                boulderTimer={boulderTimer}
-                climbers={climbers}
-                splitRoutes={stageState.splitRoutes || [1, 2, 3, 4]}
-                focusedRoute={stageState.boulderFocusRoute || 1}
-                hasTicker={layers.ticker?.visible}
-                categoryBanner={autoCategoryBanner}
-                roundBadge={autoRoundBadge}
-              />
+            {activeLayoutKey === 'observation' && (
+              <motion.div
+                key="layout-observation"
+                initial={{ opacity: instantSwap ? 1 : 0 }}
+                animate={{ opacity: 1, transition: layoutEnterTransition }}
+                exit={{ opacity: instantSwap ? 1 : 0, transition: layoutExitTransition }}
+                className="absolute inset-0 pointer-events-none"
+              >
+                <ObservationHud
+                  competition={competition}
+                  boulderTimer={boulderTimer}
+                  climbers={climbers}
+                  splitRoutes={stageState.splitRoutes || [1, 2, 3, 4]}
+                  focusedRoute={stageState.boulderFocusRoute || 1}
+                  hasTicker={layers.ticker?.visible}
+                  categoryBanner={autoCategoryBanner}
+                  roundBadge={autoRoundBadge}
+                />
+              </motion.div>
+            )}
+
+            {activeLayoutKey && showsSplitHud && (
+              <motion.div
+                key={`layout-${layoutMode}`}
+                initial={{ opacity: instantSwap ? 1 : 0 }}
+                animate={{ opacity: 1, transition: layoutEnterTransition }}
+                exit={{ opacity: instantSwap ? 1 : 0, transition: layoutExitTransition }}
+                className="absolute inset-0 pointer-events-none"
+              >
+                <SplitScreenHud
+                  layoutMode={layoutMode}
+                  category={effectiveCategory}
+                  competition={competition}
+                  branding={branding}
+                  sponsors={sponsors}
+                  splitRoutes={stageState.splitRoutes || [1, 2, 3, 4]}
+                  getActiveClimberForRoute={getActiveClimberForRoute}
+                  focusedRoute={stageState.boulderFocusRoute || 1}
+                  boulderLeaderboard={boulderLeaderboard}
+                  speedLeaderboard={speedLeaderboard}
+                  speedRound={stageState.speedRound}
+                  climbers={climbers}
+                  focusedClimberId={focusedBoulderData?.climber?.id || null}
+                  roundBadge={autoRoundBadge}
+                  categoryBanner={autoCategoryBanner}
+                  raceState={raceState}
+                  flashEvent={isReplay ? null : flashEvent}
+                  hasHeaderBar={hasHeader}
+                  hasLowerThird={showLowerThird}
+                  hasTicker={layers.ticker?.visible}
+                  replay={layers.replay}
+                  timer={showTimer ? boulderTimer : null}
+                  timerPosition={layers.timer?.position}
+                  maskEmptySlots={layers.splitHud?.maskEmptySlots !== false}
+                  isLoading={isLoadingData}
+                />
+              </motion.div>
             )}
           </AnimatePresence>
 
@@ -658,47 +794,14 @@ function MasterStageOverlay() {
             {!isFrameMode && !hasBlockingModal && !showIntroSlate && hasHeader && !layers.bumper?.visible && (
               <motion.div
                 key="top-corner-bug"
-                initial={{ x: -36, opacity: 0 }}
+                initial={{ x: -24, opacity: 0 }}
                 animate={{ x: 0, opacity: 1 }}
-                exit={{ x: -36, opacity: 0 }}
-                transition={{ duration: 0.35 }}
+                exit={{ x: -24, opacity: 0 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                 className="fixed broadcast-top broadcast-left z-20"
               >
                 <ChampionshipCornerBug branding={branding} isLive={!isReplay} />
               </motion.div>
-            )}
-          </AnimatePresence>
-
-          {/* 3. SPLIT-SCREEN / PIP HUD */}
-          <AnimatePresence>
-            {showsSplitHud && !hasBlockingModal && (
-              <SplitScreenHud
-                layoutMode={layoutMode}
-                category={effectiveCategory}
-                competition={competition}
-                branding={branding}
-                sponsors={sponsors}
-                splitRoutes={stageState.splitRoutes || [1, 2, 3, 4]}
-                getActiveClimberForRoute={getActiveClimberForRoute}
-                focusedRoute={stageState.boulderFocusRoute || 1}
-                boulderLeaderboard={boulderLeaderboard}
-                speedLeaderboard={speedLeaderboard}
-                speedRound={stageState.speedRound}
-                climbers={climbers}
-                focusedClimberId={focusedBoulderData?.climber?.id || null}
-                roundBadge={autoRoundBadge}
-                categoryBanner={autoCategoryBanner}
-                raceState={raceState}
-                flashEvent={isReplay ? null : flashEvent}
-                hasHeaderBar={hasHeader}
-                hasLowerThird={showLowerThird}
-                hasTicker={layers.ticker?.visible}
-                replay={layers.replay}
-                timer={showTimer ? boulderTimer : null}
-                timerPosition={layers.timer?.position}
-                maskEmptySlots={layers.splitHud?.maskEmptySlots !== false}
-                isLoading={isLoadingData}
-              />
             )}
           </AnimatePresence>
 
@@ -789,6 +892,7 @@ function MasterStageOverlay() {
                       totalAttempts={focusedBoulderData.totalAttempts}
                       totalScore={focusedBoulderData.totalScore}
                       routeNumber={focusedBoulderData.routeNumber}
+                      competitionId={effectiveCompetitionId}
                       showRouteBadge
                     /></div>
                   )}
@@ -797,15 +901,14 @@ function MasterStageOverlay() {
             )}
           </AnimatePresence>
 
-          {/* 10. FULL LEADERBOARD MODAL OVERLAY */}
-          <AnimatePresence>
-            {showResults && !layers.bumper?.visible && !showIntroSlate && (
+          {/* 10. UNIFIED BLOCKING SLATE / MODAL OVERLAY (mode="wait" prevents overlapping modals) */}
+          <AnimatePresence mode="wait">
+            {activeModalKey === 'leaderboard' && (
               <motion.div
                 key="stage-leaderboard"
-                initial={{ opacity: 0, scale: 0.95, y: 20 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.96, y: 20 }}
-                transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+                initial={{ opacity: 0, scale: 0.97, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] } }}
+                exit={{ opacity: 0, scale: 0.98, y: 8, transition: { duration: 0.14, ease: [0.4, 0, 1, 1] } }}
                 className={`fixed broadcast-safe z-20 flex items-center justify-center ${hasHeader ? 'pt-[72px]' : ''} ${layers.ticker?.visible ? 'pb-12' : ''}`}
               >
                 <SoloRayaFullLeaderboardCard
@@ -823,17 +926,13 @@ function MasterStageOverlay() {
                 />
               </motion.div>
             )}
-          </AnimatePresence>
 
-          {/* 10B. START LIST / RUNNING ORDER MODAL */}
-          <AnimatePresence>
-            {showStartList && !layers.bumper?.visible && !showIntroSlate && (
+            {activeModalKey === 'start-list' && (
               <motion.div
                 key="stage-start-list"
-                initial={{ opacity: 0, scale: 0.95, y: 20 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.96, y: 20 }}
-                transition={{ duration: 0.4 }}
+                initial={{ opacity: 0, scale: 0.97, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] } }}
+                exit={{ opacity: 0, scale: 0.98, y: 8, transition: { duration: 0.14, ease: [0.4, 0, 1, 1] } }}
                 className={`fixed broadcast-safe z-20 flex items-center justify-center ${hasHeader ? 'pt-[72px]' : ''} ${layers.ticker?.visible ? 'pb-12' : ''}`}
               >
                 <StartListOverlayCard
@@ -846,17 +945,13 @@ function MasterStageOverlay() {
                 />
               </motion.div>
             )}
-          </AnimatePresence>
 
-          {/* 10C. PODIUM ANNOUNCEMENT MODAL */}
-          <AnimatePresence>
-            {showPodium && !layers.bumper?.visible && !showIntroSlate && (
+            {activeModalKey === 'podium' && (
               <motion.div
                 key="stage-podium"
-                initial={{ opacity: 0, scale: 0.95, y: 20 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.96, y: 20 }}
-                transition={{ duration: 0.4 }}
+                initial={{ opacity: 0, scale: 0.97, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] } }}
+                exit={{ opacity: 0, scale: 0.98, y: 8, transition: { duration: 0.14, ease: [0.4, 0, 1, 1] } }}
                 className={`fixed broadcast-safe z-20 flex items-center justify-center ${hasHeader ? 'pt-[72px]' : ''} ${layers.ticker?.visible ? 'pb-12' : ''}`}
               >
                 <PodiumCelebrationCard
@@ -869,11 +964,52 @@ function MasterStageOverlay() {
                 />
               </motion.div>
             )}
+
+            {activeModalKey === 'sponsor-slate' && (
+              <motion.div
+                key="stage-sponsor-slate"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1, transition: { duration: 0.22 } }}
+                exit={{ opacity: 0, transition: { duration: 0.14 } }}
+                className="fixed inset-0 z-20"
+              >
+                <GeneratedSponsorBoard
+                  showcase={layers.sponsorShowcase}
+                  sponsors={sponsors}
+                  branding={branding}
+                  hasTicker={layers.ticker?.visible}
+                />
+              </motion.div>
+            )}
+
+            {activeModalKey === 'bumper' && (
+              <motion.div
+                key="stage-bumper"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1, transition: { duration: 0.22 } }}
+                exit={{ opacity: 0, transition: { duration: 0.14 } }}
+                className="fixed inset-0 z-30"
+              >
+                <BreakBumperOverlay bumper={layers.bumper} sponsors={sponsors} branding={branding} />
+              </motion.div>
+            )}
+
+            {activeModalKey === 'intro-slate' && (
+              <motion.div
+                key="stage-intro-slate"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1, transition: { duration: 0.24 } }}
+                exit={{ opacity: 0, transition: { duration: 0.16 } }}
+                className="fixed inset-0 z-30"
+              >
+                <GeneratedIntroSlate intro={layers.introSlate} branding={branding} sponsors={sponsors} />
+              </motion.div>
+            )}
           </AnimatePresence>
 
-          {/* 10D. CUSTOMIZABLE SPONSOR SHOWCASE BOARD (SLATE / STRIP / LOOP) */}
+          {/* 10D. NON-BLOCKING SPONSOR OVERLAY (STRIP / PARTNER LOOP) */}
           <AnimatePresence>
-            {(showSponsorSlate || showSponsorOverlay) && !layers.bumper?.visible && !showIntroSlate && (
+            {showSponsorOverlay && !hasBlockingModal && (
               <GeneratedSponsorBoard
                 showcase={layers.sponsorShowcase}
                 sponsors={sponsors}
@@ -885,29 +1021,17 @@ function MasterStageOverlay() {
 
           {/* 11. BOTTOM BROADCAST TICKER BAR */}
           <AnimatePresence>
-            {layers.ticker?.visible && !layers.bumper?.visible && !showIntroSlate && !showSponsorSlate && (
+            {layers.ticker?.visible && !hasBlockingModal && (
               <BroadcastTickerBar ticker={layers.ticker} sponsors={sponsors} />
             )}
           </AnimatePresence>
+          </div>
 
-          {/* 12. FULLSCREEN BREAK / INTERMISSION BUMPER */}
-          <AnimatePresence>
-            {layers.bumper?.visible && !showIntroSlate && (
-              <BreakBumperOverlay bumper={layers.bumper} sponsors={sponsors} branding={branding} />
-            )}
-          </AnimatePresence>
-
-          {/* 12B. CUSTOMIZABLE GENERATED INTRO VIDEO SLATE */}
-          <AnimatePresence>
-            {showIntroSlate && (
-              <GeneratedIntroSlate intro={layers.introSlate} branding={branding} sponsors={sponsors} />
-            )}
-          </AnimatePresence>
-
-          {/* 13. HTML5 STINGER TRANSITION CURTAIN */}
+          {/* 13. HTML5 STINGER TRANSITION CURTAIN (Kept outside sceneKey so OBS pulses never cut off an active stinger) */}
           <AnimatePresence>
             {activeStinger && <StingerTransition stinger={activeStinger} branding={branding} />}
           </AnimatePresence>
+          </div>
         </div>
       </OverlayLayout>
     </MotionConfig>
@@ -956,6 +1080,20 @@ function SoloRayaFrameWithLeaderboard({
     }))
   }, [category, boulderLeaderboard, speedLeaderboard, speedRound])
 
+  const activeSpeedIds = useMemo(() => {
+    if (category !== 'speed' || !raceState) return []
+    const ids = []
+    const laneNames = [raceState?.laneA?.athleteName, raceState?.laneB?.athleteName].map(extractCleanName).filter(Boolean)
+    if (raceState?.laneA?.athleteId) ids.push(raceState.laneA.athleteId)
+    if (raceState?.laneB?.athleteId) ids.push(raceState.laneB.athleteId)
+    if (laneNames.length > 0 && Array.isArray(dockedRows)) {
+      dockedRows.forEach((r) => {
+        if (r?.id && laneNames.includes(extractCleanName(r.name))) ids.push(r.id)
+      })
+    }
+    return ids
+  }, [category, raceState, dockedRows])
+
   return (
     <motion.div
       key="frame-leaderboard-layout"
@@ -965,13 +1103,17 @@ function SoloRayaFrameWithLeaderboard({
       transition={{ duration: 0.4 }}
       className={`pointer-events-none absolute broadcast-safe z-10 broadcast-stage-columns ${hasTicker ? 'broadcast-stage-with-ticker' : ''}`}
     >
+      <div className="broadcast-stage-header">
+        <BroadcastPlate tone="paper" className="broadcast-camera-header">
+          <ChampionshipHeaderBar branding={branding} isLive={!isReplay} />
+        </BroadcastPlate>
+      </div>
       <div className="broadcast-stage-camera broadcast-camera-cutout">
         <BroadcastPlate tone="camera" className="relative z-10 flex h-full w-full min-h-0 flex-col">
-          <div className="broadcast-camera-header"><ChampionshipHeaderBar branding={branding} isLive={!isReplay} /></div>
           <AnimatePresence>
             {isReplay && <ReplayViewportFrame mode={replay?.mode} />}
           </AnimatePresence>
-          <div className="z-10 flex items-start justify-between gap-2 px-4 pt-2">
+          <div className="z-10 flex items-start justify-between gap-2 px-4 pt-3">
             <AnimatePresence>
               {!isReplay && (
                 <motion.div
@@ -980,18 +1122,15 @@ function SoloRayaFrameWithLeaderboard({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
                   transition={{ duration: 0.22 }}
-                  className="flex flex-wrap items-center gap-2"
+                  className="flex flex-wrap items-center gap-2 drop-shadow-[0_3px_10px_rgba(2,8,28,0.65)]"
                 >
                   <CategoryBannerPill label={categoryBanner} />
-                  <RoundBadgePill round={roundBadge} />
+                  <RoundBadgePill round={roundBadge} active={false} />
                   <RoundPhasePill phase={roundPhase} />
                 </motion.div>
               )}
             </AnimatePresence>
-            {showTimer && <SoloRayaTimerCard timerState={boulderTimer} />}
           </div>
-          <ClimberWallSvg className="pointer-events-none absolute bottom-[5px] left-[5px] h-[52%] w-[13%]" />
-          <MountainPeaksSvg className="pointer-events-none absolute bottom-[5px] right-[5px] h-[10%] w-[32%]" />
         </BroadcastPlate>
       </div>
       <div className="broadcast-stage-dock">
@@ -999,9 +1138,12 @@ function SoloRayaFrameWithLeaderboard({
           leaderboard={dockedRows}
           dockedTitle={category === 'speed' ? (speedRound === 'finals' ? 'SPEED FINAL' : 'SPEED STANDINGS') : 'LEADERBOARD'}
           category={category}
-          maxRows={6}
+          maxRows={category === 'speed' ? (hasTicker ? 6 : 8) : (hasTicker ? 5 : 6)}
           climbers={climbers}
           focusedClimberId={focusedBoulderData?.climber?.id || null}
+          activeClimberIds={activeSpeedIds}
+          timerState={boulderTimer}
+          showTimer={showTimer && category === 'boulder'}
           sponsors={sponsors}
           branding={branding}
           competition={competition}
@@ -1028,6 +1170,7 @@ function SoloRayaFrameWithLeaderboard({
                 totalAttempts={focusedBoulderData.totalAttempts}
                 totalScore={focusedBoulderData.totalScore}
                 routeNumber={focusedBoulderData.routeNumber}
+                competitionId={competition?.id}
                 showRouteBadge
               />
             )
@@ -1107,11 +1250,10 @@ function SplitScreenHud({
         <div className="flex flex-1 min-h-0 gap-4 relative z-0">
           <div className="flex-1 relative z-0 broadcast-camera-cutout">
             <BroadcastPlate tone="camera" className="relative z-10 w-full h-full flex flex-col justify-between p-3.5">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 drop-shadow-[0_3px_10px_rgba(2,8,28,0.65)]">
                 <CategoryBannerPill label={categoryBanner || competition?.name || category.toUpperCase()} />
-                <RoundBadgePill round={roundBadge} />
+                <RoundBadgePill round={roundBadge} active={false} />
               </div>
-              <MountainPeaksSvg className="pointer-events-none self-end h-[11%] w-[30%] opacity-90" />
             </BroadcastPlate>
           </div>
 
@@ -1120,13 +1262,13 @@ function SplitScreenHud({
             animate={{ x: 0, opacity: 1 }}
             exit={{ x: 60, opacity: 0 }}
             transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-            className="w-[clamp(340px,24vw,480px)] flex-shrink-0 relative z-10 min-h-0"
+            className="w-[460px] flex-shrink-0 relative z-10 min-h-0"
           >
             <BroadcastSidebarRail
               leaderboard={pipDockedRows}
               dockedTitle={category === 'speed' ? (speedRound === 'finals' ? 'SPEED FINAL' : 'SPEED STANDINGS') : 'LEADERBOARD'}
               category={category}
-              maxRows={6}
+              maxRows={category === 'speed' ? (hasTicker ? 6 : 8) : (hasTicker ? 5 : 6)}
               climbers={climbers}
               focusedClimberId={focusedClimberId}
               sponsors={sponsors}
@@ -1334,8 +1476,13 @@ function SplitScreenHud({
 }
 
 function SpeedLowerThirdContent({ raceState, competition, climbers, speedRound }) {
-  const nameA = raceState?.laneA?.athleteName || ''
-  const nameB = raceState?.laneB?.athleteName || ''
+  const rawNameA = raceState?.laneA?.athleteName || ''
+  const rawNameB = raceState?.laneB?.athleteName || ''
+  const isIdlePreview = !rawNameA && !rawNameB && Array.isArray(climbers) && climbers.length >= 1
+  const previewA = isIdlePreview ? climbers[0] : null
+  const previewB = isIdlePreview ? (climbers[1] || null) : null
+  const nameA = rawNameA || previewA?.name || ''
+  const nameB = rawNameB || previewB?.name || ''
 
   const findTeam = (fullName, laneTeam) => {
     if (extractParenTeam(fullName)) return extractParenTeam(fullName)
@@ -1356,21 +1503,25 @@ function SpeedLowerThirdContent({ raceState, competition, climbers, speedRound }
     <SoloRayaSpeedLowerThird
       climberA={{
         name: extractCleanName(nameA),
-        team: findTeam(nameA, raceState?.laneA?.team),
+        team: findTeam(nameA, raceState?.laneA?.team || previewA?.team),
         result: formatSpeedResult(raceState?.laneA?.finalDuration, raceState?.laneA?.status),
         status: raceState?.laneA?.status,
+        runningSince: raceState?.laneA?.startTime || raceState?.globalStartTime || null,
         reactionFormatted: getReaction('laneA'),
-        isWinner: isAWinner
+        isWinner: isAWinner,
+        isNextPreview: Boolean(previewA)
       }}
       climberB={{
         name: extractCleanName(nameB),
-        team: findTeam(nameB, raceState?.laneB?.team),
+        team: findTeam(nameB, raceState?.laneB?.team || previewB?.team),
         result: formatSpeedResult(raceState?.laneB?.finalDuration, raceState?.laneB?.status),
         status: raceState?.laneB?.status,
+        runningSince: raceState?.laneB?.startTime || raceState?.globalStartTime || null,
         reactionFormatted: getReaction('laneB'),
-        isWinner: isBWinner
+        isWinner: isBWinner,
+        isNextPreview: Boolean(previewB)
       }}
-      categoryLabel={competition?.name || 'SPEED CLIMBING'}
+      categoryLabel={broadcastCategoryTitle(competition?.name, 'SPEED CLIMBING')}
       roundLabel={normalizeRoundLabel(speedRound || competition?.status || 'QUALIFICATION')}
     />
   )
@@ -1406,7 +1557,7 @@ function AthleteIntroSpotlight({ data, branding }) {
       animate={{ x: 0, opacity: 1 }}
       exit={{ x: -70, opacity: 0 }}
       transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-      className="fixed broadcast-left bottom-[calc(5vh+54px)] z-20 w-[min(460px,90vw)]"
+      className="fixed broadcast-left bottom-[108px] z-20 w-[460px]"
     >
       <BroadcastPlate className="p-[5px]">
         <div className="bg-[#0A2472] px-4 py-2 flex items-center justify-between text-white">
@@ -1642,7 +1793,7 @@ function ReplayBadge({ replay, hasHeaderBar }) {
       exit={{ x: -28, opacity: 0, scale: 0.96 }}
       transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
       style={{ willChange: 'transform, opacity' }}
-      className={`fixed broadcast-left z-30 ${hasHeaderBar ? 'top-[calc(5vh+74px)]' : 'broadcast-top'}`}
+      className={`fixed broadcast-left z-30 ${hasHeaderBar ? 'top-[128px]' : 'broadcast-top'}`}
     >
       <ReplayLabel replay={replay} />
     </motion.div>
@@ -1676,23 +1827,23 @@ function SponsorCornerBug({ sponsors, config, hasReplayBadge, hasHeaderBar, isFr
 
   const pos = config?.position || 'top-left'
   const topBase = showsSplitHud
-    ? 'top-[calc(5vh+74px)]'
+    ? 'top-[128px]'
     : isObservationMode
-    ? 'top-[calc(5vh+74px)]'
+    ? 'top-[128px]'
     : isFrameMode
-    ? 'top-[calc(5vh+176px)]'
+    ? 'top-[230px]'
     : hasHeaderBar
-    ? 'top-[calc(5vh+74px)]'
-    : 'top-[calc(5vh+24px)]'
+    ? 'top-[128px]'
+    : 'top-[78px]'
   const posClass =
     pos === 'top-right'
       ? `${topBase} broadcast-right`
       : pos === 'bottom-right'
-      ? 'bottom-[calc(5vh+120px)] broadcast-right'
+      ? 'bottom-[174px] broadcast-right'
       : pos === 'bottom-left'
-      ? 'bottom-[calc(5vh+120px)] broadcast-left'
+      ? 'bottom-[174px] broadcast-left'
       : hasReplayBadge
-      ? 'top-[calc(5vh+130px)] broadcast-left'
+      ? 'top-[184px] broadcast-left'
       : `${topBase} broadcast-left`
 
   const tierLabel =
@@ -1744,9 +1895,9 @@ function SponsorCornerBug({ sponsors, config, hasReplayBadge, hasHeaderBar, isFr
 }
 
 function BoulderTimerWidget({ timer, position, hasHeaderBar, hasTicker }) {
-  // Top-right aligns flush with top-left ChampionshipCornerBug (same baseline 5vh); only top-left offsets below it
+  // Top-right aligns flush with top-left ChampionshipCornerBug (same baseline 54px); only top-left offsets below it
   const offset = position === 'top-left' && hasHeaderBar
-    ? 'top-[calc(5vh+76px)]'
+    ? 'top-[130px]'
     : position.startsWith('bottom') && hasTicker ? 'broadcast-stage-with-ticker' : ''
 
   return (
@@ -1776,7 +1927,7 @@ function BroadcastFlashBanner({ event, climbers }) {
       animate={{ y: 0, opacity: 1, scale: 1 }}
       exit={{ y: -30, opacity: 0, scale: 0.95 }}
       transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-      className="fixed top-[calc(5vh+72px)] left-1/2 -translate-x-1/2 z-40"
+      className="fixed top-[126px] left-1/2 -translate-x-1/2 z-40"
     >
       <div className="flex items-center gap-4 px-5 py-2.5 rounded-xl bg-white border-2 border-[#0A2472] shadow-[0_12px_35px_rgba(10,36,114,0.45)]">
         <span
@@ -1889,7 +2040,7 @@ function BreakBumperOverlay({ bumper, sponsors, branding }) {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.45 }}
-      className="fixed inset-0 z-30 bg-[radial-gradient(circle_at_top,_#ffffff_0%,_#EBF2FF_55%,_#DCE7FF_100%)] flex flex-col items-center justify-center px-[5vw] py-[5vh] text-[#0A2472]"
+      className="fixed inset-0 z-30 bg-[radial-gradient(circle_at_top,_#ffffff_0%,_#EBF2FF_55%,_#DCE7FF_100%)] flex flex-col items-center justify-center px-[96px] py-[54px] text-[#0A2472]"
     >
       {/* Decorative left wall & bottom mountain */}
       <div className="absolute left-0 bottom-0 pointer-events-none opacity-85">

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import { io } from '../utils/realtimeSocket'
 import {
   Radio,
@@ -343,9 +344,7 @@ function BroadcastControlPage() {
   const previewStageUrl =
     monitorBg === 'chroma'
       ? `${origin}/overlay/stage?chroma=true&v=${previewNonce}`
-      : monitorBg === 'wall'
-      ? `${origin}/overlay/stage?v=${previewNonce}`
-      : `${origin}/overlay/stage?preview=true&v=${previewNonce}`
+      : `${origin}/overlay/stage?v=${previewNonce}`
 
   useEffect(() => {
     setPreviewLoading(true)
@@ -1259,11 +1258,13 @@ function BroadcastControlPage() {
 
       <div
         ref={monitorContainerRef}
-        className="relative w-full aspect-video rounded-xl overflow-hidden border border-white/10 bg-[#0A1833]"
+        className={`relative w-full aspect-video rounded-xl overflow-hidden border border-white/10 transition-colors duration-200 ${
+          monitorBg === 'studio' ? 'broadcast-preview' : 'bg-[#0A1833]'
+        }`}
         style={
           monitorBg === 'wall'
             ? {
-                backgroundImage: "linear-gradient(rgba(15,23,42,0.28), rgba(15,23,42,0.38)), url('/simwall.jpg')",
+                backgroundImage: `linear-gradient(rgba(15,23,42,0.28), rgba(15,23,42,0.38)), url('/simwall.jpg?v=${previewNonce}')`,
                 backgroundSize: 'cover',
                 backgroundPosition: 'center'
               }
@@ -1716,18 +1717,34 @@ function BroadcastControlPage() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex-1 py-2.5 px-2.5 text-[11px] font-bold uppercase tracking-normal border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`relative flex-1 py-2.5 px-2.5 text-[11px] font-bold uppercase tracking-normal transition-colors cursor-pointer whitespace-nowrap ${
                   activeTab === tab.id
-                    ? 'border-[#167BFF] text-[#167BFF] bg-white'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                    ? 'text-[#167BFF] bg-white'
+                    : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
                 {tab.label}
+                {activeTab === tab.id && (
+                  <motion.span
+                    layoutId="broadcast-inspector-tab"
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                    className="absolute inset-x-0 bottom-0 h-0.5 bg-[#167BFF]"
+                  />
+                )}
               </button>
             ))}
           </div>
 
-          <div className="p-3.5 space-y-4">
+          <div className="p-3.5 overflow-hidden">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={activeTab}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+                className="space-y-4"
+              >
             {/* TAB 1: FOCUS, TICKER, BUMPER, STINGER */}
             {activeTab === 'controls' && (
               <>
@@ -3200,6 +3217,8 @@ function BroadcastControlPage() {
                 </div>
               </div>
             )}
+              </motion.div>
+            </AnimatePresence>
           </div>
         </div>
       </div>

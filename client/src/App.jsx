@@ -1,8 +1,10 @@
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
 import { lazy, Suspense } from 'react'
+import { MotionConfig } from 'framer-motion'
 import PublicLayout from './components/PublicLayout'
 import DashboardLayout from './components/DashboardLayout'
 import ProtectedRoute from './components/ProtectedRoute'
+import { ScrollToTop } from './components/PageTransition'
 
 // Lazy load pages untuk code splitting dan mengurangi initial bundle size
 const LandingPage = lazy(() => import('./pages/LandingPage'))
@@ -47,171 +49,94 @@ const PageLoader = () => (
 
 function App() {
   return (
-    <Router
-      future={{
-        v7_startTransition: true,
-        v7_relativeSplatPath: true,
-      }}
-    >
-      <Suspense fallback={<PageLoader />}>
-        <Routes>
-        {/* Public Routes */}
-        <Route path="/" element={<PublicLayout><LandingPage /></PublicLayout>} />
-        <Route path="/tentang" element={<PublicLayout><AboutPage /></PublicLayout>} />
-        <Route path="/atlet" element={<PublicLayout><AthletesPage /></PublicLayout>} />
-        <Route path="/jadwal" element={<PublicLayout><SchedulePage /></PublicLayout>} />
-        <Route path="/berita" element={<PublicLayout><NewsPage /></PublicLayout>} />
-        <Route path="/berita/:id" element={<PublicLayout><NewsDetailPage /></PublicLayout>} />
-        <Route path="/kontak" element={<PublicLayout><ContactPage /></PublicLayout>} />
-        <Route path="/live-score-selector" element={<PublicLayout><LiveScoreSelectorPage /></PublicLayout>} />
-        <Route path="/live-score" element={<PublicLayout><LiveScorePage /></PublicLayout>} />
-        <Route path="/speed-score" element={<PublicLayout><SpeedScorePage /></PublicLayout>} />
-        <Route path="/big-screen/:competitionId" element={<BigScreenPage />} />
-        
-        {/* OBS Overlay Routes */}
-        <Route path="/overlay/stage" element={<MasterStageOverlay />} />
-        <Route path="/overlay/speed-lower-third" element={<SpeedOverlay />} />
-        <Route path="/overlay/speed-leaderboard" element={<SpeedLeaderboardOverlay />} />
-        <Route path="/overlay/boulder-current" element={<BoulderCurrentOverlay />} />
-        <Route path="/overlay/boulder-timer" element={<BoulderTimerOverlay />} />
-        <Route path="/overlay/boulder-leaderboard" element={<BoulderLeaderboardOverlay />} />
-        
-        {/* Auth Routes */}
-        <Route path="/login" element={<LoginPage />} />
-        
-        {/* Protected Dashboard Routes */}
-        <Route 
-          path="/dashboard" 
-          element={
-            <ProtectedRoute>
-              <DashboardLayout>
-                <DashboardPage />
-              </DashboardLayout>
-            </ProtectedRoute>
-          } 
-        />
-        <Route 
-          path="/dashboard/competitions" 
-          element={
-            <ProtectedRoute>
-              <DashboardLayout>
-                <CompetitionsManagementPage />
-              </DashboardLayout>
-            </ProtectedRoute>
-          } 
-        />
-        <Route 
-          path="/dashboard/broadcast-control" 
-          element={
-            <ProtectedRoute>
-              <DashboardLayout>
-                <BroadcastControlPage />
-              </DashboardLayout>
-            </ProtectedRoute>
-          } 
-        />
-        <Route 
-          path="/dashboard/athletes" 
-          element={
-            <ProtectedRoute>
-              <DashboardLayout>
-                <AthletesManagementPage />
-              </DashboardLayout>
-            </ProtectedRoute>
-          } 
-        />
-        <Route 
-          path="/dashboard/climbers" 
-          element={
-            <ProtectedRoute>
-              <DashboardLayout>
-                <ClimbersManagementPage />
-              </DashboardLayout>
-            </ProtectedRoute>
-          } 
-        />
-        <Route 
-          path="/dashboard/users" 
-          element={
-            <ProtectedRoute>
-              <DashboardLayout>
-                <UsersManagementPage />
-              </DashboardLayout>
-            </ProtectedRoute>
-          } 
-        />
-        <Route 
-          path="/dashboard/judge-interface" 
-          element={
-            <ProtectedRoute>
-              <DashboardLayout>
+    <MotionConfig reducedMotion="user">
+      <Router
+        future={{
+          v7_startTransition: true,
+          v7_relativeSplatPath: true,
+        }}
+      >
+        <ScrollToTop />
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+          {/* Public Routes (Navbar stays mounted across page transitions) */}
+          <Route element={<PublicLayout />}>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/tentang" element={<AboutPage />} />
+            <Route path="/atlet" element={<AthletesPage />} />
+            <Route path="/jadwal" element={<SchedulePage />} />
+            <Route path="/berita" element={<NewsPage />} />
+            <Route path="/berita/:id" element={<NewsDetailPage />} />
+            <Route path="/kontak" element={<ContactPage />} />
+            <Route path="/live-score-selector" element={<LiveScoreSelectorPage />} />
+            <Route path="/live-score" element={<LiveScorePage />} />
+            <Route path="/speed-score" element={<SpeedScorePage />} />
+            <Route path="*" element={<LandingPage />} />
+          </Route>
+
+          <Route path="/big-screen/:competitionId" element={<BigScreenPage />} />
+
+          {/* OBS Overlay Routes */}
+          <Route path="/overlay/stage" element={<MasterStageOverlay />} />
+          <Route path="/overlay/speed-lower-third" element={<SpeedOverlay />} />
+          <Route path="/overlay/speed-leaderboard" element={<SpeedLeaderboardOverlay />} />
+          <Route path="/overlay/boulder-current" element={<BoulderCurrentOverlay />} />
+          <Route path="/overlay/boulder-timer" element={<BoulderTimerOverlay />} />
+          <Route path="/overlay/boulder-leaderboard" element={<BoulderLeaderboardOverlay />} />
+
+          {/* Auth Routes */}
+          <Route path="/login" element={<LoginPage />} />
+
+          {/* Protected Dashboard Routes (Sidebar & Header stay mounted across transitions) */}
+          <Route
+            element={
+              <ProtectedRoute>
+                <DashboardLayout />
+              </ProtectedRoute>
+            }
+          >
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/dashboard/competitions" element={<CompetitionsManagementPage />} />
+            <Route path="/dashboard/broadcast-control" element={<BroadcastControlPage />} />
+            <Route path="/dashboard/athletes" element={<AthletesManagementPage />} />
+            <Route path="/dashboard/climbers" element={<ClimbersManagementPage />} />
+            <Route path="/dashboard/users" element={<UsersManagementPage />} />
+            <Route path="/dashboard/judge-interface" element={<JudgeInterfacePage />} />
+            <Route path="/dashboard/schedules" element={<SchedulesManagementPage />} />
+            <Route path="/dashboard/news" element={<NewsManagementPage />} />
+            <Route path="/dashboard/settings" element={<SettingsPage />} />
+          </Route>
+
+          {/* Fullscreen Judge Interface (No Sidebar) */}
+          <Route
+            path="/judge-interface-fullscreen"
+            element={
+              <ProtectedRoute>
                 <JudgeInterfacePage />
-              </DashboardLayout>
-            </ProtectedRoute>
-          } 
-        />
-        {/* Fullscreen Judge Interface (No Sidebar) */}
-        <Route 
-          path="/judge-interface-fullscreen" 
-          element={
-            <ProtectedRoute>
-              <JudgeInterfacePage />
-            </ProtectedRoute>
-          } 
-        />
-        {/* Boulder Route Judging Page - Mobile Optimized */}
-        <Route 
-          path="/judge-interface/boulder/:competitionId/route/:routeNumber" 
-          element={
-            <ProtectedRoute>
-              <BoulderRouteJudgingPage />
-            </ProtectedRoute>
-          } 
-        />
-        <Route 
-          path="/dashboard/schedules" 
-          element={
-            <ProtectedRoute>
-              <DashboardLayout>
-                <SchedulesManagementPage />
-              </DashboardLayout>
-            </ProtectedRoute>
-          } 
-        />
-        <Route 
-          path="/dashboard/news" 
-          element={
-            <ProtectedRoute>
-              <DashboardLayout>
-                <NewsManagementPage />
-              </DashboardLayout>
-            </ProtectedRoute>
-          } 
-        />
-        <Route 
-          path="/dashboard/settings" 
-          element={
-            <ProtectedRoute>
-              <DashboardLayout>
-                <SettingsPage />
-              </DashboardLayout>
-            </ProtectedRoute>
-          } 
-        />
-        <Route 
-          path="/dashboard/competitions/:competitionId/climbers-photos" 
-          element={
-            <ProtectedRoute>
-              <ClimbersPhotoManagementPage />
-            </ProtectedRoute>
-          } 
-        />
-        
-        {/* 404 */}
-        <Route path="*" element={<PublicLayout><LandingPage /></PublicLayout>} />
-      </Routes>
-      </Suspense>
-    </Router>
+              </ProtectedRoute>
+            }
+          />
+          {/* Boulder Route Judging Page - Mobile Optimized */}
+          <Route
+            path="/judge-interface/boulder/:competitionId/route/:routeNumber"
+            element={
+              <ProtectedRoute>
+                <BoulderRouteJudgingPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/dashboard/competitions/:competitionId/climbers-photos"
+            element={
+              <ProtectedRoute>
+                <ClimbersPhotoManagementPage />
+              </ProtectedRoute>
+            }
+          />
+          </Routes>
+        </Suspense>
+      </Router>
+    </MotionConfig>
   )
 }
 
