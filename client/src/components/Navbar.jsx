@@ -7,8 +7,12 @@ function Navbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const location = useLocation()
   const isBoulderLive = location.pathname === '/live-score'
+  const isScorePage = isBoulderLive || location.pathname === '/speed-score'
   const isLanding = location.pathname === '/'
-  const isLinkActive = (href) => location.pathname === href || (isBoulderLive && href === '/live-score-selector')
+  const isLinkActive = (href) =>
+    location.pathname === href ||
+    (href === '/live-score-selector' && isScorePage) ||
+    (href === '/berita' && location.pathname.startsWith('/berita/'))
 
   useEffect(() => {
     const handleScroll = () => {

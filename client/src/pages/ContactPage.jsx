@@ -1,200 +1,83 @@
-import { useState } from 'react'
-import { motion } from 'framer-motion'
-import { MapPin, Mail, Phone, Instagram, Facebook, Send } from 'lucide-react'
+import { Mail, MapPin, Phone, Send } from 'lucide-react'
 import PublicLayout from '../components/PublicLayout'
-import './LandingPage.css'
+import { PublicFooter, PublicHero } from '../components/PublicContent'
+
+const contactEmail = 'info@fptikaranganyar.my.id'
+const fields = [
+  { name: 'name', label: 'Nama', autoComplete: 'name', placeholder: 'Nama lengkap' },
+  { name: 'email', label: 'Email', type: 'email', autoComplete: 'email', placeholder: 'email@example.com' },
+  { name: 'subject', label: 'Subjek', placeholder: 'Subjek pesan' }
+]
 
 function ContactPage() {
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    subject: '',
-    message: ''
-  })
-
-  const handleSubmit = (e) => {
-    e.preventDefault()
-    // Handle form submission
-    alert('Terima kasih! Pesan Anda telah terkirim.')
-    setFormData({ name: '', email: '', subject: '', message: '' })
-  }
-
-  const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
-    })
+  const openEmailDraft = (event) => {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const body = `${data.get('message')}\n\n${data.get('name')}\n${data.get('email')}`
+    window.location.href = `mailto:${contactEmail}?subject=${encodeURIComponent(data.get('subject'))}&body=${encodeURIComponent(body)}`
   }
 
   return (
     <PublicLayout>
-      <div className="bg-rich-black min-h-screen text-off-white font-body">
-        {/* Hero Section */}
-        <section className="pt-32 pb-12 bg-gradient-to-b from-gunmetal to-rich-black">
-        <div className="container mx-auto px-6">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
-            className="text-center"
-          >
-            <h3 className="text-crimson font-bold uppercase tracking-widest text-sm mb-4">Hubungi Kami</h3>
-            <h1 className="text-5xl md:text-6xl font-heading font-bold mb-6">Kontak</h1>
-            <p className="text-gray-400 text-lg max-w-2xl mx-auto">
-              Ada pertanyaan? Ingin bergabung? Atau butuh informasi lebih lanjut? Hubungi kami!
-            </p>
-          </motion.div>
-        </div>
-      </section>
-
-      {/* Contact Info & Form */}
-      <section className="py-20 bg-gunmetal">
-        <div className="container mx-auto px-6">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 max-w-6xl mx-auto">
-            {/* Contact Info */}
-            <motion.div
-              initial={{ opacity: 0, x: -30 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.6 }}
-            >
-              <h2 className="text-3xl font-heading font-bold mb-8 text-goldenrod">Informasi Kontak</h2>
-              <div className="space-y-6 mb-8">
-                <div className="flex items-start gap-4 p-4 bg-rich-black rounded-xl border border-white/10">
-                  <div className="bg-goldenrod/20 p-3 rounded-lg">
-                    <MapPin className="text-goldenrod" size={24} />
-                  </div>
-                  <div>
-                    <h3 className="font-heading font-bold mb-1">Alamat</h3>
-                    <p className="text-gray-400">Karanganyar, Jawa Tengah</p>
-                    <p className="text-gray-400 text-sm">Indonesia</p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-4 p-4 bg-rich-black rounded-xl border border-white/10">
-                  <div className="bg-crimson/20 p-3 rounded-lg">
-                    <Mail className="text-crimson" size={24} />
-                  </div>
-                  <div>
-                    <h3 className="font-heading font-bold mb-1">Email</h3>
-                    <a href="mailto:info@fptikaranganyar.my.id" className="text-goldenrod hover:text-goldenrod/80 transition-colors">
-                      info@fptikaranganyar.my.id
-                    </a>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-4 p-4 bg-rich-black rounded-xl border border-white/10">
-                  <div className="bg-goldenrod/20 p-3 rounded-lg">
-                    <Phone className="text-goldenrod" size={24} />
-                  </div>
-                  <div>
-                    <h3 className="font-heading font-bold mb-1">Telepon</h3>
-                    <a href="tel:+6281234567890" className="text-goldenrod hover:text-goldenrod/80 transition-colors">
-                      +62 812 3456 7890
-                    </a>
-                  </div>
+      <div className="public-content font-body">
+        <PublicHero
+          title="Kontak"
+          accent="FPTI"
+          description="Hubungi FPTI Karanganyar untuk informasi latihan, pendaftaran, dan kompetisi panjat tebing."
+          image="/about-mountain.jpg"
+        />
+        <div className="public-container public-section grid gap-8 lg:grid-cols-[.8fr_1.2fr] lg:gap-12">
+          <section aria-labelledby="contact-details">
+            <h2 id="contact-details" className="public-section-title mb-5">Informasi Kontak</h2>
+            <address className="public-panel divide-y divide-white/10 px-4 not-italic sm:px-6">
+              <div className="flex items-start gap-3 py-5">
+                <MapPin aria-hidden="true" size={20} className="mt-0.5 shrink-0 text-red-400" />
+                <div>
+                  <h3 className="font-bold">Alamat</h3>
+                  <p className="mt-1 text-sm text-zinc-300">Karanganyar, Jawa Tengah, Indonesia</p>
                 </div>
               </div>
-
-              <div>
-                <h3 className="font-heading font-bold mb-4">Ikuti Kami</h3>
-                <div className="flex gap-4">
-                  <a 
-                    href="#" 
-                    className="bg-rich-black p-4 rounded-lg border border-white/10 hover:border-goldenrod hover:bg-goldenrod/10 transition-all"
-                  >
-                    <Instagram className="text-goldenrod" size={24} />
-                  </a>
-                  <a 
-                    href="#" 
-                    className="bg-rich-black p-4 rounded-lg border border-white/10 hover:border-goldenrod hover:bg-goldenrod/10 transition-all"
-                  >
-                    <Facebook className="text-goldenrod" size={24} />
-                  </a>
+              <div className="flex items-start gap-3 py-5">
+                <Mail aria-hidden="true" size={20} className="mt-0.5 shrink-0 text-amber-400" />
+                <div className="min-w-0">
+                  <h3 className="font-bold">Email</h3>
+                  <a href={`mailto:${contactEmail}`} className="mt-1 block break-words text-sm text-amber-300 hover:underline">{contactEmail}</a>
                 </div>
               </div>
-            </motion.div>
-
-            {/* Contact Form */}
-            <motion.div
-              initial={{ opacity: 0, x: 30 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.6 }}
-            >
-              <h2 className="text-3xl font-heading font-bold mb-8 text-goldenrod">Kirim Pesan</h2>
-              <form onSubmit={handleSubmit} className="space-y-6">
+              <div className="flex items-start gap-3 py-5">
+                <Phone aria-hidden="true" size={20} className="mt-0.5 shrink-0 text-amber-400" />
                 <div>
-                  <label className="block text-sm font-medium mb-2 text-gray-300">Nama</label>
-                  <input
-                    type="text"
-                    name="name"
-                    value={formData.name}
-                    onChange={handleChange}
-                    required
-                    className="w-full px-4 py-3 bg-rich-black border border-white/10 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-goldenrod"
-                    placeholder="Nama lengkap"
-                  />
+                  <h3 className="font-bold">Telepon</h3>
+                  <a href="tel:+6281234567890" className="mt-1 block text-sm text-amber-300 hover:underline">+62 812 3456 7890</a>
                 </div>
-                <div>
-                  <label className="block text-sm font-medium mb-2 text-gray-300">Email</label>
-                  <input
-                    type="email"
-                    name="email"
-                    value={formData.email}
-                    onChange={handleChange}
-                    required
-                    className="w-full px-4 py-3 bg-rich-black border border-white/10 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-goldenrod"
-                    placeholder="email@example.com"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-2 text-gray-300">Subjek</label>
-                  <input
-                    type="text"
-                    name="subject"
-                    value={formData.subject}
-                    onChange={handleChange}
-                    required
-                    className="w-full px-4 py-3 bg-rich-black border border-white/10 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-goldenrod"
-                    placeholder="Subjek pesan"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-2 text-gray-300">Pesan</label>
-                  <textarea
-                    name="message"
-                    value={formData.message}
-                    onChange={handleChange}
-                    required
-                    rows={5}
-                    className="w-full px-4 py-3 bg-rich-black border border-white/10 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-goldenrod resize-none"
-                    placeholder="Tulis pesan Anda di sini..."
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="w-full px-6 py-4 bg-crimson text-white font-bold rounded-lg hover:bg-red-700 transition-all flex items-center justify-center gap-2"
-                >
-                  <Send size={20} />
-                  Kirim Pesan
-                </button>
-              </form>
-            </motion.div>
-          </div>
+              </div>
+            </address>
+          </section>
+          <section aria-labelledby="contact-message">
+            <h2 id="contact-message" className="public-section-title mb-5">Tulis Pesan</h2>
+            <form onSubmit={openEmailDraft} className="public-panel space-y-4 p-4 sm:p-6">
+              {fields.map(({ name, label, type = 'text', autoComplete, placeholder }) => (
+                <label key={name} className="block text-sm font-semibold">
+                  {label}
+                  <input name={name} type={type} autoComplete={autoComplete} required placeholder={placeholder} className="public-field mt-2 px-3.5 py-2.5 font-normal" />
+                </label>
+              ))}
+              <label className="block text-sm font-semibold">
+                Pesan
+                <textarea name="message" required rows={5} placeholder="Tulis pesan Anda…" className="public-field mt-2 px-3.5 py-2.5 font-normal" />
+              </label>
+              <button type="submit" className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#dc2626] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-red-700">
+                <Send size={17} aria-hidden="true" />
+                Buka draf email
+              </button>
+              <p className="text-sm text-zinc-300">Draf akan terbuka di aplikasi email Anda.</p>
+            </form>
+          </section>
         </div>
-      </section>
-
-        {/* Footer */}
-        <footer className="py-10 border-t border-white/10 text-center text-gray-500 text-sm bg-rich-black">
-          <div className="container mx-auto px-6">
-            <p>&copy; 2024 FPTI Karanganyar. All rights reserved.</p>
-          </div>
-        </footer>
+        <PublicFooter />
       </div>
     </PublicLayout>
   )
 }
 
 export default ContactPage
-

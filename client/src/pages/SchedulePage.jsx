@@ -1,21 +1,58 @@
-import { useState, useEffect } from 'react'
-import { motion } from 'framer-motion'
-import { Calendar, MapPin, Clock } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { CalendarDays, Clock, MapPin } from 'lucide-react'
 import PublicLayout from '../components/PublicLayout'
-import './LandingPage.css'
+import { PublicFooter, PublicHero, PublicStatus } from '../components/PublicContent'
+
+function EventList({ title, events, upcoming = false }) {
+  return (
+    <section className="min-w-0">
+      <h2 className="public-section-title mb-5">{title}</h2>
+      {events.length === 0 ? (
+        <PublicStatus>{upcoming ? 'Belum ada agenda mendatang.' : 'Belum ada agenda terdahulu.'}</PublicStatus>
+      ) : (
+        <ul className="space-y-4">
+          {events.map(event => (
+            <li key={event.id}>
+              <article className={`public-panel grid gap-4 p-4 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-5 sm:p-5 ${upcoming ? 'public-panel--upcoming' : ''}`}>
+                <div className={`flex w-fit items-center gap-2 self-start rounded-xl px-3 py-2 text-sm font-bold tabular-nums sm:w-28 sm:flex-col sm:items-start ${upcoming ? 'bg-amber-400 text-[#14141a]' : 'bg-white/5 text-amber-300'}`}>
+                  <CalendarDays aria-hidden="true" className="shrink-0" size={18} />
+                  <span>{event.date || 'Tanggal menyusul'}</span>
+                </div>
+                <div className="min-w-0 break-words">
+                  {event.category && <span className="public-tag">{event.category}</span>}
+                  <h3 className="mt-2 font-heading text-lg font-extrabold sm:text-xl">{event.title}</h3>
+                  {event.description && <p className="mt-2 text-sm leading-relaxed text-zinc-300">{event.description}</p>}
+                  {(event.location || event.time) && (
+                    <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-white/10 pt-3 text-sm text-zinc-300">
+                      {event.location && <span className="inline-flex items-start gap-2"><MapPin aria-hidden="true" size={16} className="mt-0.5 shrink-0 text-red-400" />{event.location}</span>}
+                      {event.time && <span className="inline-flex items-start gap-2"><Clock aria-hidden="true" size={16} className="mt-0.5 shrink-0 text-amber-400" />{event.time}</span>}
+                    </div>
+                  )}
+                </div>
+              </article>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
 
 function SchedulePage() {
   const [events, setEvents] = useState([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
 
   useEffect(() => {
     const fetchSchedules = async () => {
       try {
         const response = await fetch('/api/schedules')
+        if (!response.ok) throw new Error('Gagal memuat jadwal')
         const data = await response.json()
+        if (!Array.isArray(data)) throw new Error('Data jadwal tidak valid')
         setEvents(data)
-      } catch (error) {
-        console.error('Error fetching schedules:', error)
+      } catch {
+        setError(true)
       } finally {
         setLoading(false)
       }
@@ -23,141 +60,31 @@ function SchedulePage() {
     fetchSchedules()
   }, [])
 
-  const upcomingEvents = events.filter(e => e.status === 'upcoming')
-  const pastEvents = events.filter(e => e.status === 'past')
-
   return (
     <PublicLayout>
-      <div className="bg-rich-black min-h-screen text-off-white font-body">
-        {/* Hero Section */}
-        <section className="pt-32 pb-12 bg-gradient-to-b from-gunmetal to-rich-black">
-        <div className="container mx-auto px-6">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
-            className="text-center"
-          >
-            <h3 className="text-crimson font-bold uppercase tracking-widest text-sm mb-4">Kalender</h3>
-            <h1 className="text-5xl md:text-6xl font-heading font-bold mb-6">Jadwal Lomba</h1>
-            <p className="text-gray-400 text-lg max-w-2xl mx-auto">
-              Ikuti jadwal kompetisi dan kegiatan FPTI Karanganyar
-            </p>
-          </motion.div>
+      <div className="public-content font-body">
+        <PublicHero
+          title="Jadwal"
+          accent="Lomba"
+          description="Lihat tanggal, lokasi, dan waktu kompetisi serta kegiatan FPTI Karanganyar."
+          image="/hero-carabiner.jpg"
+        />
+        <div className="public-container public-section">
+          {loading ? (
+            <PublicStatus>Memuat jadwal…</PublicStatus>
+          ) : error ? (
+            <PublicStatus error>Jadwal gagal dimuat. Muat ulang halaman untuk mencoba lagi.</PublicStatus>
+          ) : (
+            <div className="grid gap-10 lg:grid-cols-[1.2fr_1fr]">
+              <EventList title="Agenda Mendatang" events={events.filter(event => event.status === 'upcoming')} upcoming />
+              <EventList title="Agenda Terdahulu" events={events.filter(event => event.status === 'past')} />
+            </div>
+          )}
         </div>
-      </section>
-
-      {/* Upcoming Events */}
-      <section className="py-20 bg-gunmetal">
-        <div className="container mx-auto px-6">
-          <h2 className="text-3xl font-heading font-bold mb-8 text-goldenrod">Event Mendatang</h2>
-          <div className="max-w-4xl mx-auto space-y-6">
-            {loading ? (
-              <div className="text-center text-gray-400 py-10">Memuat data...</div>
-            ) : upcomingEvents.length === 0 ? (
-              <div className="text-center text-gray-400 py-10">Belum ada event mendatang</div>
-            ) : (
-              upcomingEvents.map((event, index) => (
-              <motion.div
-                key={event.id}
-                initial={{ opacity: 0, x: -30 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: index * 0.1, duration: 0.6 }}
-                className="bg-rich-black rounded-xl p-6 border border-goldenrod/30 hover:border-goldenrod transition-colors"
-              >
-                <div className="flex flex-col md:flex-row gap-6">
-                  <div className="flex-shrink-0">
-                    <div className="bg-goldenrod text-black p-4 rounded-lg text-center min-w-[100px]">
-                      <Calendar className="mx-auto mb-2" size={24} />
-                      <div className="text-sm font-bold">{event.date.split(' ')[0]}</div>
-                      <div className="text-xs">{event.date.split(' ').slice(1).join(' ')}</div>
-                    </div>
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex items-start justify-between mb-3">
-                      <div>
-                        <span className="inline-block px-3 py-1 bg-crimson/20 text-crimson text-xs rounded-full mb-2 font-bold">
-                          {event.category}
-                        </span>
-                        <h3 className="text-2xl font-heading font-bold text-white mb-2">{event.title}</h3>
-                        <p className="text-gray-400 text-sm mb-4">{event.description}</p>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap gap-4 text-sm text-gray-300">
-                      <div className="flex items-center gap-2">
-                        <MapPin size={16} className="text-goldenrod" />
-                        <span>{event.location}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Clock size={16} className="text-goldenrod" />
-                        <span>{event.time}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </motion.div>
-              ))
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* Past Events */}
-      <section className="py-20 bg-rich-black">
-        <div className="container mx-auto px-6">
-          <h2 className="text-3xl font-heading font-bold mb-8 text-goldenrod">Event Terdahulu</h2>
-          <div className="max-w-4xl mx-auto">
-            {loading ? (
-              <div className="text-center text-gray-400 py-10">Memuat data...</div>
-            ) : pastEvents.length === 0 ? (
-              <div className="text-center text-gray-400 py-10">Belum ada event terdahulu</div>
-            ) : (
-              pastEvents.map((event, index) => (
-              <motion.div
-                key={event.id}
-                initial={{ opacity: 0, x: -30 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: index * 0.1, duration: 0.6 }}
-                className="flex gap-6 mb-8 opacity-60 hover:opacity-100 transition-opacity"
-              >
-                <div className="flex flex-col items-center flex-shrink-0">
-                  <div className="w-4 h-4 rounded-full bg-gray-600"></div>
-                  {index < pastEvents.length - 1 && <div className="w-[2px] h-20 bg-gray-700 mt-2"></div>}
-                </div>
-                <div className="flex-1 pb-8 border-b border-gray-800">
-                  <div className="text-goldenrod text-sm font-bold mb-2">{event.date}</div>
-                  <h3 className="text-xl font-heading font-bold mb-2">{event.title}</h3>
-                  <p className="text-gray-400 text-sm mb-3">{event.description}</p>
-                  <div className="flex flex-wrap gap-4 text-xs text-gray-500">
-                    <span className="flex items-center gap-1">
-                      <MapPin size={14} />
-                      {event.location}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Clock size={14} />
-                      {event.time}
-                    </span>
-                  </div>
-                </div>
-              </motion.div>
-              ))
-            )}
-          </div>
-        </div>
-      </section>
-
-        {/* Footer */}
-        <footer className="py-10 border-t border-white/10 text-center text-gray-500 text-sm bg-rich-black">
-          <div className="container mx-auto px-6">
-            <p>&copy; 2024 FPTI Karanganyar. All rights reserved.</p>
-          </div>
-        </footer>
+        <PublicFooter />
       </div>
     </PublicLayout>
   )
 }
 
 export default SchedulePage
-

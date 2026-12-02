@@ -619,9 +619,12 @@ function SpeedScorePage() {
 
   return (
     <PublicLayout>
-      <div className="min-h-screen bg-[#050505] text-zinc-200 font-sans pt-20 sm:pt-24 md:pt-20 pb-12 overflow-x-hidden selection:bg-[#FFB800] selection:text-black">
+      <div className="min-h-screen bg-[#0B0C10] text-zinc-200 font-body pt-[68px] pb-12 overflow-x-hidden selection:bg-[#DC2626] selection:text-white">
         {/* Header Section */}
-        <div className="bg-[#121212] border-b border-zinc-800 py-8">
+        <div
+          className="border-b border-white/10 bg-cover bg-right py-8 sm:py-10"
+          style={{ backgroundImage: "linear-gradient(90deg, #0B0C10 12%, rgb(11 12 16 / 88%) 54%, rgb(11 12 16 / 65%) 100%), url('/hero-livescore.jpg')" }}
+        >
           <div className="container mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
               
@@ -633,9 +636,8 @@ function SpeedScorePage() {
                      {competition.status === 'active' ? 'Live Scoring' : 'Competition Ended'}
                    </span>
                 </div>
-                <h1 className="text-3xl md:text-5xl font-black text-zinc-100 tracking-tighter uppercase leading-none">
-                  Speed Climbing
-                  <span className="text-[#FFB800]">.</span>
+                <h1 className="text-3xl md:text-5xl font-heading font-black italic leading-tight tracking-tight text-white">
+                  Speed <span className="text-amber-400">Climbing</span>
                 </h1>
                 <div className="flex items-center gap-2 text-zinc-400 font-mono text-sm">
                   <span className="uppercase tracking-wider">{competition.name}</span>
@@ -676,12 +678,12 @@ function SpeedScorePage() {
 
       {/* Tabs - Modern Segmented Control */}
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
-          <div className="inline-flex bg-[#121212] border border-zinc-800 rounded-sm p-1 gap-1 w-full sm:w-auto">
+          <div className="inline-flex bg-[#15161B] border border-white/10 rounded-xl p-1 gap-1 w-full sm:w-auto">
           <button
             onClick={() => setActiveTab('qualification')}
-              className={`flex-1 sm:flex-none px-4 sm:px-6 py-2 sm:py-2.5 font-bold transition-all duration-200 rounded-sm text-xs sm:text-sm uppercase tracking-wider ${
+              className={`flex-1 sm:flex-none px-4 sm:px-6 py-2 sm:py-2.5 font-bold transition-all duration-200 rounded-lg text-xs sm:text-sm uppercase tracking-wider ${
               activeTab === 'qualification'
-                  ? 'bg-[#FFB800] shadow-lg text-black'
+                  ? 'bg-amber-400 text-black'
                   : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
@@ -689,9 +691,9 @@ function SpeedScorePage() {
           </button>
           <button
             onClick={() => setActiveTab('finals')}
-              className={`flex-1 sm:flex-none px-4 sm:px-6 py-2 sm:py-2.5 font-bold transition-all duration-200 rounded-sm text-xs sm:text-sm uppercase tracking-wider ${
+              className={`flex-1 sm:flex-none px-4 sm:px-6 py-2 sm:py-2.5 font-bold transition-all duration-200 rounded-lg text-xs sm:text-sm uppercase tracking-wider ${
               activeTab === 'finals'
-                  ? 'bg-[#FFB800] shadow-lg text-black'
+                  ? 'bg-amber-400 text-black'
                   : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
