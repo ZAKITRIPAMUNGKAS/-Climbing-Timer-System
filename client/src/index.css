@@ -859,7 +859,7 @@ dialog::backdrop {
 
 .studio-dark-panels input::placeholder,
 .studio-dark-panels textarea::placeholder {
-  color: #64748b !important;
+  color: #94a3b8 !important;
 }
 
 .studio-dark-panels .bg-white,
@@ -868,11 +868,23 @@ dialog::backdrop {
 .studio-dark-panels .bg-slate-50\/70,
 .studio-dark-panels .bg-slate-100,
 .studio-dark-panels .bg-blue-50\/70,
+.studio-dark-panels .bg-blue-100,
+.studio-dark-panels .bg-indigo-100,
+.studio-dark-panels .bg-sky-100,
+.studio-dark-panels .bg-sky-200,
+.studio-dark-panels .bg-amber-50,
 .studio-dark-panels .bg-amber-50\/70,
+.studio-dark-panels .bg-amber-50\/80,
+.studio-dark-panels .bg-amber-100,
+.studio-dark-panels .bg-emerald-50,
+.studio-dark-panels .bg-emerald-100,
+.studio-dark-panels .bg-cyan-50,
+.studio-dark-panels .bg-red-50,
+.studio-dark-panels .bg-red-100,
 .studio-dark-panels .bg-slate-200\/80 {
   background-color: #101828 !important;
-  border-color: rgba(255, 255, 255, 0.09) !important;
-  color: #e2e8f0 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #f1f5f9 !important;
 }
 
 .studio-dark-panels .text-slate-900,
@@ -881,6 +893,16 @@ dialog::backdrop {
 .studio-dark-panels .text-gray-800,
 .studio-dark-panels .text-gray-700,
 .studio-dark-panels .text-amber-900,
+.studio-dark-panels .text-amber-800,
+.studio-dark-panels .text-amber-700,
+.studio-dark-panels .text-blue-800,
+.studio-dark-panels .text-blue-700,
+.studio-dark-panels .text-indigo-700,
+.studio-dark-panels .text-sky-900,
+.studio-dark-panels .text-cyan-900,
+.studio-dark-panels .text-emerald-900,
+.studio-dark-panels .text-emerald-800,
+.studio-dark-panels .text-red-800,
 .studio-dark-panels .text-\[\#0A2472\] {
   color: #f1f5f9 !important;
 }

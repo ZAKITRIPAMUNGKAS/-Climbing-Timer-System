@@ -33,6 +33,7 @@ function ChoicePills({ label, options, value, onChange }) {
 }
 
 export function StudioHeaderBar({
+  operatorMode = 'simple', onChangeOperatorMode,
   mainView, onChangeMainView, socketConnected, obsConnected, currentObsScene,
   fullStudioMode, onToggleFullStudio, onOpenSettings, onBackDashboard, userLabel,
   branding, activeCategory, onChangeCategory, competitions = [], competitionId,
@@ -66,21 +67,45 @@ export function StudioHeaderBar({
           </span>
         </div>
 
-        <nav aria-label="Tampilan broadcast" className="flex flex-wrap items-center gap-1">
-          {mainViews.map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-current={mainView === id ? 'page' : undefined}
-              onClick={() => onChangeMainView(id)}
-              className={`min-h-8 rounded-lg border px-3 text-xs font-semibold transition-colors ${focusRing} ${
-                mainView === id ? selected : 'border-transparent text-slate-400 hover:bg-white/5 hover:text-white'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Mode antarmuka" className="inline-flex rounded-lg border border-white/15 bg-[#070B14] p-0.5">
+            {[['simple', 'Simple'], ['advance', 'Advance']].map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={operatorMode === id}
+                onClick={() => onChangeOperatorMode?.(id)}
+                className={`min-h-7 rounded-md px-3 text-xs font-bold transition-colors cursor-pointer ${focusRing} ${
+                  operatorMode === id
+                    ? id === 'simple'
+                      ? 'bg-[#10B981] text-slate-950'
+                      : 'bg-[#167BFF] text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {operatorMode === 'advance' && (
+            <nav aria-label="Tampilan broadcast" className="flex flex-wrap items-center gap-1">
+              {mainViews.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-current={mainView === id ? 'page' : undefined}
+                  onClick={() => onChangeMainView(id)}
+                  className={`min-h-8 rounded-lg border px-3 text-xs font-semibold transition-colors ${focusRing} ${
+                    mainView === id ? selected : 'border-transparent text-slate-400 hover:bg-white/5 hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </nav>
+          )}
+        </div>
 
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <span role="status" className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-white/10 bg-[#070B14] px-2 py-1.5 text-[11px] font-semibold text-slate-200">

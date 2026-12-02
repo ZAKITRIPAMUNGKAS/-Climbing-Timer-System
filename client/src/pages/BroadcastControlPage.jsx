@@ -51,6 +51,7 @@ import StudioRightSidebar from '../components/broadcast-studio/StudioRightSideba
 import StudioGraphicsGallery from '../components/broadcast-studio/StudioGraphicsGallery'
 import StudioPlaylistPanel from '../components/broadcast-studio/StudioPlaylistPanel'
 import StudioStatusFooter from '../components/broadcast-studio/StudioStatusFooter'
+import StudioSimpleMode from '../components/broadcast-studio/StudioSimpleMode'
 
 function LayoutThumbIcon({ id, active }) {
   const stroke = active ? 'rgba(255,255,255,0.9)' : '#64748B'
@@ -270,6 +271,15 @@ function BroadcastControlPage() {
   const [sponsors, setSponsors] = useState([])
 
   // Studio Workspace UI State
+  const [operatorMode, setOperatorMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem('fpti_studio_operator_mode')
+      if (saved === 'simple' || saved === 'advance') return saved
+    } catch {
+      // ignore storage errors
+    }
+    return 'simple'
+  })
   const [mainView, setMainView] = useState('studio') // 'studio' | 'graphics' | 'assets' | 'playlist'
   const [userLabel, setUserLabel] = useState('Operator')
   const [studioMode, setStudioMode] = useState(true)
@@ -313,6 +323,14 @@ function BroadcastControlPage() {
     }, 1000)
     return () => clearInterval(id)
   }, [])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('fpti_studio_operator_mode', operatorMode)
+    } catch {
+      // ignore storage errors
+    }
+  }, [operatorMode])
 
   useEffect(() => {
     try {
@@ -414,7 +432,7 @@ function BroadcastControlPage() {
     setPreviewLoading(true)
   }, [previewStageUrl])
 
-  // Responsive 1920x1080 preview scaling
+  // Responsive 1920x1080 preview scaling (re-binds when switching Simple <-> Advance or Studio tabs)
   useEffect(() => {
     const el = monitorContainerRef.current
     if (!el) return
@@ -426,7 +444,7 @@ function BroadcastControlPage() {
     const observer = new ResizeObserver(updateScale)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [pgmExpanded, fullStudioMode])
+  }, [operatorMode, mainView, pgmExpanded, fullStudioMode])
 
   const fetchSponsors = useCallback(async () => {
     try {
@@ -681,7 +699,24 @@ function BroadcastControlPage() {
 
   const totalBoulders = Math.max(1, parseInt(selectedBoulderComp?.total_boulders, 10) || 4)
 
-  // Handle layout switching (+ optional atomic Stinger + OBS scene sync)
+  const syncObsLayoutScene = useCallback(async (mode) => {
+    if (!obsConnected || !obsClientRef.current) return
+    const targetScene =
+      mode === 'split-2'
+        ? stageState.obsSettings?.split2Scene
+        : mode === 'split-4' || mode === 'split-3'
+        ? stageState.obsSettings?.split4Scene
+        : stageState.obsSettings?.liveScene
+    if (targetScene && obsScenes.some((s) => s.sceneName === targetScene)) {
+      try {
+        await obsClientRef.current.call('SetCurrentProgramScene', { sceneName: targetScene })
+      } catch (err) {
+        setObsError(err.message)
+      }
+    }
+  }, [obsConnected, obsScenes, stageState.obsSettings])
+
+  // Handle layout switching (+ clear blocking slates + optional atomic Stinger + OBS scene sync)
   const handleSelectLayout = async (mode) => {
     const splitActive = mode === 'split-2' || mode === 'split-3' || mode === 'split-4' || mode === 'pip-leaderboard'
     const willTriggerStinger = Boolean(stingerAutoOnLayout && stageState.layoutMode !== mode)
@@ -692,17 +727,26 @@ function BroadcastControlPage() {
       layoutMode: mode,
       layers: {
         ...prev.layers,
-        splitHud: {
-          ...(prev.layers?.splitHud || {}),
-          visible: splitActive
-        }
+        splitHud: { ...(prev.layers?.splitHud || {}), visible: splitActive },
+        introSlate: { ...(prev.layers?.introSlate || {}), visible: false },
+        bumper: { ...(prev.layers?.bumper || {}), visible: false, countdownEndTime: null },
+        podium: { ...(prev.layers?.podium || {}), visible: false },
+        leaderboard: { ...(prev.layers?.leaderboard || {}), visible: false },
+        startList: { ...(prev.layers?.startList || {}), visible: false },
+        sponsorShowcase: { ...(prev.layers?.sponsorShowcase || {}), visible: false }
       }
     }))
 
     emitUpdate({
       layoutMode: mode,
       layers: {
-        splitHud: { visible: splitActive }
+        splitHud: { visible: splitActive },
+        introSlate: { visible: false },
+        bumper: { visible: false, countdownEndTime: null },
+        podium: { visible: false },
+        leaderboard: { visible: false },
+        startList: { visible: false },
+        sponsorShowcase: { visible: false }
       },
       ...(willTriggerStinger
         ? {
@@ -718,21 +762,7 @@ function BroadcastControlPage() {
         : {})
     })
 
-    if (obsConnected && obsClientRef.current) {
-      const targetScene =
-        mode === 'split-2'
-          ? stageState.obsSettings?.split2Scene
-          : mode === 'split-4' || mode === 'split-3'
-          ? stageState.obsSettings?.split4Scene
-          : stageState.obsSettings?.liveScene
-      if (targetScene && obsScenes.some((s) => s.sceneName === targetScene)) {
-        try {
-          await obsClientRef.current.call('SetCurrentProgramScene', { sceneName: targetScene })
-        } catch (err) {
-          setObsError(err.message)
-        }
-      }
-    }
+    await syncObsLayoutScene(mode)
   }
 
   // Copy Master Stage URL
@@ -1380,6 +1410,7 @@ function BroadcastControlPage() {
           splitHud: { visible: false }
         }
       })
+      await syncObsLayoutScene('single')
       return
     }
     if (sceneId === 'split-screen') {
@@ -1397,6 +1428,7 @@ function BroadcastControlPage() {
           podium: { visible: false }
         }
       })
+      await syncObsLayoutScene(splitTarget)
       return
     }
     // Default: frame-standings
@@ -1413,6 +1445,7 @@ function BroadcastControlPage() {
         splitHud: { visible: false }
       }
     })
+    await syncObsLayoutScene('frame-leaderboard')
   }
 
   const handleSelectScene = (sceneId) => {
@@ -1545,9 +1578,7 @@ function BroadcastControlPage() {
       case 'lt-category':
         emitUpdate({
           layers: {
-            lowerThird: { visible: true, variant: tpl.id },
-            introSlate: { visible: false },
-            bumper: { visible: false }
+            lowerThird: { visible: true, variant: tpl.id }
           }
         })
         break
@@ -1679,6 +1710,11 @@ function BroadcastControlPage() {
       }
     >
       <StudioHeaderBar
+        operatorMode={operatorMode}
+        onChangeOperatorMode={(mode) => {
+          setOperatorMode(mode)
+          if (mode === 'simple') setMainView('studio')
+        }}
         mainView={mainView}
         onChangeMainView={setMainView}
         socketConnected={socketConnected}
@@ -1686,7 +1722,10 @@ function BroadcastControlPage() {
         currentObsScene={currentObsScene}
         fullStudioMode={fullStudioMode}
         onToggleFullStudio={() => setFullStudioMode((v) => !v)}
-        onOpenSettings={() => setMainView('playlist')}
+        onOpenSettings={() => {
+          setOperatorMode('advance')
+          setMainView('playlist')
+        }}
         onBackDashboard={() => navigate('/dashboard')}
         userLabel={userLabel}
         branding={stageState.branding}
@@ -1711,8 +1750,59 @@ function BroadcastControlPage() {
         masterStageUrl={masterStageUrl}
       />
 
-      {/* VIEW 1: BROADCAST STUDIO (DARK SWITCHER DESK) */}
-      {mainView === 'studio' && (
+      {/* SIMPLE MODE (DEFAULT UNTUK OPERATOR AWAM) */}
+      {operatorMode === 'simple' && (
+        <StudioSimpleMode
+          monitorContainerRef={monitorContainerRef}
+          monitorScale={monitorScale}
+          previewStageUrl={previewStageUrl}
+          previewLoading={previewLoading}
+          onPreviewLoaded={() => setPreviewLoading(false)}
+          onReloadPreview={() => setPreviewNonce((n) => n + 1)}
+          monitorBg={monitorBg}
+          onChangeMonitorBg={setMonitorBg}
+          pgmExpanded={pgmExpanded}
+          onTogglePgmExpanded={() => setPgmExpanded((v) => !v)}
+          activeBlockingLabel={activeBlockingLabel}
+          onClearOverlays={handleClearOverlays}
+          liveClock={liveClock}
+          activeSceneId={
+            ['split-2', 'split-4'].includes(stageState.layoutMode) && !activeBlockingLabel
+              ? stageState.layoutMode
+              : programSceneId
+          }
+          onSelectTemplateScene={(sceneId) => {
+            const mapped = sceneId === 'split-2' || sceneId === 'split-4' ? 'split-screen' : sceneId
+            setPreviewSceneId(mapped)
+            if (sceneId === 'split-2' || sceneId === 'split-4') {
+              handleSelectLayout(sceneId)
+            } else {
+              applySceneLive(sceneId, Boolean(stingerAutoOnLayout))
+            }
+          }}
+          stageState={stageState}
+          totalBoulders={totalBoulders}
+          boulderClimbers={boulderClimbers}
+          onUpdateStage={emitUpdate}
+          onTimerPreset={handleTimerPreset}
+          onToggleLayer={toggleLayer}
+          onToggleReplay={handleToggleReplayQuick}
+          selectedLtVariant={stageState.layers?.lowerThird?.variant || selectedTemplateId || 'lt-default'}
+          onSelectLtVariant={(variantId) => handleSelectGraphicsTemplate({ id: variantId })}
+          onTriggerStinger={() => triggerStinger()}
+          onOpenBrandingSponsors={() => {
+            setOperatorMode('advance')
+            setMainView('assets')
+          }}
+          onStartBreakCountdown={startBumperCountdown}
+          tickerDraft={tickerDraft}
+          onChangeTickerDraft={setTickerDraft}
+          onUpdateTicker={(text) => emitUpdate({ layers: { ticker: { text, visible: true } } })}
+        />
+      )}
+
+      {/* VIEW 1: ADVANCE BROADCAST STUDIO (DARK SWITCHER DESK) */}
+      {operatorMode === 'advance' && mainView === 'studio' && (
         <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_285px] 2xl:grid-cols-[minmax(0,1fr)_305px] gap-3.5 items-start">
           <div className="min-w-0 space-y-3.5">
             <StudioMonitorsPanel
@@ -1907,7 +1997,7 @@ function BroadcastControlPage() {
       )}
 
       {/* SECONDARY STUDIO WORKSPACES (GRAPHICS / ASSETS / PLAYLIST & OBS) */}
-      {mainView !== 'studio' && (
+      {operatorMode === 'advance' && mainView !== 'studio' && (
         <div className="studio-dark-panels space-y-4">
           {mainView === 'graphics' && (
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
@@ -2089,35 +2179,39 @@ function BroadcastControlPage() {
                         </button>
                       </div>
 
-                      {/* On-Mat Athlete Assignment per Route */}
-                      <div className="pt-2 space-y-2">
-                        <div className="text-xs font-semibold text-slate-600">Penetapan Atlet On-Mat per Jalur:</div>
-                        <div className="grid grid-cols-2 gap-2">
-                          {Array.from({ length: Math.min(4, totalBoulders) }, (_, idx) => idx + 1).map((r) => (
-                            <select
-                              key={r}
-                              value={stageState.boulderRotation?.routeAssignments?.[r] || ''}
-                              onChange={(e) =>
-                                emitUpdate({
-                                  boulderRotation: {
-                                    routeAssignments: {
-                                      [r]: e.target.value ? parseInt(e.target.value, 10) : null
+                      {/* On-Mat Athlete Assignment per Route (Collapsed for simpler daily operation) */}
+                      <details className="rounded-xl border border-white/10 bg-[#0B111E] p-3">
+                        <summary className="cursor-pointer text-xs font-semibold text-slate-300 select-none">
+                          Pengaturan Jalur On-Mat (B1–B4) &amp; Lanjutan
+                        </summary>
+                        <div className="mt-2.5 space-y-2">
+                          <div className="grid grid-cols-2 gap-2">
+                            {Array.from({ length: Math.min(4, totalBoulders) }, (_, idx) => idx + 1).map((r) => (
+                              <select
+                                key={r}
+                                value={stageState.boulderRotation?.routeAssignments?.[r] || ''}
+                                onChange={(e) =>
+                                  emitUpdate({
+                                    boulderRotation: {
+                                      routeAssignments: {
+                                        [r]: e.target.value ? parseInt(e.target.value, 10) : null
+                                      }
                                     }
-                                  }
-                                })
-                              }
-                              className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700"
-                            >
-                              <option value="">B{r}: Auto ({stageState.boulderFormat === 'concurrent' ? 'Serentak' : Number(stageState.boulderFocusRoute || 1) === r ? 'Aktif' : 'Waiting'})</option>
-                              {boulderClimbers.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  B{r}: #{c.bib_number} {c.name}
-                                </option>
-                              ))}
-                            </select>
-                          ))}
+                                  })
+                                }
+                                className="px-2.5 py-2 rounded-xl border border-white/15 bg-[#070B14] text-xs font-semibold text-slate-200"
+                              >
+                                <option value="">B{r}: Auto ({stageState.boulderFormat === 'concurrent' ? 'Serentak' : Number(stageState.boulderFocusRoute || 1) === r ? 'Aktif' : 'Waiting'})</option>
+                                {boulderClimbers.map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    B{r}: #{c.bib_number} {c.name}
+                                  </option>
+                                ))}
+                              </select>
+                            ))}
+                          </div>
                         </div>
-                      </div>
+                      </details>
                     </div>
                   </div>
                 ) : (
@@ -2491,11 +2585,11 @@ function BroadcastControlPage() {
                 </div>
 
                 {/* Generator Sponsor Board Custom */}
-                <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-3">
+                <div className="p-4 rounded-xl bg-[#101828] border border-white/10 space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-amber-950 uppercase tracking-wider flex items-center gap-1.5">
-                      <Sparkles size={15} />
-                      Generator Sponsor Board (Custom)
+                    <span className="text-xs font-black text-slate-100 uppercase tracking-wider flex items-center gap-1.5">
+                      <Sparkles size={15} className="text-amber-400" />
+                      Layar Sponsor (Sponsor Board)
                     </span>
                     <button
                       type="button"
@@ -2503,7 +2597,7 @@ function BroadcastControlPage() {
                       className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer ${
                         stageState.layers?.sponsorShowcase?.visible
                           ? 'bg-red-600 text-white'
-                          : 'bg-white text-amber-900 border border-amber-300'
+                          : 'bg-[#0B111E] text-slate-200 border border-white/15'
                       }`}
                     >
                       {stageState.layers?.sponsorShowcase?.visible ? 'ON AIR' : 'MATI'}
@@ -2512,24 +2606,24 @@ function BroadcastControlPage() {
 
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <label>
-                      <span className="block font-semibold text-amber-900 mb-1">Mode Tampilan</span>
+                      <span className="block font-semibold text-slate-300 mb-1">Mode Tampilan</span>
                       <select
                         value={sponsorShowcaseDraft.mode || 'slate'}
                         onChange={(e) => setSponsorShowcaseDraft((p) => ({ ...p, mode: e.target.value }))}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white font-semibold"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100 font-semibold"
                       >
-                        <option value="slate">Fullscreen Sponsor Slate</option>
+                        <option value="slate">Layar Penuh Sponsor</option>
                         <option value="strip">Strip Bawah Kamera</option>
-                        <option value="partner-loop">Kartu Rotasi Sudut</option>
+                        <option value="partner-loop">Kartu Rotasi Pojok</option>
                       </select>
                     </label>
                     <label>
-                      <span className="block font-semibold text-amber-900 mb-1">Kolom & Warna</span>
+                      <span className="block font-semibold text-slate-300 mb-1">Kolom &amp; Warna</span>
                       <div className="grid grid-cols-2 gap-1.5">
                         <select
                           value={sponsorShowcaseDraft.columns || 3}
                           onChange={(e) => setSponsorShowcaseDraft((p) => ({ ...p, columns: parseInt(e.target.value, 10) }))}
-                          className="px-2 py-1.5 rounded-lg border border-amber-300 bg-white font-semibold"
+                          className="px-2 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100 font-semibold"
                         >
                           <option value={2}>2 Kolom</option>
                           <option value={3}>3 Kolom</option>
@@ -2538,53 +2632,61 @@ function BroadcastControlPage() {
                         <select
                           value={sponsorShowcaseDraft.accent || 'cobalt'}
                           onChange={(e) => setSponsorShowcaseDraft((p) => ({ ...p, accent: e.target.value }))}
-                          className="px-2 py-1.5 rounded-lg border border-amber-300 bg-white font-semibold"
+                          className="px-2 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100 font-semibold"
                         >
-                          <option value="cobalt">Terang</option>
+                          <option value="cobalt">Biru</option>
                           <option value="dark">Gelap</option>
                         </select>
                       </div>
                     </label>
                     <label className="col-span-2">
-                      <span className="block font-semibold text-amber-900 mb-1">Judul Sponsor Board</span>
+                      <span className="block font-semibold text-slate-300 mb-1">Judul Sponsor Board</span>
                       <input
                         type="text"
                         value={sponsorShowcaseDraft.heading || ''}
                         onChange={(e) => setSponsorShowcaseDraft((p) => ({ ...p, heading: e.target.value }))}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white"
-                      />
-                    </label>
-                    <label className="col-span-2">
-                      <span className="block font-semibold text-amber-900 mb-1">Subjudul / Pesan Sponsor</span>
-                      <input
-                        type="text"
-                        value={sponsorShowcaseDraft.subheading || ''}
-                        onChange={(e) => setSponsorShowcaseDraft((p) => ({ ...p, subheading: e.target.value }))}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white"
-                      />
-                    </label>
-                    <label>
-                      <span className="block font-semibold text-amber-900 mb-1">Catatan Promo / Instagram</span>
-                      <input
-                        type="text"
-                        value={sponsorShowcaseDraft.showQrNote || ''}
-                        onChange={(e) => setSponsorShowcaseDraft((p) => ({ ...p, showQrNote: e.target.value }))}
-                        placeholder="mis. @fptikaranganyar"
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white"
-                      />
-                    </label>
-                    <label>
-                      <span className="block font-semibold text-amber-900 mb-1">Durasi Rotasi (detik)</span>
-                      <input
-                        type="number"
-                        min="3"
-                        max="60"
-                        value={sponsorShowcaseDraft.rotateSeconds || 8}
-                        onChange={(e) => setSponsorShowcaseDraft((p) => ({ ...p, rotateSeconds: parseInt(e.target.value, 10) || 8 }))}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
                       />
                     </label>
                   </div>
+
+                  <details className="rounded-lg border border-white/10 bg-[#0B111E] p-2.5 text-xs">
+                    <summary className="cursor-pointer font-semibold text-slate-300 select-none">
+                      Opsi Tambahan (Subjudul, IG &amp; Rotasi)
+                    </summary>
+                    <div className="mt-2.5 grid grid-cols-2 gap-2">
+                      <label className="col-span-2">
+                        <span className="block font-semibold text-slate-300 mb-1">Subjudul / Pesan Sponsor</span>
+                        <input
+                          type="text"
+                          value={sponsorShowcaseDraft.subheading || ''}
+                          onChange={(e) => setSponsorShowcaseDraft((p) => ({ ...p, subheading: e.target.value }))}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                        />
+                      </label>
+                      <label>
+                        <span className="block font-semibold text-slate-300 mb-1">Catatan Promo / Instagram</span>
+                        <input
+                          type="text"
+                          value={sponsorShowcaseDraft.showQrNote || ''}
+                          onChange={(e) => setSponsorShowcaseDraft((p) => ({ ...p, showQrNote: e.target.value }))}
+                          placeholder="mis. @fptikaranganyar"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                        />
+                      </label>
+                      <label>
+                        <span className="block font-semibold text-slate-300 mb-1">Durasi Rotasi (detik)</span>
+                        <input
+                          type="number"
+                          min="3"
+                          max="60"
+                          value={sponsorShowcaseDraft.rotateSeconds || 8}
+                          onChange={(e) => setSponsorShowcaseDraft((p) => ({ ...p, rotateSeconds: parseInt(e.target.value, 10) || 8 }))}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                        />
+                      </label>
+                    </div>
+                  </details>
 
                   <div className="flex gap-2">
                     <button
@@ -2625,68 +2727,76 @@ function BroadcastControlPage() {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                     <label>
-                      <span className="block font-semibold text-[#0A2472] mb-1">Kicker Atas</span>
-                      <input
-                        type="text"
-                        value={brandingDraft.kicker || ''}
-                        onChange={(e) => setBrandingDraft((prev) => ({ ...prev, kicker: e.target.value }))}
-                        placeholder="Sirkuit"
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white"
-                      />
-                    </label>
-                    <label>
-                      <span className="block font-semibold text-[#0A2472] mb-1">Judul Kejuaraan</span>
+                      <span className="block font-semibold text-slate-200 mb-1">Judul Kejuaraan</span>
                       <input
                         type="text"
                         value={brandingDraft.eventTitle || ''}
                         onChange={(e) => setBrandingDraft((prev) => ({ ...prev, eventTitle: e.target.value }))}
                         placeholder="Panjat Tebing"
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
                       />
                     </label>
                     <label>
-                      <span className="block font-semibold text-[#0A2472] mb-1">Subjudul / Tahun</span>
+                      <span className="block font-semibold text-slate-200 mb-1">Subjudul / Tahun</span>
                       <input
                         type="text"
                         value={brandingDraft.eventSubtitle || ''}
                         onChange={(e) => setBrandingDraft((prev) => ({ ...prev, eventSubtitle: e.target.value }))}
                         placeholder="Solo Raya 2026"
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white"
-                      />
-                    </label>
-                    <label>
-                      <span className="block font-semibold text-[#0A2472] mb-1">Nama Channel Live</span>
-                      <input
-                        type="text"
-                        value={brandingDraft.channelName || ''}
-                        onChange={(e) => setBrandingDraft((prev) => ({ ...prev, channelName: e.target.value }))}
-                        placeholder="Solo Raya Climbing"
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white"
-                      />
-                    </label>
-                    <label>
-                      <span className="block font-semibold text-[#0A2472] mb-1">Override Category Pill</span>
-                      <input
-                        type="text"
-                        value={brandingDraft.categoryBanner || ''}
-                        onChange={(e) => setBrandingDraft((prev) => ({ ...prev, categoryBanner: e.target.value }))}
-                        placeholder="Otomatis dari event"
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white"
-                      />
-                    </label>
-                    <label>
-                      <span className="block font-semibold text-[#0A2472] mb-1">Override Round Badge</span>
-                      <input
-                        type="text"
-                        value={brandingDraft.roundBadge || ''}
-                        onChange={(e) => setBrandingDraft((prev) => ({ ...prev, roundBadge: e.target.value }))}
-                        placeholder="Otomatis (FINAL / QUAL)"
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
                       />
                     </label>
                   </div>
+
+                  <details className="rounded-lg border border-white/10 bg-[#0B111E] p-2.5 text-xs">
+                    <summary className="cursor-pointer font-semibold text-slate-300 select-none">
+                      Pengaturan Teks Tambahan (Opsional)
+                    </summary>
+                    <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+                      <label>
+                        <span className="block font-semibold text-slate-300 mb-1">Kicker Atas</span>
+                        <input
+                          type="text"
+                          value={brandingDraft.kicker || ''}
+                          onChange={(e) => setBrandingDraft((prev) => ({ ...prev, kicker: e.target.value }))}
+                          placeholder="Sirkuit"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                        />
+                      </label>
+                      <label>
+                        <span className="block font-semibold text-slate-300 mb-1">Nama Channel Live</span>
+                        <input
+                          type="text"
+                          value={brandingDraft.channelName || ''}
+                          onChange={(e) => setBrandingDraft((prev) => ({ ...prev, channelName: e.target.value }))}
+                          placeholder="Solo Raya Climbing"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                        />
+                      </label>
+                      <label>
+                        <span className="block font-semibold text-slate-300 mb-1">Label Kategori Kustom</span>
+                        <input
+                          type="text"
+                          value={brandingDraft.categoryBanner || ''}
+                          onChange={(e) => setBrandingDraft((prev) => ({ ...prev, categoryBanner: e.target.value }))}
+                          placeholder="Otomatis dari event"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                        />
+                      </label>
+                      <label>
+                        <span className="block font-semibold text-slate-300 mb-1">Label Babak Kustom</span>
+                        <input
+                          type="text"
+                          value={brandingDraft.roundBadge || ''}
+                          onChange={(e) => setBrandingDraft((prev) => ({ ...prev, roundBadge: e.target.value }))}
+                          placeholder="Otomatis (FINAL / QUAL)"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                        />
+                      </label>
+                    </div>
+                  </details>
 
                   {brandingFeedback && (
                     <div
@@ -3104,19 +3214,24 @@ function BroadcastControlPage() {
                   </div>
                 )}
 
-                {/* Instant Replay Automation */}
-                <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-amber-950 uppercase tracking-wider flex items-center gap-1.5">
-                      <Film size={15} />
-                      Highlight & Instant Replay
-                    </span>
+                {/* Instant Replay Automation (Clean Dark Studio Card) */}
+                <div className="p-4 rounded-xl bg-[#101828] border border-white/10 space-y-3 text-slate-100">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
+                        <Film size={15} className="text-amber-400" />
+                        Siaran Ulang Cepat (Replay &amp; Highlight)
+                      </span>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Simpan momen penting lalu putar langsung di layar siaran.
+                      </p>
+                    </div>
                     {obsConnected && (
                       <span
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                           replayBufferActive
-                            ? 'bg-emerald-200 text-emerald-900'
-                            : 'bg-amber-200 text-amber-900'
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                            : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
                         }`}
                       >
                         {replayBufferActive ? 'Buffer Aktif' : 'Buffer Mati'}
@@ -3124,8 +3239,8 @@ function BroadcastControlPage() {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-amber-900 font-medium">Badge Siaran Ulang:</span>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="text-slate-300 font-medium">Label Layar:</span>
                     {[
                       { id: 'replay', label: 'REPLAY' },
                       { id: 'highlight', label: 'HIGHLIGHT' }
@@ -3142,10 +3257,10 @@ function BroadcastControlPage() {
                               label: m.id === 'highlight' ? 'HIGHLIGHT MOMENT' : 'INSTANT REPLAY'
                             })
                           }
-                          className={`px-2.5 py-1 rounded-md font-black cursor-pointer ${
+                          className={`px-3 py-1 rounded-md font-black cursor-pointer transition-colors ${
                             activeMode
-                              ? 'bg-[#0A2472] text-white'
-                              : 'bg-white text-amber-900 border border-amber-300'
+                              ? 'bg-[#167BFF] text-white'
+                              : 'bg-[#070B14] text-slate-300 border border-white/15 hover:text-white'
                           }`}
                         >
                           {m.label}
@@ -3154,80 +3269,13 @@ function BroadcastControlPage() {
                     })}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <label>
-                      <span className="block text-amber-900 font-medium mb-1">Scene Live OBS</span>
-                      <input
-                        type="text"
-                        value={stageState.obsSettings?.liveScene || 'Live'}
-                        onChange={(e) => emitUpdate({ obsSettings: { liveScene: e.target.value } })}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white"
-                      />
-                    </label>
-                    <label>
-                      <span className="block text-amber-900 font-medium mb-1">Scene Replay OBS</span>
-                      <input
-                        type="text"
-                        value={stageState.obsSettings?.replayScene || 'Instant Replay'}
-                        onChange={(e) => emitUpdate({ obsSettings: { replayScene: e.target.value } })}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white"
-                      />
-                    </label>
-                    <label className="col-span-2">
-                      <span className="block text-amber-900 font-medium mb-1">Nama Media Source OBS (Auto-Bind Klip Terakhir)</span>
-                      <input
-                        type="text"
-                        value={stageState.obsSettings?.replayInputName || 'Replay Media'}
-                        onChange={(e) => emitUpdate({ obsSettings: { replayInputName: e.target.value } })}
-                        placeholder="mis. Replay Media"
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white"
-                      />
-                    </label>
-                  </div>
-
-                  {/* Auto-Clip Triggers */}
-                  <div className="p-2.5 rounded-lg bg-white/80 border border-amber-200 flex flex-wrap gap-3 text-xs text-amber-950 font-semibold">
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(stageState.obsSettings?.autoClipOnTop)}
-                        onChange={(e) => emitUpdate({ obsSettings: { autoClipOnTop: e.target.checked } })}
-                        className="rounded border-amber-400"
-                      />
-                      <span>Auto-Clip saat TOP! (+1.8s)</span>
-                    </label>
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(stageState.obsSettings?.autoClipOnSpeedFinish)}
-                        onChange={(e) => emitUpdate({ obsSettings: { autoClipOnSpeedFinish: e.target.checked } })}
-                        className="rounded border-amber-400"
-                      />
-                      <span>Auto-Clip Speed Finish / PB</span>
-                    </label>
-                  </div>
-
-                  <label className="block text-xs">
-                    <span className="text-amber-900 font-medium">
-                      Durasi Auto-Return ke Live (detik): <strong>{replayDurationSec}s</strong>
-                    </span>
-                    <input
-                      type="range"
-                      min="4"
-                      max="30"
-                      value={replayDurationSec}
-                      onChange={(e) => setReplayDurationSec(parseInt(e.target.value, 10))}
-                      className="w-full mt-1"
-                    />
-                  </label>
-
                   <div className="flex gap-2">
                     <input
                       type="text"
                       value={manualClipTag}
                       onChange={(e) => setManualClipTag(e.target.value)}
-                      placeholder="Label klip manual (opsional, mis. DYNO KEREN)"
-                      className="flex-1 px-2.5 py-1.5 text-xs rounded-lg border border-amber-300 bg-white"
+                      placeholder="Catatan momen opsional (mis. DYNO KEREN)"
+                      className="flex-1 px-2.5 py-2 text-xs rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
                     />
                   </div>
 
@@ -3245,31 +3293,104 @@ function BroadcastControlPage() {
                     <button
                       type="button"
                       onClick={handleSaveReplayClip}
-                      className="py-2 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                      className="py-2.5 px-3 rounded-lg bg-[#070B14] hover:bg-[#162747] border border-white/15 text-white text-xs font-bold cursor-pointer"
                     >
-                      Save Highlight Clip
+                      Simpan Klip Terakhir
                     </button>
 
                     {!stageState.layers?.replay?.active ? (
                       <button
                         type="button"
                         onClick={handleOneClickInstantReplay}
-                        className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-black cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-[#E11D23] hover:bg-red-500 text-white text-xs font-black cursor-pointer"
                       >
                         <Play size={13} />
-                        <span>Play Replay</span>
+                        <span>Putar Replay</span>
                       </button>
                     ) : (
                       <button
                         type="button"
                         onClick={handleStopInstantReplay}
-                        className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-black cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black cursor-pointer"
                       >
                         <Square size={13} />
-                        <span>Back to Live</span>
+                        <span>Kembali ke Live</span>
                       </button>
                     )}
                   </div>
+
+                  <details className="rounded-lg border border-white/10 bg-[#0B111E] p-3 text-xs">
+                    <summary className="cursor-pointer font-semibold text-slate-300 select-none">
+                      Pengaturan Teknis OBS &amp; Auto-Clip (Lanjutan)
+                    </summary>
+                    <div className="mt-3 space-y-3">
+                      <div className="grid grid-cols-2 gap-2">
+                        <label>
+                          <span className="block text-slate-300 font-medium mb-1">Scene Live OBS</span>
+                          <input
+                            type="text"
+                            value={stageState.obsSettings?.liveScene || 'Live'}
+                            onChange={(e) => emitUpdate({ obsSettings: { liveScene: e.target.value } })}
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                          />
+                        </label>
+                        <label>
+                          <span className="block text-slate-300 font-medium mb-1">Scene Replay OBS</span>
+                          <input
+                            type="text"
+                            value={stageState.obsSettings?.replayScene || 'Instant Replay'}
+                            onChange={(e) => emitUpdate({ obsSettings: { replayScene: e.target.value } })}
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                          />
+                        </label>
+                        <label className="col-span-2">
+                          <span className="block text-slate-300 font-medium mb-1">Nama Media Source OBS</span>
+                          <input
+                            type="text"
+                            value={stageState.obsSettings?.replayInputName || 'Replay Media'}
+                            onChange={(e) => emitUpdate({ obsSettings: { replayInputName: e.target.value } })}
+                            placeholder="mis. Replay Media"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="flex flex-wrap gap-3 text-xs text-slate-200 font-semibold">
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(stageState.obsSettings?.autoClipOnTop)}
+                            onChange={(e) => emitUpdate({ obsSettings: { autoClipOnTop: e.target.checked } })}
+                            className="accent-[#167BFF]"
+                          />
+                          <span>Auto-Clip saat TOP! (+1.8s)</span>
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(stageState.obsSettings?.autoClipOnSpeedFinish)}
+                            onChange={(e) => emitUpdate({ obsSettings: { autoClipOnSpeedFinish: e.target.checked } })}
+                            className="accent-[#167BFF]"
+                          />
+                          <span>Auto-Clip Speed Finish / PB</span>
+                        </label>
+                      </div>
+
+                      <label className="block text-xs">
+                        <span className="text-slate-300 font-medium">
+                          Durasi Auto-Return ke Live: <strong>{replayDurationSec} detik</strong>
+                        </span>
+                        <input
+                          type="range"
+                          min="4"
+                          max="30"
+                          value={replayDurationSec}
+                          onChange={(e) => setReplayDurationSec(parseInt(e.target.value, 10))}
+                          className="w-full mt-1 accent-[#167BFF]"
+                        />
+                      </label>
+                    </div>
+                  </details>
                 </div>
 
                 {/* Persistent Highlight Bank & Sequential Rekap Reel */}
