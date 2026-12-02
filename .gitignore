@@ -8,7 +8,11 @@ public/react-build/
 
 # Environment variables
 .env
-.env.local
+.env.*
+!.env.example
+.vercel/
+.vercel-empty/
+supabase/.temp/
 
 # IDE
 .vscode/
@@ -23,3 +27,5 @@ Thumbs.db
 # Logs
 *.log
 npm-debug.log*
+.vercel
+.env*

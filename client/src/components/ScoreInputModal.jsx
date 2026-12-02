@@ -1,14 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { X, Save, Mountain, Lock, Unlock, ChevronLeft, ChevronRight } from 'lucide-react'
 import Swal from 'sweetalert2'
-import { useAuth } from '../hooks/useAuth'
-import { formatTimeMMSSmmm, parseTimeMMSSmmm } from '../utils/timeFormat'
+import { formatTimeMMSSmmm, parseTimeMMSSmmm, isValidTimeFormat } from '../utils/timeFormat'
 import { queueBoulderScoreUpdate } from '../utils/requestQueue'
 
 function ScoreInputModal({ isOpen, onClose, climber, competition, onSuccess, boulderRoute, allClimbers = [], climberScores = {}, onNavigateClimber }) {
-  const { isAdmin } = useAuth()
   const [boulderScores, setBoulderScores] = useState({})
   const [speedScore, setSpeedScore] = useState({
+    id: null,
     lane_a_time: '',
     lane_b_time: '',
     lane_a_status: 'VALID',
@@ -152,11 +151,22 @@ function ScoreInputModal({ isOpen, onClose, climber, competition, onSuccess, bou
         const climberScore = leaderboard.find(s => s.climber_id === climber.id)
         if (climberScore) {
           setSpeedScore({
+            id: climberScore.id || null,
             lane_a_time: climberScore.lane_a_time ? formatTimeMMSSmmm(climberScore.lane_a_time) : '',
             lane_b_time: climberScore.lane_b_time ? formatTimeMMSSmmm(climberScore.lane_b_time) : '',
             lane_a_status: climberScore.lane_a_status || 'VALID',
             lane_b_status: climberScore.lane_b_status || 'VALID',
             is_finalized: climberScore.is_finalized || false
+          })
+        } else {
+          // Initialize empty score if climber has no score yet
+          setSpeedScore({
+            id: null,
+            lane_a_time: '',
+            lane_b_time: '',
+            lane_a_status: 'VALID',
+            lane_b_status: 'VALID',
+            is_finalized: false
           })
         }
       }
@@ -165,41 +175,46 @@ function ScoreInputModal({ isOpen, onClose, climber, competition, onSuccess, bou
     }
   }
 
-  // Unlock score function
+  // Reset/Unlock score function
   const handleUnlockScore = async (entityType, entityId) => {
-    const { value: reason } = await Swal.fire({
-      title: 'Unlock Score',
+    const isBoulder = entityType === 'boulder_score'
+    const title = isBoulder ? 'Reset Score' : 'Konfirmasi Unlock Score'
+    const message = isBoulder 
+      ? 'Semua nilai akan dikembalikan ke 0 (attempts, zone, top). Score akan dibuka untuk input ulang.'
+      : 'Anda akan membuka kunci score untuk melakukan revisi.'
+    const confirmText = isBoulder ? 'Reset' : 'Unlock'
+    const successTitle = isBoulder ? 'Score Direset' : 'Score Unlocked'
+    const successMessage = isBoulder 
+      ? 'Semua nilai telah dikembalikan ke 0. Anda dapat input ulang.'
+      : 'You can now edit this score.'
+
+    const { isConfirmed } = await Swal.fire({
+      title,
       html: `
-        <p class="text-left mb-4">Please provide a reason for unlocking this score:</p>
-        <textarea 
-          id="reason" 
-          class="swal2-textarea" 
-          placeholder="Enter reason (minimum 10 characters)..."
-          rows="3"
-        ></textarea>
+        <div class="text-left">
+          <p class="mb-4 text-sm text-gray-700">${message}</p>
+          <label class="flex items-start gap-3 cursor-pointer">
+            <input type="checkbox" id="confirm-checkbox" class="mt-1 w-5 h-5 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+            <span class="text-sm text-gray-800">Saya dengan sadar akan merubah nilai sebagai juri</span>
+          </label>
+        </div>
       `,
-      input: 'textarea',
-      inputPlaceholder: 'Enter reason for unlocking...',
-      inputAttributes: {
-        id: 'reason',
-        rows: 3
-      },
       showCancelButton: true,
-      confirmButtonText: 'Unlock',
-      confirmButtonColor: '#3b82f6',
-      cancelButtonText: 'Cancel',
-      inputValidator: (value) => {
-        if (!value || value.length < 10) {
-          return 'Reason must be at least 10 characters'
-        }
-      },
+      confirmButtonText: confirmText,
+      confirmButtonColor: isBoulder ? '#ef4444' : '#3b82f6',
+      cancelButtonText: 'Batal',
+      allowOutsideClick: false,
       preConfirm: () => {
-        const reasonInput = document.getElementById('reason')
-        return reasonInput ? reasonInput.value : ''
+        const checkbox = document.getElementById('confirm-checkbox')
+        if (!checkbox?.checked) {
+          Swal.showValidationMessage('Silakan centang konfirmasi terlebih dahulu')
+          return false
+        }
+        return true
       }
     })
 
-    if (!reason) return
+    if (!isConfirmed) return
 
     try {
       setUnlocking(true)
@@ -208,7 +223,7 @@ function ScoreInputModal({ isOpen, onClose, climber, competition, onSuccess, bou
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
-          reason,
+          reason: 'User mengkonfirmasi perubahan nilai sebagai juri',
           entity_type: entityType,
           entity_id: entityId
         })
@@ -217,8 +232,8 @@ function ScoreInputModal({ isOpen, onClose, climber, competition, onSuccess, bou
       if (response.ok) {
         await Swal.fire({
           icon: 'success',
-          title: 'Score Unlocked',
-          text: 'You can now edit this score.',
+          title: successTitle,
+          text: successMessage,
           timer: 2000,
           showConfirmButton: false
         })
@@ -233,16 +248,16 @@ function ScoreInputModal({ isOpen, onClose, climber, competition, onSuccess, bou
         const error = await response.json()
         await Swal.fire({
           icon: 'error',
-          title: 'Unlock Failed',
-          text: error.error || 'Failed to unlock score'
+          title: isBoulder ? 'Reset Gagal' : 'Unlock Failed',
+          text: error.error || (isBoulder ? 'Failed to reset score' : 'Failed to unlock score')
         })
       }
     } catch (error) {
-      console.error('Error unlocking score:', error)
+      console.error('Error resetting/unlocking score:', error)
       await Swal.fire({
         icon: 'error',
         title: 'Error',
-        text: 'Failed to unlock score'
+        text: isBoulder ? 'Failed to reset score' : 'Failed to unlock score'
       })
     } finally {
       setUnlocking(false)
@@ -433,6 +448,26 @@ function ScoreInputModal({ isOpen, onClose, climber, competition, onSuccess, bou
       return
     }
 
+    // Validate time formats
+    if (speedScore.lane_a_time && !isValidTimeFormat(speedScore.lane_a_time)) {
+      await Swal.fire({
+        icon: 'error',
+        title: 'Format Waktu Tidak Valid',
+        text: 'Format Lane A Time tidak valid. Gunakan format MM:SS.mmm (contoh: 00:06.500)',
+        confirmButtonText: 'OK'
+      })
+      return
+    }
+    if (speedScore.lane_b_time && !isValidTimeFormat(speedScore.lane_b_time)) {
+      await Swal.fire({
+        icon: 'error',
+        title: 'Format Waktu Tidak Valid',
+        text: 'Format Lane B Time tidak valid. Gunakan format MM:SS.mmm (contoh: 00:06.300)',
+        confirmButtonText: 'OK'
+      })
+      return
+    }
+
     try {
       setLoading(true)
       // Convert MM:SS.mmm format to seconds before sending
@@ -455,6 +490,8 @@ function ScoreInputModal({ isOpen, onClose, climber, competition, onSuccess, bou
       )
 
       if (response.ok) {
+        // Refresh speed score to get updated ID and status
+        await fetchSpeedScore()
         await Swal.fire({
           icon: 'success',
           title: 'Score Saved',
@@ -462,7 +499,8 @@ function ScoreInputModal({ isOpen, onClose, climber, competition, onSuccess, bou
           showConfirmButton: false
         })
         if (onSuccess) onSuccess()
-        onClose()
+        // Don't close modal automatically - let user continue editing if needed
+        // onClose()
       } else {
         const error = await response.json()
         await Swal.fire({
@@ -486,8 +524,8 @@ function ScoreInputModal({ isOpen, onClose, climber, competition, onSuccess, bou
   if (!isOpen || !climber || !competition) return null
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4">
-      <div className="bg-white rounded-xl shadow-xl max-w-4xl w-full p-4 sm:p-6 max-h-[95vh] sm:max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4 overscroll-contain">
+      <div className="bg-white rounded-xl shadow-xl max-w-4xl w-full p-4 sm:p-6 max-h-[95vh] sm:max-h-[90vh] overflow-y-auto overscroll-contain">
         <div className="flex items-center justify-between mb-4">
           <div>
             <h3 className="text-xl font-bold text-gray-900">Input Score</h3>
@@ -519,29 +557,14 @@ function ScoreInputModal({ isOpen, onClose, climber, competition, onSuccess, bou
                 
                 return (
                   <div className="border border-gray-200 rounded-lg p-6">
-                    <div className="flex items-center justify-between mb-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-0 mb-4">
                       <h4 className="text-xl font-semibold text-gray-900">Jalur {boulderRoute}</h4>
-                      <div className="flex items-center gap-2">
-                        {(score.is_finalized || score.is_locked) && (
-                          <>
-                            <span className="px-2 py-1 bg-red-100 text-red-700 rounded text-xs font-semibold flex items-center gap-1">
-                              <Lock size={12} />
-                              Locked
-                            </span>
-                            {isAdmin && (
-                              <button
-                                onClick={() => handleUnlockScore('boulder_score', score.id)}
-                                disabled={unlocking || !score.id}
-                                className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs font-semibold hover:bg-blue-200 transition-colors disabled:opacity-50 flex items-center gap-1"
-                                title="Unlock score (Admin only)"
-                              >
-                                <Unlock size={12} />
-                                Unlock
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
+                      {(score.is_finalized || score.is_locked) && (
+                        <span className="px-3 py-1.5 bg-gray-100 text-gray-600 rounded-md text-sm font-medium flex items-center gap-2">
+                          <Lock size={14} />
+                          <span>Final</span>
+                        </span>
+                      )}
                     </div>
                     
                     {isDisqualified ? (
@@ -575,7 +598,16 @@ function ScoreInputModal({ isOpen, onClose, climber, competition, onSuccess, bou
                             </div>
                           )}
                         </div>
-                        {!score.is_locked && (
+                        {(score.is_finalized || score.is_locked) ? (
+                          <button
+                            onClick={() => handleUnlockScore('boulder_score', score.id)}
+                            disabled={unlocking || !score.id}
+                            className="w-full mt-4 px-4 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-all disabled:opacity-50 font-medium text-base flex items-center justify-center gap-2 active:scale-95 border border-gray-300"
+                          >
+                            <Unlock size={18} />
+                            {unlocking ? 'Mereset...' : 'Reset Score'}
+                          </button>
+                        ) : (
                           <div className="grid grid-cols-2 gap-3">
                             {/* Attempt button - always available (even after finalized) for record keeping */}
                             <button
@@ -698,29 +730,14 @@ function ScoreInputModal({ isOpen, onClose, climber, competition, onSuccess, bou
 
                   return (
                     <div key={boulderNum} className="border border-gray-200 rounded-lg p-4">
-                      <div className="flex items-center justify-between mb-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-0 mb-3">
                         <h4 className="font-semibold text-gray-900">Boulder {boulderNum}</h4>
-                        <div className="flex items-center gap-2">
-                          {(score.is_finalized || score.is_locked) && (
-                            <>
-                              <span className="px-2 py-1 bg-red-100 text-red-700 rounded text-xs font-semibold flex items-center gap-1">
-                                <Lock size={12} />
-                                Locked
-                              </span>
-                              {isAdmin && (
-                                <button
-                                  onClick={() => handleUnlockScore('boulder_score', score.id)}
-                                  disabled={unlocking || !score.id}
-                                  className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs font-semibold hover:bg-blue-200 transition-colors disabled:opacity-50 flex items-center gap-1"
-                                  title="Unlock score (Admin only)"
-                                >
-                                  <Unlock size={12} />
-                                  Unlock
-                                </button>
-                              )}
-                            </>
-                          )}
-                        </div>
+                        {(score.is_finalized || score.is_locked) && (
+                          <span className="px-3 py-1.5 bg-red-100 text-red-700 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 w-fit">
+                            <Lock size={16} />
+                            <span>Terfinalisasi</span>
+                          </span>
+                        )}
                       </div>
                       <div className="space-y-2">
                         <div className="text-sm text-gray-600">
@@ -736,7 +753,16 @@ function ScoreInputModal({ isOpen, onClose, climber, competition, onSuccess, bou
                             Top: Attempt {score.top_attempt}
                           </div>
                         )}
-                        {!score.is_finalized && !score.is_locked && (
+                        {(score.is_finalized || score.is_locked) ? (
+                          <button
+                            onClick={() => handleUnlockScore('boulder_score', score.id)}
+                            disabled={unlocking || !score.id}
+                            className="w-full mt-3 px-4 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 font-semibold flex items-center justify-center gap-2 active:scale-95 shadow-sm"
+                          >
+                            <Unlock size={18} />
+                            {unlocking ? 'Membuka...' : 'Unlock untuk Revisi'}
+                          </button>
+                        ) : (
                           <div className="flex flex-col gap-2 mt-3">
                             <button
                               onClick={() => handleBoulderActionDebounced(boulderNum, 'attempt')}
@@ -790,27 +816,26 @@ function ScoreInputModal({ isOpen, onClose, climber, competition, onSuccess, bou
                   <Lock className="text-red-600" size={20} />
                   <span className="text-red-700 font-semibold">Score is Locked</span>
                 </div>
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      // Need to get score ID from API first
-                      fetch(`/api/speed-competitions/${competition.id}/qualification`)
-                        .then(res => res.json())
-                        .then(data => {
-                          const climberScore = data.find(s => s.climber_id === climber.id)
-                          if (climberScore && climberScore.id) {
-                            handleUnlockScore('speed_qualification', climberScore.id)
-                          }
-                        })
-                    }}
-                    disabled={unlocking}
-                    className="px-3 py-1.5 bg-blue-600 text-white rounded text-sm font-semibold hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center gap-1"
-                  >
-                    <Unlock size={14} />
-                    Unlock
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (speedScore.id) {
+                      handleUnlockScore('speed_qualification', speedScore.id)
+                    } else {
+                      Swal.fire({
+                        icon: 'warning',
+                        title: 'Score ID Not Found',
+                        text: 'Please refresh and try again.',
+                        confirmButtonText: 'OK'
+                      })
+                    }
+                  }}
+                  disabled={unlocking || !speedScore.id}
+                  className="px-3 py-1.5 bg-blue-600 text-white rounded text-sm font-semibold hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center gap-1"
+                >
+                  <Unlock size={14} />
+                  Unlock
+                </button>
               </div>
             )}
             
@@ -832,7 +857,8 @@ function ScoreInputModal({ isOpen, onClose, climber, competition, onSuccess, bou
                 <select
                   value={speedScore.lane_a_status}
                   onChange={(e) => setSpeedScore({ ...speedScore, lane_a_status: e.target.value })}
-                  className="w-full mt-2 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full mt-2 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
+                  disabled={speedScore.is_finalized}
                 >
                   <option value="VALID">VALID</option>
                   <option value="FALL">FALL</option>

@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams, useLocation } from 'react-router-dom'
 
 /**
  * OverlayLayout Component for OBS Browser Source
@@ -11,8 +11,21 @@ import { useSearchParams } from 'react-router-dom'
  * - Green screen support via ?chroma=true query param
  */
 function OverlayLayout({ children }) {
+  // Get search params - use location as fallback if Router context not ready
+  const location = useLocation()
   const [searchParams] = useSearchParams()
-  const chromaKey = searchParams.get('chroma') === 'true'
+  
+  // Fallback to location.search if searchParams is not available
+  const getParam = (key) => {
+    try {
+      return searchParams.get(key) || new URLSearchParams(location.search).get(key)
+    } catch (error) {
+      console.error('[OVERLAY] Error getting param in OverlayLayout:', key, error)
+      return new URLSearchParams(location.search).get(key)
+    }
+  }
+  
+  const chromaKey = getParam('chroma') === 'true'
 
   useEffect(() => {
     // Apply overlay-specific styles to html and body

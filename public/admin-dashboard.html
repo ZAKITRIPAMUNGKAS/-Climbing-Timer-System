@@ -759,6 +759,7 @@
                                             <th>Lane B Status</th>
                                             <th>Total Time</th>
                                             <th>Rank</th>
+                                            <th>Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -767,15 +768,19 @@
                                             <td>{{ climber.name }}</td>
                                             <td>{{ climber.team || '-' }}</td>
                                             <td>
-                                                <input 
-                                                    type="number" 
-                                                    step="0.01"
-                                                    v-model.number="qualificationScores[climber.id].lane_a_time"
-                                                    @input="calculateQualificationTotal(climber.id)"
-                                                    class="form-input" 
-                                                    style="width: 110px; min-height: 44px;"
-                                                    placeholder="0.00"
-                                                >
+                                                <div style="position: relative;">
+                                                    <input 
+                                                        type="number" 
+                                                        step="0.01"
+                                                        v-model.number="qualificationScores[climber.id].lane_a_time"
+                                                        @input="calculateQualificationTotal(climber.id)"
+                                                        class="form-input" 
+                                                        style="width: 110px; min-height: 44px;"
+                                                        placeholder="0.00"
+                                                        :disabled="qualificationScores[climber.id]?.is_finalized"
+                                                    >
+                                                    <span v-if="qualificationScores[climber.id]?.is_finalized" style="position: absolute; right: 5px; top: 50%; transform: translateY(-50%); color: #ef4444; font-size: 14px;" title="Locked">🔒</span>
+                                                </div>
                                             </td>
                                             <td>
                                                 <select 
@@ -783,6 +788,7 @@
                                                     @change="calculateQualificationTotal(climber.id)"
                                                     class="form-select"
                                                     style="width: 130px; min-height: 44px;"
+                                                    :disabled="qualificationScores[climber.id]?.is_finalized"
                                                 >
                                                     <option value="VALID">VALID</option>
                                                     <option value="FALL">FALL</option>
@@ -791,15 +797,19 @@
                                                 </select>
                                             </td>
                                             <td>
-                                                <input 
-                                                    type="number" 
-                                                    step="0.01"
-                                                    v-model.number="qualificationScores[climber.id].lane_b_time"
-                                                    @input="calculateQualificationTotal(climber.id)"
-                                                    class="form-input" 
-                                                    style="width: 110px; min-height: 44px;"
-                                                    placeholder="0.00"
-                                                >
+                                                <div style="position: relative;">
+                                                    <input 
+                                                        type="number" 
+                                                        step="0.01"
+                                                        v-model.number="qualificationScores[climber.id].lane_b_time"
+                                                        @input="calculateQualificationTotal(climber.id)"
+                                                        class="form-input" 
+                                                        style="width: 110px; min-height: 44px;"
+                                                        placeholder="0.00"
+                                                        :disabled="qualificationScores[climber.id]?.is_finalized"
+                                                    >
+                                                    <span v-if="qualificationScores[climber.id]?.is_finalized" style="position: absolute; right: 5px; top: 50%; transform: translateY(-50%); color: #ef4444; font-size: 14px;" title="Locked">🔒</span>
+                                                </div>
                                             </td>
                                             <td>
                                                 <select 
@@ -807,6 +817,7 @@
                                                     @change="calculateQualificationTotal(climber.id)"
                                                     class="form-select"
                                                     style="width: 130px; min-height: 44px;"
+                                                    :disabled="qualificationScores[climber.id]?.is_finalized"
                                                 >
                                                     <option value="VALID">VALID</option>
                                                     <option value="FALL">FALL</option>
@@ -824,6 +835,18 @@
                                             </td>
                                             <td>
                                                 <strong>{{ qualificationScores[climber.id].rank || '-' }}</strong>
+                                            </td>
+                                            <td>
+                                                <button 
+                                                    v-if="qualificationScores[climber.id]?.is_finalized && qualificationScores[climber.id]?.id"
+                                                    @click="unlockQualificationScore(climber.id)"
+                                                    class="btn btn-sm btn-warning"
+                                                    style="padding: 4px 12px; font-size: 12px;"
+                                                    title="Unlock untuk edit"
+                                                >
+                                                    🔓 Unlock
+                                                </button>
+                                                <span v-else-if="qualificationScores[climber.id]?.is_finalized" style="color: #6b7280; font-size: 12px;">Locked</span>
                                             </td>
                                         </tr>
                                     </tbody>
@@ -1766,13 +1789,15 @@
                             this.speedClimbers.forEach(climber => {
                                 if (!this.qualificationScores[climber.id]) {
                                     this.qualificationScores[climber.id] = {
+                                        id: null,
                                         lane_a_time: null,
                                         lane_b_time: null,
                                         lane_a_status: 'VALID',
                                         lane_b_status: 'VALID',
                                         total_time: null,
                                         status: 'INVALID',
-                                        rank: null
+                                        rank: null,
+                                        is_finalized: false
                                     };
                                 }
                             });
@@ -1794,13 +1819,15 @@
                             const scores = await response.json();
                             scores.forEach(score => {
                                 this.qualificationScores[score.climber_id] = {
+                                    id: score.id,
                                     lane_a_time: score.lane_a_time,
                                     lane_b_time: score.lane_b_time,
                                     lane_a_status: score.lane_a_status,
                                     lane_b_status: score.lane_b_status,
                                     total_time: score.total_time,
                                     status: score.status,
-                                    rank: score.rank
+                                    rank: score.rank,
+                                    is_finalized: score.is_finalized || false
                                 };
                             });
                         }
@@ -1832,9 +1859,20 @@
                 async saveQualificationScores() {
                     if (!this.selectedSpeedCompetitionId || this.savingScores) return;
                     
+                    // Filter out finalized scores
+                    const scoresToSave = this.speedClimbers.filter(climber => {
+                        const score = this.qualificationScores[climber.id];
+                        return score && !score.is_finalized;
+                    });
+                    
+                    if (scoresToSave.length === 0) {
+                        alert('Semua score sudah di-finalize. Silakan unlock terlebih dahulu untuk melakukan perubahan.');
+                        return;
+                    }
+                    
                     this.savingScores = true;
                     try {
-                        const promises = this.speedClimbers.map(climber => {
+                        const promises = scoresToSave.map(climber => {
                             const score = this.qualificationScores[climber.id];
                             return fetch(`/api/speed-competitions/${this.selectedSpeedCompetitionId}/qualification/${climber.id}`, {
                                 method: 'PUT',
@@ -1854,12 +1892,50 @@
                         await Promise.all(promises);
                         await this.loadQualificationScores();
                         this.hasUnsavedChanges = false;
-                        alert('Semua skor kualifikasi berhasil disimpan!');
+                        alert(`Semua skor kualifikasi berhasil disimpan! (${scoresToSave.length} skor)`);
                     } catch (error) {
                         console.error('Error saving qualification scores:', error);
                         alert('Gagal menyimpan skor. Silakan coba lagi.');
                     } finally {
                         this.savingScores = false;
+                    }
+                },
+                async unlockQualificationScore(climberId) {
+                    const score = this.qualificationScores[climberId];
+                    if (!score || !score.id) {
+                        alert('Score ID tidak ditemukan.');
+                        return;
+                    }
+                    
+                    if (!confirm('Apakah Anda yakin ingin unlock score ini? Score akan bisa di-edit lagi.')) {
+                        return;
+                    }
+                    
+                    try {
+                        const response = await fetch('/api/scores/unlock', {
+                            method: 'POST',
+                            credentials: 'include',
+                            headers: {
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify({
+                                reason: 'Admin mengkonfirmasi perubahan nilai sebagai juri',
+                                entity_type: 'speed_qualification',
+                                entity_id: score.id
+                            })
+                        });
+                        
+                        if (response.ok) {
+                            alert('Score berhasil di-unlock. Anda sekarang bisa mengedit score ini.');
+                            await this.loadQualificationScores();
+                            this.hasUnsavedChanges = false;
+                        } else {
+                            const error = await response.json();
+                            alert('Gagal unlock score: ' + (error.error || 'Unknown error'));
+                        }
+                    } catch (error) {
+                        console.error('Error unlocking qualification score:', error);
+                        alert('Gagal unlock score. Silakan coba lagi.');
                     }
                 },
                 async loadSpeedFinals() {

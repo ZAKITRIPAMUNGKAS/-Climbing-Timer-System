@@ -1,4 +1,5 @@
 import React from 'react'
+import { Lock, Unlock, Edit } from 'lucide-react'
 
 /**
  * Format time from seconds (decimal) to MM:SS.mmm format
@@ -28,9 +29,10 @@ function formatTimeMMSSmmm(seconds) {
  *   - Small text: A: {timeA} | B: {timeB}
  *   - Main Display: Total: {totalTime} (Large, Bold, Blue Color)
  */
-function QualificationCard({ score, index }) {
+function QualificationCard({ score, index, onUnlock, onEdit }) {
   const isInvalid = score.status === 'INVALID' || score.total_time === null;
   const rankDisplay = score.rank || '-';
+  const isFinalized = score.is_finalized === 1 || score.is_finalized === true;
 
   return (
     <div className={`flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4 lg:gap-6 p-4 sm:p-5 lg:p-6 bg-rich-black rounded-xl shadow-2xl border border-white/10 hover:border-goldenrod/30 transition-all duration-200 ${
@@ -84,6 +86,36 @@ function QualificationCard({ score, index }) {
             {score.lane_b_status !== 'VALID' && `B: ${score.lane_b_status}`}
           </div>
         )}
+        <div className="mt-2 flex items-center justify-end gap-2 flex-wrap">
+          {isFinalized && (
+            <>
+              <span className="px-2 py-1 bg-red-500/20 text-red-400 rounded text-xs font-semibold flex items-center gap-1">
+                <Lock size={10} />
+                Finalized
+              </span>
+              {onUnlock && (
+                <button
+                  onClick={() => onUnlock(score.id)}
+                  className="px-2 py-1 bg-blue-600/20 text-blue-400 rounded text-xs font-semibold hover:bg-blue-600/30 transition-colors flex items-center gap-1"
+                  title="Unlock untuk revisi"
+                >
+                  <Unlock size={10} />
+                  Unlock
+                </button>
+              )}
+            </>
+          )}
+          {onEdit && (
+            <button
+              onClick={() => onEdit(score)}
+              className="px-2 py-1 bg-green-600/20 text-green-400 rounded text-xs font-semibold hover:bg-green-600/30 transition-colors flex items-center gap-1"
+              title="Input/Edit Score Manual"
+            >
+              <Edit size={10} />
+              {isFinalized ? 'Edit' : 'Input/Edit'}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   )

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useLayoutEffect } from 'react'
-import { Trophy } from 'lucide-react'
+import { Trophy, Lock, Unlock } from 'lucide-react'
 
 /**
  * Format time from seconds (decimal) to MM:SS.mmm format
@@ -20,7 +20,7 @@ function formatTimeMMSSmmm(seconds) {
 /**
  * Match Node Component - Displays a single match with two climbers
  */
-const MatchNode = React.forwardRef(({ match, onClick, isWinner }, ref) => {
+const MatchNode = React.forwardRef(({ match, onClick, isWinner, onUnlock }, ref) => {
   // Get times - use new two-run structure if available, fallback to old structure
   const aRun1 = match.climber_a_run1_time ? parseFloat(match.climber_a_run1_time) : null
   const aRun2 = match.climber_a_run2_time ? parseFloat(match.climber_a_run2_time) : null
@@ -67,11 +67,32 @@ const MatchNode = React.forwardRef(({ match, onClick, isWinner }, ref) => {
         onClick={onClick}
         className="match-card bg-zinc-900 border-2 border-zinc-700 rounded-sm p-2 sm:p-3 cursor-pointer hover:border-[#FFB800]/50 hover:shadow-lg transition-all duration-200 relative z-10"
       >
-      {/* Stage Badge */}
-      <div className="text-center mb-1.5 sm:mb-2">
+      {/* Stage Badge and Lock Status */}
+      <div className="text-center mb-1.5 sm:mb-2 flex items-center justify-center gap-2">
         <span className="inline-block px-1.5 sm:px-2 py-0.5 bg-[#121212] border border-zinc-800 rounded-sm text-[10px] sm:text-xs font-semibold text-[#FFB800] uppercase">
           {match.stage}
         </span>
+        {match.is_finalized && (
+          <>
+            <span className="px-1.5 sm:px-2 py-0.5 bg-red-500/20 border border-red-500/30 rounded-sm text-[10px] sm:text-xs font-semibold text-red-400 flex items-center gap-1">
+              <Lock size={8} />
+              Finalized
+            </span>
+            {onUnlock && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onUnlock(match.id)
+                }}
+                className="px-1.5 sm:px-2 py-0.5 bg-blue-600/20 border border-blue-600/30 rounded-sm text-[10px] sm:text-xs font-semibold text-blue-400 hover:bg-blue-600/30 transition-colors flex items-center gap-1"
+                title="Unlock untuk revisi"
+              >
+                <Unlock size={8} />
+                Unlock
+              </button>
+            )}
+          </>
+        )}
       </div>
 
       {/* Climber A Row */}
@@ -176,7 +197,7 @@ MatchNode.displayName = "MatchNode"
 /**
  * Bracket Round Component - Displays matches for a single round
  */
-function BracketRound({ stage, matches, onMatchClick, isLastRound = false, matchRefs }) {
+function BracketRound({ stage, matches, onMatchClick, isLastRound = false, matchRefs, onUnlock }) {
   // Sort matches by match_order
   const sortedMatches = [...matches].sort((a, b) => (a.match_order || 0) - (b.match_order || 0));
   
@@ -194,6 +215,7 @@ function BracketRound({ stage, matches, onMatchClick, isLastRound = false, match
           match={match} 
           onClick={() => onMatchClick(match)}
           isWinner={match.winner_id !== null}
+          onUnlock={onUnlock}
           ref={el => {
             if (el && match.id) {
               matchRefs.current[match.id] = el
@@ -209,7 +231,7 @@ function BracketRound({ stage, matches, onMatchClick, isLastRound = false, match
  * Speed Bracket View Component - Main tournament bracket visualization
  * Displays matches in a horizontal tournament tree structure with SVG connector lines
  */
-function SpeedBracketView({ matches = [], onMatchClick }) {
+function SpeedBracketView({ matches = [], onMatchClick, onUnlock }) {
   const [paths, setPaths] = useState([])
   const containerRef = useRef(null)
   const matchRefs = useRef({})
@@ -477,6 +499,7 @@ function SpeedBracketView({ matches = [], onMatchClick }) {
               onMatchClick={onMatchClick}
               isLastRound={index === orderedStages.length - 1}
               matchRefs={matchRefs}
+              onUnlock={onUnlock}
             />
           ))}
           </div>

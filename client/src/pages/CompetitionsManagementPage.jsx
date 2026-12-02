@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
-import { Trophy, Plus, Edit, Trash2, CheckCircle, XCircle, Calendar, Upload, Users, Zap } from 'lucide-react'
+import { Trophy, Plus, Edit, Trash2, CheckCircle, XCircle, Calendar, Upload, Users, Zap, Monitor } from 'lucide-react'
 import ClimbersUploadModal from '../components/ClimbersUploadModal'
+import { EventOverlayModal } from '../components/ObsOverlayLinks'
 
 function CompetitionsManagementPage() {
   const [competitions, setCompetitions] = useState([])
@@ -9,6 +10,7 @@ function CompetitionsManagementPage() {
   const [showModal, setShowModal] = useState(false)
   const [showUploadModal, setShowUploadModal] = useState(false)
   const [uploadCompetition, setUploadCompetition] = useState(null)
+  const [overlayEvent, setOverlayEvent] = useState(null)
   const [editingCompetition, setEditingCompetition] = useState(null)
   const [formData, setFormData] = useState({
     name: '',
@@ -349,6 +351,14 @@ function CompetitionsManagementPage() {
                       <Users size={16} />
                       Upload Foto
                     </a>
+                    <button
+                      type="button"
+                      onClick={() => setOverlayEvent({ type: 'boulder', competition: comp })}
+                      className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-indigo-50 text-indigo-600 rounded hover:bg-indigo-100 transition-colors"
+                    >
+                      <Monitor size={16} />
+                      OBS Overlay Links
+                    </button>
                     {/* Generate Final button - only show for qualification rounds */}
                     {comp.round === 'qualification' && (
                       <button
@@ -430,6 +440,14 @@ function CompetitionsManagementPage() {
                       <Upload size={16} />
                       Upload Peserta
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setOverlayEvent({ type: 'speed', competition: comp })}
+                      className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-indigo-50 text-indigo-600 rounded hover:bg-indigo-100 transition-colors"
+                    >
+                      <Monitor size={16} />
+                      OBS Overlay Links
+                    </button>
                     {comp.status === 'qualification' && (
                       <button
                         onClick={() => handleGenerateBracket(comp.id)}
@@ -476,8 +494,8 @@ function CompetitionsManagementPage() {
 
       {/* Modal */}
       {showModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 overscroll-contain">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto overscroll-contain">
             <h3 className="text-xl font-bold text-gray-900 mb-4">
               {editingCompetition ? 'Edit Competition' : 'Add Competition'}
             </h3>
@@ -633,6 +651,13 @@ function CompetitionsManagementPage() {
           }}
         />
       )}
+
+      {/* OBS Overlay Links Modal */}
+      <EventOverlayModal
+        isOpen={!!overlayEvent}
+        onClose={() => setOverlayEvent(null)}
+        event={overlayEvent}
+      />
     </div>
   )
 }

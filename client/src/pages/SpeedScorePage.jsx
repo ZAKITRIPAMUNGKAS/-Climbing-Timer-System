@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { io } from 'socket.io-client'
+import { io } from '../utils/realtimeSocket'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Trophy, Timer, Users, Search, FileText, Download, Monitor } from 'lucide-react'
 import QualificationCard from '../components/QualificationCard'
@@ -7,7 +7,8 @@ import MatchVersusCard from '../components/MatchVersusCard'
 import SpeedBracketView from '../components/SpeedBracketView'
 import MatchDetailModal from '../components/MatchDetailModal'
 import PublicLayout from '../components/PublicLayout'
-import { generateStartListPDF, generateResultListExcel } from '../utils/pdfExport'
+import LeaderboardSkeleton from '../components/LeaderboardSkeleton'
+import { generateStartListPDF, generateResultListExcel, generateOfficialResultPDF } from '../utils/pdfExport'
 
 function SpeedScorePage() {
   const [competition, setCompetition] = useState(null)
@@ -19,6 +20,7 @@ function SpeedScorePage() {
   const [activeTab, setActiveTab] = useState('qualification') // 'qualification' or 'finals'
   const [searchQuery, setSearchQuery] = useState('')
   const [loading, setLoading] = useState(true)
+  const [tabLoading, setTabLoading] = useState(false)
   const [selectedMatch, setSelectedMatch] = useState(null)
   const [showMatchDetail, setShowMatchDetail] = useState(false)
   const socketRef = useRef(null)
@@ -79,6 +81,7 @@ function SpeedScorePage() {
 
   useEffect(() => {
     if (competition) {
+      setTabLoading(true)
       // Reset and fetch fresh data when tab changes
       if (activeTab === 'qualification') {
         setFinals([])
@@ -112,17 +115,42 @@ function SpeedScorePage() {
     generateStartListPDF(climbers, { ...competition, type: 'speed' }, round)
   }
 
-  const handleExportResultList = () => {
+  const handleExportResultList = async () => {
     const data = activeTab === 'qualification' ? qualification : finals
     if (data.length === 0) {
       alert('Tidak ada hasil yang tersedia untuk Result List')
       return
     }
-    const round = activeTab === 'qualification' ? 'Qualification' : 'Finals'
+    const round = activeTab === 'qualification' ? 'Qualification' : 'Final'
+    
+    // Get today's date in Indonesian format
+    const today = new Date()
+    const eventDate = today.toLocaleDateString('id-ID', { 
+      day: '2-digit', 
+      month: 'long', 
+      year: 'numeric' 
+    })
     
     if (activeTab === 'qualification') {
-      // For qualification, use the data directly
-      generateResultListExcel(qualification, { ...competition, type: 'speed' }, round)
+      // For qualification, use the data directly with Official PDF format
+      try {
+        await generateOfficialResultPDF(
+          qualification,
+          { ...competition, type: 'speed' },
+          round,
+          'Speed',
+          {
+            eventName: competition?.name || 'PORPROV TAHUN 2025',
+            location: 'Karanganyar',
+            date: eventDate,
+            categoryName: `${round} Speed Perorangan`,
+            cutoffRank: 8
+          }
+        )
+      } catch (error) {
+        console.error('Error generating PDF:', error)
+        alert('Error saat generate PDF. Silakan coba lagi.')
+      }
     } else {
       // For finals, create a complete final ranking list
       // Collect all climbers with their final results and determine ranking
@@ -461,7 +489,25 @@ function SpeedScorePage() {
         climber.progression = stagesReached.join(' → ') || '-'
       })
       
-      generateResultListExcel(resultList, { ...competition, type: 'speed' }, round, finals)
+      // Use Official PDF format for finals
+      try {
+        await generateOfficialResultPDF(
+          resultList,
+          { ...competition, type: 'speed' },
+          round,
+          'Speed',
+          {
+            eventName: competition?.name || 'PORPROV TAHUN 2025',
+            location: 'Karanganyar',
+            date: eventDate,
+            categoryName: `${round} Speed Perorangan`,
+            cutoffRank: 8
+          }
+        )
+      } catch (error) {
+        console.error('Error generating PDF:', error)
+        alert('Error saat generate PDF. Silakan coba lagi.')
+      }
     }
   }
 
@@ -511,11 +557,12 @@ function SpeedScorePage() {
         const data = await response.json()
         setQualification(data)
         setFilteredQualification(data)
-        setLoading(false)
       }
     } catch (error) {
       console.error('Error fetching qualification:', error)
+    } finally {
       setLoading(false)
+      setTabLoading(false)
     }
   }
 
@@ -526,24 +573,23 @@ function SpeedScorePage() {
         const data = await response.json()
         setFinals(data)
         setFilteredFinals(data)
-        setLoading(false)
       }
     } catch (error) {
       console.error('Error fetching finals:', error)
+    } finally {
       setLoading(false)
+      setTabLoading(false)
     }
   }
 
   if (loading) {
     return (
       <PublicLayout>
-        <div className="min-h-screen bg-[#050505] text-zinc-200 flex items-center justify-center">
-          <div className="text-center">
-            <div className="inline-block animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-[#FFB800] mb-4"></div>
-            <div className="text-xl font-bold mb-2 text-[#FFB800] tracking-wider">LOADING DATA</div>
-            <p className="text-zinc-500 text-sm tracking-widest uppercase">Please wait</p>
-          </div>
-        </div>
+        <LeaderboardSkeleton
+          title="Memuat Klasemen Speed"
+          subtitle="Menghubungkan data waktu & bracket Speed..."
+          rows={8}
+        />
       </PublicLayout>
     )
   }
@@ -674,6 +720,12 @@ function SpeedScorePage() {
 
             {/* Live Indicator / Count */}
             <div className="flex items-center gap-4 text-xs font-mono uppercase tracking-widest text-zinc-500">
+              {tabLoading && (
+                <div className="flex items-center gap-2 text-[#FFB800]">
+                  <span className="size-3.5 rounded-full border-2 border-[#FFB800]/30 border-t-[#FFB800] animate-spin" />
+                  <span>Memuat Data...</span>
+                </div>
+              )}
               <div>
                 Showing <span className="text-zinc-300">{activeTab === 'qualification' ? filteredQualification.length : filteredFinals.length}</span> {activeTab === 'qualification' ? 'Athletes' : 'Matches'}
               </div>
@@ -684,7 +736,15 @@ function SpeedScorePage() {
           {activeTab === 'qualification' && (
             <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
               <div className="space-y-2">
-                {filteredQualification.length === 0 ? (
+                {tabLoading && filteredQualification.length === 0 ? (
+                  Array.from({ length: 6 }, (_, idx) => (
+                    <div key={`q-skel-${idx}`} className="grid grid-cols-12 items-center gap-4 px-5 py-4 bg-[#0D0D0F] border border-zinc-800/70 rounded-sm">
+                      <div className="col-span-2 md:col-span-1"><div className="skeleton-shimmer-dark h-8 w-8 rounded" /></div>
+                      <div className="col-span-7 md:col-span-6 space-y-2"><div className="skeleton-shimmer-dark h-4 w-3/4" /><div className="skeleton-shimmer-dark h-3 w-1/2" /></div>
+                      <div className="col-span-3 md:col-span-5 flex justify-end"><div className="skeleton-shimmer-dark h-7 w-20 rounded" /></div>
+                    </div>
+                  ))
+                ) : filteredQualification.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-24 text-center border-2 border-dashed border-zinc-800 rounded-sm">
                     <div className="bg-[#121212] p-4 rounded-full mb-4">
                       <Users className="text-zinc-600" size={32} />
@@ -715,7 +775,17 @@ function SpeedScorePage() {
           {/* Finals Tab */}
           {activeTab === 'finals' && (
             <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-              {filteredFinals.length === 0 ? (
+              {tabLoading && filteredFinals.length === 0 ? (
+                <div className="space-y-3">
+                  {Array.from({ length: 4 }, (_, idx) => (
+                    <div key={`f-skel-${idx}`} className="grid grid-cols-12 items-center gap-4 px-5 py-5 bg-[#0D0D0F] border border-zinc-800/70 rounded-sm">
+                      <div className="col-span-5"><div className="skeleton-shimmer-dark h-6 w-full rounded" /></div>
+                      <div className="col-span-2 flex justify-center"><div className="skeleton-shimmer-dark h-5 w-10 rounded" /></div>
+                      <div className="col-span-5"><div className="skeleton-shimmer-dark h-6 w-full rounded" /></div>
+                    </div>
+                  ))}
+                </div>
+              ) : filteredFinals.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-24 text-center border-2 border-dashed border-zinc-800 rounded-sm">
                   <div className="bg-[#121212] p-4 rounded-full mb-4">
                     <Trophy className="text-zinc-600" size={32} />

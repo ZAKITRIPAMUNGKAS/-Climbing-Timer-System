@@ -1,0 +1,16 @@
+node_modules/
+client/node_modules/
+public/react-build/
+*.zip
+public/*.zip
+data/
+temp/
+.env
+.env.*
+supabase/.temp/
+.git/
+*.log
+run_migration*.js
+check_photo_*.js
+build-and-deploy.sh
+database/

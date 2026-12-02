@@ -331,7 +331,7 @@ export async function generateOfficialResultPDF(leaderboard, competition, round 
   const logoMaxWidth = 20
   const logoMaxHeight = 16
   const logoX = 15
-  const logoY = currentY - 8 // Position logo higher with more margin from top
+  const logoY = currentY - 2 // Position logo lower (more to the bottom)
   
   if (logoBase64) {
     const logoAdded = await addImageWithAspectRatio(logoBase64, logoX, logoY, logoMaxWidth, logoMaxHeight, 'JPEG')
@@ -360,7 +360,7 @@ export async function generateOfficialResultPDF(leaderboard, competition, round 
   const logoRightMaxWidth = 20
   const logoRightMaxHeight = 16
   const logoRightX = pageWidth - 15 - logoRightMaxWidth // Position from right edge
-  const logoRightY = currentY - 8 // Same Y position as left logo
+  const logoRightY = currentY - 2 // Same Y position as left logo (aligned with left logo)
   
   if (logoRightBase64) {
     const logoRightAdded = await addImageWithAspectRatio(logoRightBase64, logoRightX, logoRightY, logoRightMaxWidth, logoRightMaxHeight, 'PNG')
@@ -427,21 +427,58 @@ export async function generateOfficialResultPDF(leaderboard, competition, round 
   let headers = ['Rank', 'Bib', 'Name', 'Team/Kontingen']
   let tableData = []
   
+  // Check if this is Final round - add QC (Qualification Score) column
+  const isFinalRound = round.toUpperCase() === 'FINAL' || round.toUpperCase() === 'FINALS'
+  
   if (categoryType === 'Boulder') {
     // Add boulder columns (B1, B2, B3, B4)
     const totalBoulders = competition.total_boulders || 4
+    
+    // Add QC column before score columns if Final round
+    if (isFinalRound) {
+      headers.push('QC')
+    }
+    
     for (let i = 1; i <= totalBoulders; i++) {
       headers.push(`B${i}`)
     }
     headers.push('Total Score')
     
     tableData = sortedLeaderboard.map((entry, index) => {
+      // Build row data - ensure correct order
       const row = [
-        entry.rank || index + 1,
-        entry.bib_number || '-',
-        entry.name || '-',
-        entry.team || entry.school || entry.kontingen || '-'
+        entry.rank || index + 1,                    // 0: Rank
+        entry.bib_number || '-',                    // 1: Bib
+        entry.name || '-',                          // 2: Name
+        entry.team || entry.school || entry.kontingen || ''  // 3: Team (use empty string if null, not '-')
       ]
+      
+      // Add QC (Qualification Score) for Final round - AFTER Team, BEFORE score columns
+      if (isFinalRound) {
+        // Get qualification score - try multiple possible field names
+        // Check entry object for qualification data
+        const qcScore = entry.qualification_score || 
+                       entry.qualification_totalScore || 
+                       entry.qualificationScore ||
+                       entry.qualification_total_score ||
+                       entry.qualificationScore ||
+                       entry.previous_round_score ||
+                       entry.qualificationTotalScore ||
+                       entry.qualification_time ||  // For speed
+                       entry.qualification_total_time ||  // For speed
+                       null
+        
+        // Format as number with 1 decimal if it's a number
+        if (qcScore !== null && qcScore !== undefined && qcScore !== '' && qcScore !== 0) {
+          if (typeof qcScore === 'number') {
+            row.push(qcScore.toFixed(1))  // 4: QC
+          } else {
+            row.push(qcScore.toString())  // 4: QC
+          }
+        } else {
+          row.push('-')  // 4: QC
+        }
+      }
       
       // Add boulder scores
       // Note: API returns scores with field 'boulderIndex' (1-based), not 'boulder_number'
@@ -505,6 +542,11 @@ export async function generateOfficialResultPDF(leaderboard, competition, round 
       entry.height ? `${entry.height}m` : (entry.score || '-')
     ])
   } else if (categoryType === 'Speed') {
+    // Add QC column before score columns if Final round
+    if (isFinalRound) {
+      headers.push('QC')
+    }
+    
     headers.push('Lane A', 'Lane B', 'Total Time', 'Status')
     
     const formatTime = (time) => {
@@ -513,16 +555,48 @@ export async function generateOfficialResultPDF(leaderboard, competition, round 
       return time.toString()
     }
     
-    tableData = sortedLeaderboard.map((entry, index) => [
-      entry.rank || index + 1,
-      entry.bib_number || '-',
-      entry.name || '-',
-      entry.team || entry.kontingen || '-',
-      formatTime(entry.lane_a_time),
-      formatTime(entry.lane_b_time),
-      formatTime(entry.total_time),
-      entry.status || 'VALID'
-    ])
+    tableData = sortedLeaderboard.map((entry, index) => {
+      const row = [
+        entry.rank || index + 1,
+        entry.bib_number || '-',
+        entry.name || '-',
+        entry.team || entry.kontingen || entry.school || '-'
+      ]
+      
+      // Add QC (Qualification Time) for Final round - BEFORE score columns
+      if (isFinalRound) {
+        // Get qualification time - try multiple possible field names
+        const qcTime = entry.qualification_time || 
+                      entry.qualification_total_time || 
+                      entry.qualificationTotalTime ||
+                      entry.qualification_totalTime ||
+                      entry.qualificationScore ||
+                      entry.previous_round_time ||
+                      entry.previous_round_score ||
+                      null
+        
+        // Format as time with 2 decimals if it's a number
+        if (qcTime !== null && qcTime !== undefined && qcTime !== '') {
+          if (typeof qcTime === 'number') {
+            row.push(`${qcTime.toFixed(2)}s`)
+          } else {
+            row.push(qcTime.toString())
+          }
+        } else {
+          row.push('-')
+        }
+      }
+      
+      // Add final round columns
+      row.push(
+        formatTime(entry.lane_a_time),
+        formatTime(entry.lane_b_time),
+        formatTime(entry.total_time),
+        entry.status || 'VALID'
+      )
+      
+      return row
+    })
   }
   
   // Generate table with autoTable - Professional FPTI styling
@@ -578,7 +652,7 @@ export async function generateOfficialResultPDF(leaderboard, competition, round 
         // Name, Team - Left aligned
         data.cell.styles.halign = 'left'
       } else {
-        // Score columns (B1, B2, etc., Total Score) - Center aligned
+        // QC column (if Final) and all score columns (B1, B2, etc., Total Score, Lane A, Lane B, etc.) - Center aligned
         data.cell.styles.halign = 'center'
       }
     },
@@ -591,25 +665,48 @@ export async function generateOfficialResultPDF(leaderboard, competition, round 
     autoTableOptions.columnStyles = {
       0: { halign: 'center', cellWidth: 12 }, // Rank
       1: { halign: 'center', cellWidth: 12 }, // Bib
-      2: { halign: 'left', cellWidth: 50 }, // Name (more space)
-      3: { halign: 'left', cellWidth: 40 }, // Team/Kontingen
+      2: { halign: 'left', cellWidth: 48 }, // Name
+      3: { halign: 'left', cellWidth: 35 }  // Team/Kontingen
     }
-    // Boulder columns (B1, B2, B3, B4)
-    for (let i = 0; i < totalBoulders; i++) {
-      autoTableOptions.columnStyles[4 + i] = { halign: 'center', cellWidth: 14 } // B1, B2, etc.
+    
+    // Add QC column style if Final round (index 4, before boulder columns)
+    if (isFinalRound) {
+      autoTableOptions.columnStyles[4] = { halign: 'center', cellWidth: 15 } // QC
+      // Adjust boulder columns index (shifted by 1 because of QC)
+      for (let i = 0; i < totalBoulders; i++) {
+        autoTableOptions.columnStyles[5 + i] = { halign: 'center', cellWidth: 13 } // B1, B2, etc. (slightly smaller)
+      }
+      // Total Score column
+      autoTableOptions.columnStyles[5 + totalBoulders] = { halign: 'center', cellWidth: 20 } // Total Score
+    } else {
+      // Boulder columns (B1, B2, B3, B4) - no QC column
+      for (let i = 0; i < totalBoulders; i++) {
+        autoTableOptions.columnStyles[4 + i] = { halign: 'center', cellWidth: 14 } // B1, B2, etc.
+      }
+      // Total Score column - wider to avoid wrapping
+      autoTableOptions.columnStyles[4 + totalBoulders] = { halign: 'center', cellWidth: 22 } // Total Score
     }
-    // Total Score column - wider to avoid wrapping
-    autoTableOptions.columnStyles[4 + totalBoulders] = { halign: 'center', cellWidth: 22 } // Total Score
   } else if (categoryType === 'Speed') {
     autoTableOptions.columnStyles = {
       0: { halign: 'center', cellWidth: 12 }, // Rank
       1: { halign: 'center', cellWidth: 12 }, // Bib
-      2: { halign: 'left', cellWidth: 50 }, // Name
-      3: { halign: 'left', cellWidth: 35 }, // Team
-      4: { halign: 'center', cellWidth: 18 }, // Lane A
-      5: { halign: 'center', cellWidth: 18 }, // Lane B
-      6: { halign: 'center', cellWidth: 20 }, // Total Time
-      7: { halign: 'center', cellWidth: 18 } // Status
+      2: { halign: 'left', cellWidth: 45 },   // Name
+      3: { halign: 'left', cellWidth: 32 }    // Team
+    }
+    
+    // Add QC column style if Final round (index 4, before score columns), then adjust other columns
+    if (isFinalRound) {
+      autoTableOptions.columnStyles[4] = { halign: 'center', cellWidth: 15 } // QC
+      autoTableOptions.columnStyles[5] = { halign: 'center', cellWidth: 16 } // Lane A
+      autoTableOptions.columnStyles[6] = { halign: 'center', cellWidth: 16 } // Lane B
+      autoTableOptions.columnStyles[7] = { halign: 'center', cellWidth: 18 } // Total Time
+      autoTableOptions.columnStyles[8] = { halign: 'center', cellWidth: 16 } // Status
+    } else {
+      // No QC column for qualification
+      autoTableOptions.columnStyles[4] = { halign: 'center', cellWidth: 18 } // Lane A
+      autoTableOptions.columnStyles[5] = { halign: 'center', cellWidth: 18 } // Lane B
+      autoTableOptions.columnStyles[6] = { halign: 'center', cellWidth: 20 } // Total Time
+      autoTableOptions.columnStyles[7] = { halign: 'center', cellWidth: 18 } // Status
     }
   } else if (categoryType === 'Lead') {
     autoTableOptions.columnStyles = {

@@ -6,7 +6,7 @@
  * - Connection state management
  */
 
-import { io } from 'socket.io-client'
+import { io } from './realtimeSocket'
 
 class SocketManager {
   constructor() {

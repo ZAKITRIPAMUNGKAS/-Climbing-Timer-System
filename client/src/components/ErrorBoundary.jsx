@@ -1,6 +1,5 @@
 import React from 'react'
 import { AlertCircle, Home } from 'lucide-react'
-import { Link } from 'react-router-dom'
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -65,13 +64,13 @@ class ErrorBoundary extends React.Component {
               >
                 Muat Ulang Halaman
               </button>
-              <Link
-                to="/berita"
+              <button
+                onClick={() => window.location.href = '/'}
                 className="inline-flex items-center gap-2 px-6 py-3 bg-zinc-800 text-white font-bold uppercase tracking-wider hover:bg-zinc-700 transition-colors rounded-sm"
               >
                 <Home size={18} />
-                Kembali ke Berita
-              </Link>
+                Kembali ke Beranda
+              </button>
             </div>
           </div>
         </div>

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useParams } from 'react-router-dom'
-import { io } from 'socket.io-client'
+import { io } from '../utils/realtimeSocket'
+import LeaderboardSkeleton from '../components/LeaderboardSkeleton'
 
 function BigScreenPage() {
   const { competitionId } = useParams()
@@ -226,13 +227,12 @@ function BigScreenPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-rich-black text-off-white flex items-center justify-center">
-        <div className="text-center">
-          <div className="inline-block animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-goldenrod mb-4"></div>
-          <div className="text-4xl md:text-5xl font-bold mb-2 text-goldenrod">LOADING...</div>
-          <div className="text-xl md:text-2xl text-gray-400">Memuat data kompetisi</div>
-        </div>
-      </div>
+      <LeaderboardSkeleton
+        title="Memuat Big Screen"
+        subtitle="Menyinkronkan papan skor kompetisi..."
+        rows={8}
+        bigScreen
+      />
     )
   }
 

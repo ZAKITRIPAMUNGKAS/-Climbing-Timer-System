@@ -1,0 +1,18 @@
+{
+  "version": 2,
+  "framework": null,
+  "installCommand": "npm install && cd client && npm install --include=dev",
+  "buildCommand": "cd client && npm run build && cd .. && node -e \"const fs=require('fs');fs.mkdirSync('.vercel-empty',{recursive:true});fs.cpSync('public/react-build/assets','.vercel-empty/assets',{recursive:true});\"",
+  "outputDirectory": ".vercel-empty",
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "{public/**,server/**,server.js}"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/index.js"
+    }
+  ]
+}

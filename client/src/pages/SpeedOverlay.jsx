@@ -1,23 +1,28 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
-import { io } from 'socket.io-client'
+import { io } from '../utils/realtimeSocket'
 import OverlayLayout from '../components/OverlayLayout'
+import { SoloRayaSpeedLowerThird, formatReactionTime, parseTimeToSeconds, formatSpeedResult, getSpeedWinners } from '../components/BroadcastThemeKit'
 
 /**
- * SpeedOverlay Component - IFSC Broadcast Style Lower Third
- * 
- * Horizontal lower third banner overlay for speed climbing
- * - Left Wing (Climber A) | Center Badge | Right Wing (Climber B)
- * - Angled/skewed edges connecting to center
- * - Layered design: Base Layer (Name Bar) + Top Layer (Time Bar)
- * - Green "W" indicator for winner
+ * SpeedOverlay Component - Solo Raya 2026 Cobalt Broadcast Lower Third
+ *
+ * Horizontal lower third banner overlay for speed climbing:
+ * - Left Wing (Climber A) | Center Cobalt Match Badge | Right Wing (Climber B)
+ * - Reaction time + live/final time + Emerald "W" winner indicator
+ * - Optional previous time pill during COUNTDOWN / ARMED
  */
 function SpeedOverlay() {
   const [raceState, setRaceState] = useState(null)
   const [competition, setCompetition] = useState(null)
+  const competitionRef = useRef(null)
   const [climbers, setClimbers] = useState([]) // Store climbers data for team lookup
   const [previousTimeA, setPreviousTimeA] = useState(null)
   const [previousTimeB, setPreviousTimeB] = useState(null)
   const socketRef = useRef(null)
+
+  useEffect(() => {
+    competitionRef.current = competition
+  }, [competition])
 
   useEffect(() => {
     // Initialize socket connection
@@ -27,19 +32,18 @@ function SpeedOverlay() {
     socketRef.current.on('race-state', (state) => {
       console.log('[SPEED OVERLAY] Race state updated:', state)
       setRaceState(state)
-      
+
+      const activeCompId = competitionRef.current?.id
       // Fetch previous time when in countdown/armed and athleteId is available
-      if ((state.matchStatus === 'COUNTDOWN' || state.matchStatus === 'ARMED') && competition?.id) {
+      if ((state.matchStatus === 'COUNTDOWN' || state.matchStatus === 'ARMED') && activeCompId) {
         if (state.laneA?.athleteId) {
-          // Always fetch to update if athlete changes
-          fetchPreviousTime('A', state.laneA.athleteId, competition.id)
+          fetchPreviousTime('A', state.laneA.athleteId, activeCompId)
         }
         if (state.laneB?.athleteId) {
-          // Always fetch to update if athlete changes
-          fetchPreviousTime('B', state.laneB.athleteId, competition.id)
+          fetchPreviousTime('B', state.laneB.athleteId, activeCompId)
         }
       }
-      
+
       // Clear previous time when match status changes away from countdown
       if (state.matchStatus !== 'COUNTDOWN' && state.matchStatus !== 'ARMED') {
         setPreviousTimeA(null)
@@ -278,51 +282,7 @@ function SpeedOverlay() {
     return null
   }
 
-  // Determine winner
-  const isFinished = raceState?.matchStatus === 'FINISHED'
-  const laneAFinished = raceState?.laneA?.status === 'FINISHED'
-  const laneBFinished = raceState?.laneB?.status === 'FINISHED'
-  
-  // Winner is determined by lower time when both finished
-  let isAWinner = false
-  let isBWinner = false
-  
-  if (isFinished && laneAFinished && laneBFinished) {
-    const timeA = parseTimeToSeconds(raceState.laneA.finalDuration)
-    const timeB = parseTimeToSeconds(raceState.laneB.finalDuration)
-    
-    if (timeA < timeB && timeA > 0) {
-      isAWinner = true
-    } else if (timeB < timeA && timeB > 0) {
-      isBWinner = true
-    }
-  }
-
-  // Parse time from "MM:SS.mmm" to seconds
-  function parseTimeToSeconds(timeStr) {
-    if (!timeStr || timeStr === '00:00.000' || timeStr === '--:--.---') return 0
-    const parts = timeStr.split(':')
-    if (parts.length !== 2) return 0
-    const minutes = parseInt(parts[0]) || 0
-    const secParts = parts[1].split('.')
-    const seconds = parseInt(secParts[0]) || 0
-    const milliseconds = parseInt(secParts[1]) || 0
-    return minutes * 60 + seconds + milliseconds / 1000
-  }
-
-  // Format time for display (SS.mmm format for broadcast)
-  function formatTimeBroadcast(seconds) {
-    if (!seconds || seconds === 0) return '--.---'
-    const secs = Math.floor(seconds)
-    const ms = Math.floor((seconds - secs) * 1000)
-    return `${String(secs).padStart(2, '0')}.${String(ms).padStart(3, '0')}`
-  }
-
-  // Format reaction time (small, e.g., 0.178)
-  function formatReactionTime(seconds) {
-    if (!seconds || seconds === 0) return '0.000'
-    return seconds.toFixed(3)
-  }
+  const [isAWinner, isBWinner] = getSpeedWinners(raceState)
 
   // Calculate reaction time (time from global start to lane start)
   const getReactionTime = (lane) => {
@@ -466,21 +426,21 @@ function SpeedOverlay() {
   }, [athleteNameB, raceState?.laneB?.team, climbers])
 
   const climberA = {
-    name: extractName(athleteNameA) || 'CLIMBER A',
+    name: extractName(athleteNameA),
     team: teamA,
-    pb: raceState?.laneA?.personalBest || null,
     reactionTime: getReactionTime('laneA'),
     finalTime: parseTimeToSeconds(raceState?.laneA?.finalDuration),
+    status: raceState?.laneA?.status,
     isWinner: isAWinner,
     previousTime: previousTimeA
   }
 
   const climberB = {
-    name: extractName(athleteNameB) || 'CLIMBER B',
+    name: extractName(athleteNameB),
     team: teamB,
-    pb: raceState?.laneB?.personalBest || null,
     reactionTime: getReactionTime('laneB'),
     finalTime: parseTimeToSeconds(raceState?.laneB?.finalDuration),
+    status: raceState?.laneB?.status,
     isWinner: isBWinner,
     previousTime: previousTimeB
   }
@@ -535,9 +495,9 @@ function SpeedOverlay() {
     // Determine round from competition status
     let round = "QUALIFICATION"
     if (competition.status === 'finals') {
-      round = "FINALS"
+      round = "FINAL"
     } else if (competition.status === 'finished') {
-      round = "FINALS"
+      round = "FINAL"
     }
 
     console.log('[SPEED OVERLAY] Match info:', { category, round, competitionName: competition.name, status: competition.status })
@@ -550,317 +510,30 @@ function SpeedOverlay() {
   // Show previous time during countdown
   const showPreviousTime = raceState?.matchStatus === 'COUNTDOWN' || raceState?.matchStatus === 'ARMED'
 
+  const lanePresentation = (climber) => {
+    const previousSeconds = parseTimeToSeconds(climber.previousTime)
+    return {
+      ...climber,
+      reactionFormatted: formatReactionTime(climber.reactionTime),
+      result: formatSpeedResult(climber.finalTime, climber.status),
+      previousFormatted: showPreviousTime && !climber.finalTime && previousSeconds > 0
+        ? formatSpeedResult(previousSeconds)
+        : null
+    }
+  }
+
   return (
     <OverlayLayout>
-      <div className="fixed bottom-10 left-0 right-0 w-full z-50 flex flex-col items-center justify-center gap-2">
-        
-        {/* Lower Third Banner Container */}
-        <div className="relative w-[90%] max-w-7xl" style={{ height: '120px' }}>
-          <div className="relative flex items-stretch h-full">
-            
-            {/* LEFT WING - Climber A */}
-            <ClimberWing 
-              climber={climberA}
-              position="left"
-              showPreviousTime={showPreviousTime}
-            />
-
-            {/* CENTER BADGE - Match Info */}
-            <CenterBadge matchInfo={matchInfo} />
-
-            {/* RIGHT WING - Climber B */}
-            <ClimberWing 
-              climber={climberB}
-              position="right"
-              showPreviousTime={showPreviousTime}
-            />
-
-          </div>
-        </div>
+      <div className="fixed broadcast-bottom broadcast-left broadcast-right z-50 mx-auto max-w-7xl">
+        <SoloRayaSpeedLowerThird
+          climberA={lanePresentation(climberA)}
+          climberB={lanePresentation(climberB)}
+          categoryLabel={matchInfo.category}
+          roundLabel={matchInfo.round}
+        />
       </div>
     </OverlayLayout>
   )
-}
-
-/**
- * Climber Wing Component - Left or Right
- * Contains two layers: Base Layer (Name Bar) and Top Layer (Time Bar)
- */
-function ClimberWing({ climber, position, showPreviousTime = false }) {
-  const isLeft = position === 'left'
-  
-  // Format previous time from MM:SS.mmm to SS.mmm for display
-  const formatPreviousTime = (timeStr) => {
-    if (!timeStr) return null
-    // Convert MM:SS.mmm to SS.mmm
-    const parts = timeStr.split(':')
-    if (parts.length === 2) {
-      const minutes = parseInt(parts[0]) || 0
-      const secParts = parts[1].split('.')
-      const seconds = parseInt(secParts[0]) || 0
-      const ms = secParts[1] || '000'
-      const totalSeconds = minutes * 60 + seconds
-      return `${String(totalSeconds).padStart(2, '0')}.${ms}`
-    }
-    return timeStr
-  }
-  
-  const previousTimeFormatted = climber.previousTime ? formatPreviousTime(climber.previousTime) : null
-  
-  return (
-    <div className={`relative flex-1 ${isLeft ? 'pr-1' : 'pl-1'}`} style={{ minWidth: '350px' }}>
-      {/* Base Layer - Name Bar (Thicker, sits at bottom) */}
-      <div className={`absolute bottom-0 ${isLeft ? 'left-0 right-8' : 'right-0 left-8'} h-20`}>
-        <div className={`relative h-full bg-gradient-to-br from-teal-500 via-cyan-500 to-teal-600 ${
-          isLeft ? 'skew-x-[-12deg]' : 'skew-x-[12deg]'
-        } shadow-2xl`}
-        style={{
-          clipPath: isLeft 
-            ? 'polygon(0 0, calc(100% - 20px) 0, 100% 100%, 0 100%)'
-            : 'polygon(20px 0, 100% 0, 100% 100%, 0 100%)'
-        }}>
-          {/* Shimmer effect */}
-          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/5 to-transparent animate-shimmer"></div>
-          
-          {/* Content - Name, Team, PB */}
-          <div className={`relative h-full flex flex-col ${isLeft ? 'items-end pr-8' : 'items-start pl-8'} justify-center gap-1`}>
-            {isLeft ? (
-              <>
-                {/* Name (closest to center) */}
-                <div className="text-white text-2xl font-black uppercase tracking-wider" style={{
-                  textShadow: '2px 2px 6px rgba(0,0,0,0.9), 0 0 10px rgba(0,0,0,0.7)',
-                  fontFamily: "'Roboto Condensed', 'Inter', sans-serif",
-                  letterSpacing: '0.1em',
-                  fontWeight: 900
-                }}>
-                  {climber.name}
-                </div>
-                
-                {/* Team - Below name */}
-                <div className="text-white/95 text-xs font-semibold" style={{
-                  textShadow: '1px 1px 3px rgba(0,0,0,0.8)',
-                  fontFamily: "'Roboto Condensed', sans-serif"
-                }}>
-                  {climber.team || '-'}
-              </div>
-              
-                {/* PB Time */}
-                {climber.pb && (
-                  <div className="text-cyan-200 text-xs font-bold tabular-nums mt-1" style={{
-                    textShadow: '1px 1px 3px rgba(0,0,0,0.8)',
-                    fontFamily: "'Roboto Condensed', monospace"
-                  }}>
-                    PB {formatTimeBroadcast(climber.pb)}
-                  </div>
-                )}
-              </>
-            ) : (
-              <>
-                {/* Name (closest to center) */}
-                <div className="text-white text-2xl font-black uppercase tracking-wider" style={{
-                  textShadow: '2px 2px 6px rgba(0,0,0,0.9), 0 0 10px rgba(0,0,0,0.7)',
-                fontFamily: "'Roboto Condensed', 'Inter', sans-serif",
-                  letterSpacing: '0.1em',
-                  fontWeight: 900
-              }}>
-                  {climber.name}
-                </div>
-                
-                {/* Team - Below name */}
-                <div className="text-white/95 text-xs font-semibold" style={{
-                  textShadow: '1px 1px 3px rgba(0,0,0,0.8)',
-                  fontFamily: "'Roboto Condensed', sans-serif"
-                }}>
-                  {climber.team || '-'}
-              </div>
-              
-                {/* PB Time */}
-                {climber.pb && (
-                  <div className="text-cyan-200 text-xs font-bold tabular-nums mt-1" style={{
-                textShadow: '1px 1px 3px rgba(0,0,0,0.8)',
-                    fontFamily: "'Roboto Condensed', monospace"
-              }}>
-                    PB {formatTimeBroadcast(climber.pb)}
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-              </div>
-            </div>
-
-      {/* Top Layer - Time Bar (Thinner, sits on top of Base Layer edge) */}
-      <div className={`absolute top-0 ${isLeft ? 'left-0 right-12' : 'right-0 left-12'} h-14`}>
-        <div className={`relative h-full bg-gradient-to-br from-slate-800 via-slate-700 to-slate-800 ${
-          isLeft ? 'skew-x-[-12deg]' : 'skew-x-[12deg]'
-        } shadow-xl`}
-        style={{
-          clipPath: isLeft 
-            ? 'polygon(0 0, calc(100% - 15px) 0, 100% 100%, 0 100%)'
-            : 'polygon(15px 0, 100% 0, 100% 100%, 0 100%)'
-        }}>
-          {/* Inner glow */}
-          <div className={`absolute inset-0 ${
-            isLeft 
-              ? 'bg-gradient-to-r from-blue-900/40 via-cyan-800/25 to-transparent' 
-              : 'bg-gradient-to-l from-blue-900/40 via-cyan-800/25 to-transparent'
-          }`}></div>
-          
-          {/* Content - Reaction Time, W Indicator, Final Time */}
-          <div className={`relative h-full flex items-center ${isLeft ? 'justify-end pr-8' : 'justify-start pl-8'} gap-3`}>
-            {isLeft ? (
-              <>
-                {/* Reaction Time */}
-                <div className="text-white/75 text-[11px] font-semibold tabular-nums tracking-wide" style={{
-                  textShadow: '1px 1px 2px rgba(0,0,0,0.8)',
-                  fontFamily: "'Roboto Condensed', monospace"
-                }}>
-                  {formatReactionTime(climber.reactionTime)}
-                </div>
-                
-                {/* Win Indicator - Green Box with "W" */}
-                {climber.isWinner && (
-                  <div className="bg-gradient-to-br from-green-500 to-green-600 px-3 py-1.5 rounded shadow-[0_2px_8px_rgba(34,197,94,0.6)] border border-green-400/50">
-                    <span className="text-white font-black text-base leading-none" style={{
-                      textShadow: '1px 1px 2px rgba(0,0,0,0.5)',
-                      fontFamily: "'Roboto Condensed', sans-serif"
-                    }}>W</span>
-                </div>
-              )}
-              
-                {/* Final Time - Large, Bold */}
-                <div className="relative">
-                  <div className={`text-[38px] font-black tabular-nums leading-none ${
-                    climber.isWinner ? 'text-yellow-300' : 'text-white'
-                  }`} style={{
-                    textShadow: climber.isWinner 
-                      ? '0 0 25px rgba(253, 224, 71, 0.9), 3px 3px 10px rgba(0,0,0,0.95)'
-                      : '3px 3px 8px rgba(0,0,0,0.95), 0 0 15px rgba(0,0,0,0.8)',
-                    fontFamily: "'Chakra Petch', 'Roboto Condensed', monospace",
-                    letterSpacing: '0.08em',
-                    fontWeight: 900
-                  }}>
-                    {formatTimeBroadcast(climber.finalTime)}
-                  </div>
-                  {/* Previous Time - Behind timer (during countdown) */}
-                  {showPreviousTime && previousTimeFormatted && climber.finalTime === 0 && (
-                    <div className="absolute inset-0 flex items-center justify-end">
-                      <div className="text-[38px] font-black tabular-nums leading-none text-white/30" style={{
-                        fontFamily: "'Chakra Petch', 'Roboto Condensed', monospace",
-                        letterSpacing: '0.08em',
-                        fontWeight: 900,
-                        zIndex: -1
-                      }}>
-                        {previousTimeFormatted}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </>
-            ) : (
-              <>
-                {/* Final Time - Large, Bold */}
-                <div className="relative">
-                  <div className={`text-[38px] font-black tabular-nums leading-none ${
-                    climber.isWinner ? 'text-yellow-300' : 'text-white'
-              }`} style={{
-                    textShadow: climber.isWinner 
-                      ? '0 0 25px rgba(253, 224, 71, 0.9), 3px 3px 10px rgba(0,0,0,0.95)'
-                      : '3px 3px 8px rgba(0,0,0,0.95), 0 0 15px rgba(0,0,0,0.8)',
-                    fontFamily: "'Chakra Petch', 'Roboto Condensed', monospace",
-                    letterSpacing: '0.08em',
-                fontWeight: 900
-              }}>
-                    {formatTimeBroadcast(climber.finalTime)}
-                  </div>
-                  {/* Previous Time - Behind timer (during countdown) */}
-                  {showPreviousTime && previousTimeFormatted && climber.finalTime === 0 && (
-                    <div className="absolute inset-0 flex items-center justify-start">
-                      <div className="text-[38px] font-black tabular-nums leading-none text-white/30" style={{
-                        fontFamily: "'Chakra Petch', 'Roboto Condensed', monospace",
-                        letterSpacing: '0.08em',
-                        fontWeight: 900,
-                        zIndex: -1
-                      }}>
-                        {previousTimeFormatted}
-                      </div>
-                    </div>
-                  )}
-              </div>
-              
-                {/* Win Indicator - Green Box with "W" */}
-                {climber.isWinner && (
-                  <div className="bg-gradient-to-br from-green-500 to-green-600 px-3 py-1.5 rounded shadow-[0_2px_8px_rgba(34,197,94,0.6)] border border-green-400/50">
-                    <span className="text-white font-black text-base leading-none" style={{
-                      textShadow: '1px 1px 2px rgba(0,0,0,0.5)',
-                      fontFamily: "'Roboto Condensed', sans-serif"
-                    }}>W</span>
-                  </div>
-                )}
-                
-                {/* Reaction Time */}
-                <div className="text-white/75 text-[11px] font-semibold tabular-nums tracking-wide" style={{
-                  textShadow: '1px 1px 2px rgba(0,0,0,0.8)',
-                  fontFamily: "'Roboto Condensed', monospace"
-                }}>
-                  {formatReactionTime(climber.reactionTime)}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-              </div>
-            </div>
-  )
-}
-
-/**
- * Center Badge Component - Match Info
- * White/Gold background, slightly raised, skewed borders
- */
-function CenterBadge({ matchInfo }) {
-  return (
-    <div className="relative flex-shrink-0 w-48 z-10">
-      {/* Main Badge */}
-      <div className="absolute inset-0 bg-gradient-to-b from-amber-400 via-yellow-400 to-amber-500 shadow-2xl border-l-2 border-r-2 border-amber-300/50">
-        {/* Metallic shine effect */}
-        <div className="absolute inset-0 bg-gradient-to-b from-white/20 via-transparent to-black/20"></div>
-        
-        {/* Content */}
-        <div className="relative h-full flex flex-col items-center justify-center px-4 gap-1">
-          <div className="text-gray-900 text-xs font-black uppercase tracking-widest" style={{
-            textShadow: '1px 1px 2px rgba(255,255,255,0.5)',
-                fontFamily: "'Roboto Condensed', 'Inter', sans-serif",
-            letterSpacing: '0.15em',
-            fontWeight: 900
-              }}>
-            {matchInfo.category}
-              </div>
-          <div className="text-gray-800 text-sm font-bold uppercase tracking-wide" style={{
-            textShadow: '1px 1px 2px rgba(255,255,255,0.5)',
-            fontFamily: "'Roboto Condensed', 'Inter', sans-serif",
-            letterSpacing: '0.1em',
-            fontWeight: 700
-          }}>
-            {matchInfo.round}
-              </div>
-            </div>
-          </div>
-        </div>
-  )
-}
-
-// Helper functions
-function formatReactionTime(seconds) {
-  if (!seconds || seconds === 0) return '0.000'
-  return seconds.toFixed(3)
-}
-
-function formatTimeBroadcast(seconds) {
-  if (!seconds || seconds === 0) return '--.---'
-  const secs = Math.floor(seconds)
-  const ms = Math.floor((seconds - secs) * 1000)
-  return `${String(secs).padStart(2, '0')}.${String(ms).padStart(3, '0')}`
 }
 
 export default SpeedOverlay

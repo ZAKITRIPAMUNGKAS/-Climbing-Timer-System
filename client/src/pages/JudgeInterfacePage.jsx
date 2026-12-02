@@ -8,11 +8,13 @@ import QualificationCard from '../components/QualificationCard'
 import SpeedBracketView from '../components/SpeedBracketView'
 import { socketManager } from '../utils/socketManager'
 import { SOCKET_EVENTS, LEGACY_EVENTS } from '../constants/socketEvents'
+import { useAuth } from '../hooks/useAuth'
 
 function JudgeInterfacePage() {
   const navigate = useNavigate()
   const location = useLocation()
   const isFullscreen = location.pathname === '/judge-interface-fullscreen'
+  const { isAdmin } = useAuth()
   
   const [competitions, setCompetitions] = useState([])
   const [selectedCompetition, setSelectedCompetition] = useState(null)
@@ -29,6 +31,7 @@ function JudgeInterfacePage() {
   // For boulder route-based judging
   const [selectedBoulderRoute, setSelectedBoulderRoute] = useState(null)
   const [climberScores, setClimberScores] = useState({}) // Store scores for each climber
+  const [unlocking, setUnlocking] = useState(false)
   const socketRef = useRef(null)
 
   // Find next unjudged climber for a route
@@ -303,6 +306,156 @@ function JudgeInterfacePage() {
   }, [selectedBoulderRoute, selectedCompetition?.id, showScoreModal, fetchClimberScoresForRoute]) // Added fetchClimberScoresForRoute to deps
 
   // Get next/previous unjudged climber for current route
+  // Handle unlock for qualification scores
+  const handleUnlockQualification = async (scoreId) => {
+    const { isConfirmed } = await Swal.fire({
+      title: 'Konfirmasi Unlock Score',
+      html: `
+        <div class="text-left">
+          <p class="mb-4 text-sm text-gray-700">Anda akan membuka kunci score untuk melakukan revisi.</p>
+          <label class="flex items-start gap-3 cursor-pointer">
+            <input type="checkbox" id="confirm-checkbox" class="mt-1 w-5 h-5 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+            <span class="text-sm text-gray-800">Saya dengan sadar akan merubah nilai sebagai juri</span>
+          </label>
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonText: 'Unlock',
+      confirmButtonColor: '#3b82f6',
+      cancelButtonText: 'Batal',
+      allowOutsideClick: false,
+      preConfirm: () => {
+        const checkbox = document.getElementById('confirm-checkbox')
+        if (!checkbox?.checked) {
+          Swal.showValidationMessage('Silakan centang konfirmasi terlebih dahulu')
+          return false
+        }
+        return true
+      }
+    })
+
+    if (!isConfirmed) return
+
+    try {
+      setUnlocking(true)
+      const response = await fetch('/api/scores/unlock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          reason: 'User mengkonfirmasi perubahan nilai sebagai juri',
+          entity_type: 'speed_qualification',
+          entity_id: scoreId
+        })
+      })
+
+      if (response.ok) {
+        await Swal.fire({
+          icon: 'success',
+          title: 'Score Terbuka',
+          text: 'Score dapat diedit sekarang.',
+          timer: 2000,
+          showConfirmButton: false
+        })
+        // Refresh qualification scores
+        if (selectedCompetition) {
+          fetchQualificationScores(selectedCompetition.id)
+        }
+      } else {
+        const error = await response.json()
+        await Swal.fire({
+          icon: 'error',
+          title: 'Unlock Gagal',
+          text: error.error || 'Gagal membuka kunci score'
+        })
+      }
+    } catch (error) {
+      console.error('Error unlocking score:', error)
+      await Swal.fire({
+        icon: 'error',
+        title: 'Error',
+        text: 'Gagal membuka kunci score'
+      })
+    } finally {
+      setUnlocking(false)
+    }
+  }
+
+  // Handle unlock for finals matches
+  const handleUnlockFinalsMatch = async (matchId) => {
+    const { isConfirmed } = await Swal.fire({
+      title: 'Konfirmasi Unlock Match',
+      html: `
+        <div class="text-left">
+          <p class="mb-4 text-sm text-gray-700">Anda akan membuka kunci match untuk melakukan revisi.</p>
+          <label class="flex items-start gap-3 cursor-pointer">
+            <input type="checkbox" id="confirm-checkbox" class="mt-1 w-5 h-5 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+            <span class="text-sm text-gray-800">Saya dengan sadar akan merubah nilai sebagai juri</span>
+          </label>
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonText: 'Unlock',
+      confirmButtonColor: '#3b82f6',
+      cancelButtonText: 'Batal',
+      allowOutsideClick: false,
+      preConfirm: () => {
+        const checkbox = document.getElementById('confirm-checkbox')
+        if (!checkbox?.checked) {
+          Swal.showValidationMessage('Silakan centang konfirmasi terlebih dahulu')
+          return false
+        }
+        return true
+      }
+    })
+
+    if (!isConfirmed) return
+
+    try {
+      setUnlocking(true)
+      const response = await fetch('/api/scores/unlock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          reason: 'User mengkonfirmasi perubahan nilai sebagai juri',
+          entity_type: 'speed_final',
+          entity_id: matchId
+        })
+      })
+
+      if (response.ok) {
+        await Swal.fire({
+          icon: 'success',
+          title: 'Match Terbuka',
+          text: 'Match dapat diedit sekarang.',
+          timer: 2000,
+          showConfirmButton: false
+        })
+        // Refresh finals matches
+        if (selectedCompetition) {
+          fetchFinalsMatches(selectedCompetition.id)
+        }
+      } else {
+        const error = await response.json()
+        await Swal.fire({
+          icon: 'error',
+          title: 'Unlock Gagal',
+          text: error.error || 'Gagal membuka kunci match'
+        })
+      }
+    } catch (error) {
+      console.error('Error unlocking match:', error)
+      await Swal.fire({
+        icon: 'error',
+        title: 'Error',
+        text: 'Gagal membuka kunci match'
+      })
+    } finally {
+      setUnlocking(false)
+    }
+  }
+
   const getNextUnjudgedClimber = (currentClimberId, direction = 'next') => {
     if (!selectedBoulderRoute) return null
     
@@ -628,7 +781,136 @@ function JudgeInterfacePage() {
                     setSelectedMatch(match)
                     setShowFinalsModal(true)
                   }}
+                  onUnlock={handleUnlockFinalsMatch}
                 />
+                </>
+              )}
+            </div>
+          ) : activeTab === 'qualification' && selectedCompetition.type === 'speed' ? (
+            <div className="p-4 sm:p-6">
+              {/* Show climbers without scores first (for input) */}
+              {climbers.length > 0 && (
+                <>
+                  {climbers
+                    .filter(climber => {
+                      // Show climbers that don't have scores yet
+                      const hasScore = qualificationScores.some(s => s.climber_id === climber.id)
+                      if (hasScore) return false
+                      
+                      if (!searchQuery) return true
+                      const query = searchQuery.toLowerCase()
+                      return (
+                        climber.name?.toLowerCase().includes(query) ||
+                        climber.bib_number?.toString().includes(query) ||
+                        climber.team?.toLowerCase().includes(query)
+                      )
+                    })
+                    .length > 0 && (
+                    <div className="mb-6">
+                      <h4 className="text-sm font-semibold text-gray-700 mb-3">Climbers - Input Score</h4>
+                      <div className="space-y-2">
+                        {climbers
+                          .filter(climber => {
+                            const hasScore = qualificationScores.some(s => s.climber_id === climber.id)
+                            if (hasScore) return false
+                            
+                            if (!searchQuery) return true
+                            const query = searchQuery.toLowerCase()
+                            return (
+                              climber.name?.toLowerCase().includes(query) ||
+                              climber.bib_number?.toString().includes(query) ||
+                              climber.team?.toLowerCase().includes(query)
+                            )
+                          })
+                          .map((climber) => (
+                            <div key={climber.id} className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 border border-gray-200 rounded-lg hover:shadow-md transition-shadow bg-gray-50">
+                              <div className="flex-1 min-w-0">
+                                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                                  <span className="px-2 sm:px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs sm:text-sm font-semibold">
+                                    #{climber.bib_number}
+                                  </span>
+                                  <h4 className="font-semibold text-gray-900 text-sm sm:text-base truncate">{climber.name}</h4>
+                                  {climber.team && (
+                                    <span className="text-xs sm:text-sm text-gray-600">• {climber.team}</span>
+                                  )}
+                                </div>
+                              </div>
+                              <button
+                                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
+                                onClick={() => {
+                                  setSelectedClimber(climber)
+                                  setShowScoreModal(true)
+                                }}
+                              >
+                                Input Score
+                              </button>
+                            </div>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+              
+              {/* Show scores (existing scores) */}
+              {qualificationScores.length === 0 ? (
+                climbers.filter(c => !qualificationScores.some(s => s.climber_id === c.id)).length === 0 && (
+                  <div className="text-center py-8 sm:py-12">
+                    <p className="text-sm sm:text-base text-gray-500">No qualification scores found</p>
+                    <p className="text-xs sm:text-sm text-gray-400 mt-2">
+                      {searchQuery ? 'Try a different search term' : 'Scores will appear here once entered'}
+                    </p>
+                  </div>
+                )
+              ) : (
+                <>
+                  {qualificationScores
+                    .filter(score => {
+                      if (!searchQuery) return true
+                      const query = searchQuery.toLowerCase()
+                      return (
+                        score.name?.toLowerCase().includes(query) ||
+                        score.bib_number?.toString().includes(query) ||
+                        score.team?.toLowerCase().includes(query)
+                      )
+                    })
+                    .length > 0 && (
+                    <div>
+                      <h4 className="text-sm font-semibold text-gray-700 mb-3">Qualification Scores</h4>
+                      <div className="space-y-3">
+                        {qualificationScores
+                          .filter(score => {
+                            if (!searchQuery) return true
+                            const query = searchQuery.toLowerCase()
+                            return (
+                              score.name?.toLowerCase().includes(query) ||
+                              score.bib_number?.toString().includes(query) ||
+                              score.team?.toLowerCase().includes(query)
+                            )
+                          })
+                          .map((score, index) => (
+                            <div key={score.climber_id || score.id || index} className="transition-transform duration-200 hover:scale-[1.005]">
+                              <QualificationCard 
+                                score={score} 
+                                index={index}
+                                onUnlock={handleUnlockQualification}
+                                onEdit={(scoreData) => {
+                                  // Find climber from climbers list or create a mock climber object
+                                  const climber = climbers.find(c => c.id === scoreData.climber_id) || {
+                                    id: scoreData.climber_id,
+                                    name: scoreData.name,
+                                    bib_number: scoreData.bib_number,
+                                    team: scoreData.team
+                                  }
+                                  setSelectedClimber(climber)
+                                  setShowScoreModal(true)
+                                }}
+                              />
+                            </div>
+                          ))}
+                      </div>
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -731,6 +1013,7 @@ function JudgeInterfacePage() {
             // Refresh qualification scores for speed competitions
             if (selectedCompetition.type === 'speed' && activeTab === 'qualification') {
               fetchQualificationScores(selectedCompetition.id)
+              fetchClimbers(selectedCompetition.id, selectedCompetition.type)
             }
             // Refresh climbers or scores if needed
             if (selectedCompetition.type === 'boulder' && selectedBoulderRoute) {

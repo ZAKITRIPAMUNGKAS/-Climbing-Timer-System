@@ -2,7 +2,6 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { ArrowLeft, ChevronLeft, ChevronRight, Lock, Unlock, Mountain } from 'lucide-react'
 import Swal from 'sweetalert2'
-import { useAuth } from '../hooks/useAuth'
 import { socketManager } from '../utils/socketManager'
 import { LEGACY_EVENTS } from '../constants/socketEvents'
 import { queueBoulderScoreUpdate } from '../utils/requestQueue'
@@ -10,7 +9,6 @@ import { queueBoulderScoreUpdate } from '../utils/requestQueue'
 function BoulderRouteJudgingPage() {
   const { competitionId, routeNumber } = useParams()
   const navigate = useNavigate()
-  const { isAdmin } = useAuth()
   const routeNum = parseInt(routeNumber)
   
   const [competition, setCompetition] = useState(null)
@@ -297,45 +295,39 @@ function BoulderRouteJudgingPage() {
     }
   }, [currentClimber?.id, routeNum, competitionId])
 
-  const handleUnlockScore = async () => {
+  const handleResetScore = async () => {
     if (!currentScore?.id) return
 
-    const { value: reason } = await Swal.fire({
-      title: 'Unlock Score',
+    const { isConfirmed } = await Swal.fire({
+      title: 'Reset Score',
       html: `
-        <p class="text-left mb-4 text-sm">Berikan alasan untuk membuka kunci score:</p>
-        <textarea 
-          id="reason" 
-          class="swal2-textarea" 
-          placeholder="Masukkan alasan (minimal 10 karakter)..."
-          rows="3"
-        ></textarea>
+        <div class="text-left">
+          <p class="mb-4 text-sm text-gray-700">Semua nilai akan dikembalikan ke 0 (attempts, zone, top). Score akan dibuka untuk input ulang.</p>
+          <label class="flex items-start gap-3 cursor-pointer">
+            <input type="checkbox" id="confirm-checkbox" class="mt-1 w-5 h-5 text-red-600 border-gray-300 rounded focus:ring-red-500">
+            <span class="text-sm text-gray-800">Saya dengan sadar akan merubah nilai sebagai juri</span>
+          </label>
+        </div>
       `,
-      input: 'textarea',
-      inputPlaceholder: 'Masukkan alasan...',
-      inputAttributes: {
-        id: 'reason',
-        rows: 3
-      },
       showCancelButton: true,
-      confirmButtonText: 'Unlock',
-      confirmButtonColor: '#3b82f6',
+      confirmButtonText: 'Reset',
+      confirmButtonColor: '#ef4444',
       cancelButtonText: 'Batal',
-      inputValidator: (value) => {
-        if (!value || value.length < 10) {
-          return 'Alasan minimal 10 karakter'
-        }
-      },
+      allowOutsideClick: false,
       preConfirm: () => {
-        const reasonInput = document.getElementById('reason')
-        return reasonInput ? reasonInput.value : ''
+        const checkbox = document.getElementById('confirm-checkbox')
+        if (!checkbox?.checked) {
+          Swal.showValidationMessage('Silakan centang konfirmasi terlebih dahulu')
+          return false
+        }
+        return true
       },
       customClass: {
         popup: 'text-sm'
       }
     })
 
-    if (!reason) return
+    if (!isConfirmed) return
 
     try {
       setUnlocking(true)
@@ -344,7 +336,7 @@ function BoulderRouteJudgingPage() {
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
-          reason,
+          reason: 'User mengkonfirmasi perubahan nilai sebagai juri',
           entity_type: 'boulder_score',
           entity_id: currentScore.id
         })
@@ -353,8 +345,8 @@ function BoulderRouteJudgingPage() {
       if (response.ok) {
         await Swal.fire({
           icon: 'success',
-          title: 'Score Terbuka',
-          text: 'Score dapat diedit sekarang.',
+          title: 'Score Direset',
+          text: 'Semua nilai telah dikembalikan ke 0. Anda dapat input ulang.',
           timer: 2000,
           showConfirmButton: false,
           customClass: {
@@ -366,19 +358,19 @@ function BoulderRouteJudgingPage() {
         const error = await response.json()
         await Swal.fire({
           icon: 'error',
-          title: 'Gagal Unlock',
-          text: error.error || 'Gagal membuka kunci score',
+          title: 'Reset Gagal',
+          text: error.error || 'Gagal mereset score',
           customClass: {
             popup: 'text-sm'
           }
         })
       }
     } catch (error) {
-      console.error('Error unlocking score:', error)
+      console.error('Error resetting score:', error)
       await Swal.fire({
         icon: 'error',
         title: 'Error',
-        text: 'Gagal membuka kunci score',
+        text: 'Gagal mereset score',
         customClass: {
           popup: 'text-sm'
         }
@@ -457,10 +449,10 @@ function BoulderRouteJudgingPage() {
                 <span className="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm font-semibold">
                   #{currentClimber.bib_number}
                 </span>
-                {isLocked && (
-                  <span className="px-2 py-1 bg-red-100 text-red-700 rounded text-xs font-semibold flex items-center gap-1">
-                    <Lock size={12} />
-                    Terkunci
+                {(isLocked || isFinalized) && (
+                  <span className="px-3 py-1 bg-gray-100 text-gray-600 rounded-md text-sm font-medium flex items-center gap-1.5">
+                    <Lock size={14} />
+                    Final
                   </span>
                 )}
               </div>
@@ -583,15 +575,15 @@ function BoulderRouteJudgingPage() {
                     N/A (Diskualifikasi)
                   </button>
 
-                  {/* Unlock Button (Admin) */}
-                  {isAdmin && isLocked && (
+                  {/* Reset Button */}
+                  {(isLocked || isFinalized) && (
                     <button
-                      onClick={handleUnlockScore}
+                      onClick={handleResetScore}
                       disabled={unlocking}
-                      className="w-full py-3 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors disabled:opacity-50 font-semibold text-sm flex items-center justify-center gap-2"
+                      className="w-full py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl transition-all disabled:opacity-50 font-medium text-base active:scale-95 flex items-center justify-center gap-2 border border-gray-300"
                     >
                       <Unlock size={18} />
-                      {unlocking ? 'Membuka...' : 'Unlock Score (Admin)'}
+                      {unlocking ? 'Mereset...' : 'Reset Score'}
                     </button>
                   )}
                 </div>

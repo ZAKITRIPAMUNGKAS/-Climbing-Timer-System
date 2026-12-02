@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef } from 'react'
-import { io } from 'socket.io-client'
+import { io } from '../utils/realtimeSocket'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Trophy, TrendingUp, Award, Target, Info, Search, FileText, Download, Monitor, Activity } from 'lucide-react'
 import LeaderboardCard from '../components/LeaderboardCard'
 import PublicLayout from '../components/PublicLayout'
+import LeaderboardSkeleton from '../components/LeaderboardSkeleton'
 import { generateStartListPDF, generateOfficialResultPDF } from '../utils/pdfExport'
 
 function LiveScorePage() {
@@ -286,13 +287,11 @@ function LiveScorePage() {
   if (loading) {
     return (
       <PublicLayout>
-        <div className="min-h-screen bg-[#050505] text-zinc-200 flex items-center justify-center">
-          <div className="text-center">
-            <div className="inline-block animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-[#FFB800] mb-4"></div>
-            <div className="text-xl font-bold mb-2 text-[#FFB800] tracking-wider">LOADING DATA</div>
-            <p className="text-zinc-500 text-sm tracking-widest uppercase">Please wait</p>
-          </div>
-        </div>
+        <LeaderboardSkeleton
+          title="Memuat Klasemen Boulder"
+          subtitle="Menghubungkan data skor real-time..."
+          rows={8}
+        />
       </PublicLayout>
     )
   }

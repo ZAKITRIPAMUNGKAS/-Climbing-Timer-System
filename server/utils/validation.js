@@ -75,7 +75,7 @@ const generateBracketSchema = z.object({
 
 // Unlock/Appeal Schema
 const unlockScoreSchema = z.object({
-    reason: z.string().min(10, 'Reason must be at least 10 characters').max(500, 'Reason must be less than 500 characters'),
+    reason: z.string().optional().default('User mengkonfirmasi perubahan nilai sebagai juri'),
     entity_type: z.enum(['boulder_score', 'speed_qualification', 'speed_final']),
     entity_id: z.number().int().positive()
 });

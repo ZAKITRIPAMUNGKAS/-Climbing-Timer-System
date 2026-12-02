@@ -488,9 +488,7 @@
     <audio id="audioWarning" preload="auto">
         <source src="/sounds/warning.mp3" type="audio/mpeg">
     </audio>
-    <audio id="audioFinish" preload="auto">
-        <source src="/sounds/finish.mp3" type="audio/mpeg">
-    </audio>
+    <!-- Removed: audioFinish - tidak digunakan lagi, hanya countdown saja -->
 
     <script>
         const { createApp } = Vue;
@@ -522,7 +520,6 @@
                     socket: null,
                     beepStartSpeed: null,
                     audioWarning: null,
-                    audioFinish: null,
                     competitionId: null
                 }
             },
@@ -555,25 +552,63 @@
                 this.socket = io();
                 this.beepStartSpeed = document.getElementById('beepStartSpeed');
                 this.audioWarning = document.getElementById('audioWarning');
-                this.audioFinish = document.getElementById('audioFinish');
                 
                 // Audio preloading - Pastikan audio siap untuk mengurangi delay
-                if (this.beepStartSpeed) {
-                    this.beepStartSpeed.load();
-                    this.beepStartSpeed.volume = 1.0;
-                    // Set preload attribute untuk memastikan audio di-buffer lebih awal
-                    this.beepStartSpeed.preload = 'auto';
-                }
-                if (this.audioWarning) {
-                    this.audioWarning.load();
-                    this.audioWarning.volume = 1.0;
-                }
-                if (this.audioFinish) {
-                    this.audioFinish.load();
-                    this.audioFinish.volume = 1.0;
-                }
+                // Preload semua audio dengan proper initialization
+                const preloadAudio = (audioElement) => {
+                    if (!audioElement) return Promise.resolve();
+                    
+                    return new Promise((resolve) => {
+                        audioElement.volume = 1.0;
+                        audioElement.preload = 'auto';
+                        
+                        // Force load
+                        audioElement.load();
+                        
+                        // Wait for canplaythrough untuk memastikan audio siap
+                        const onCanPlay = () => {
+                            audioElement.removeEventListener('canplaythrough', onCanPlay);
+                            audioElement.removeEventListener('error', onError);
+                            resolve();
+                        };
+                        
+                        const onError = () => {
+                            audioElement.removeEventListener('canplaythrough', onCanPlay);
+                            audioElement.removeEventListener('error', onError);
+                            console.warn('Audio preload failed, but continuing:', audioElement.src);
+                            resolve(); // Continue even if preload fails
+                        };
+                        
+                        if (audioElement.readyState >= 3) {
+                            // Already loaded
+                            resolve();
+                        } else {
+                            audioElement.addEventListener('canplaythrough', onCanPlay, { once: true });
+                            audioElement.addEventListener('error', onError, { once: true });
+                            
+                            // Timeout fallback
+                            setTimeout(() => {
+                                audioElement.removeEventListener('canplaythrough', onCanPlay);
+                                audioElement.removeEventListener('error', onError);
+                                resolve();
+                            }, 2000);
+                        }
+                    });
+                };
+                
+                // Preload all audio files
+                Promise.all([
+                    preloadAudio(this.beepStartSpeed),
+                    preloadAudio(this.audioWarning)
+                ]).then(() => {
+                    console.log('All audio files preloaded successfully');
+                });
 
                 this.socket.on('race-state', (state) => {
+                    // Deteksi transisi dari COUNTDOWN ke RUNNING untuk sinkronisasi
+                    const wasCountdown = this.matchStatus === 'COUNTDOWN';
+                    const isRunning = state.matchStatus === 'RUNNING';
+                    
                     this.matchStatus = state.matchStatus;
                     
                     // Preserve local data that might not be in state
@@ -584,6 +619,14 @@
                     
                     this.laneA = { ...state.laneA, previousTime: prevTimeA, teamName: state.laneA.teamName || prevTeamA };
                     this.laneB = { ...state.laneB, previousTime: prevTimeB, teamName: state.laneB.teamName || prevTeamB };
+                    
+                    // Log sinkronisasi saat transisi ke RUNNING
+                    if (wasCountdown && isRunning && state.globalStartTime) {
+                        const now = Date.now();
+                        const expectedStart = state.globalStartTime;
+                        const diff = now - expectedStart;
+                        console.log('[SYNC] Timer started - Expected:', expectedStart, 'Actual:', now, 'Diff:', diff + 'ms');
+                    }
                     
                     // Fetch team name if athleteId changed and teamName is missing
                     if (this.laneA.athleteId && !this.laneA.teamName) {
@@ -616,10 +659,8 @@
                         this.playBeepStartSpeed(data);
                     } else if (data.type === 'false-start') {
                         this.playFalseStartWarning();
-                    } else if (data.type === 'timer-start') {
-                        // Play "tut" sound saat timer mulai (setelah countdown)
-                        this.playFinishSound();
                     }
+                    // Removed: timer-start sound - hanya countdown saja
                 });
             },
             methods: {
@@ -645,53 +686,79 @@
                     return false;
                 },
                 playBeepStartSpeed(data) {
-                    if (this.beepStartSpeed) {
-                        // Reset audio ke awal
-                        this.beepStartSpeed.currentTime = 0;
+                    if (!this.beepStartSpeed) return;
+                    
+                    // Reset audio ke awal - CRITICAL untuk immediate playback
+                    this.beepStartSpeed.pause();
+                    this.beepStartSpeed.currentTime = 0;
+                    this.beepStartSpeed.playbackRate = 1.0;
+                    
+                    // Simpan timestamp dari server untuk sinkronisasi
+                    const serverStartTime = data?.startTime || Date.now();
+                    const audioDuration = data?.audioDuration || 3000; // Default 3 detik
+                    const expectedTimerStart = data?.timerStartTime || (serverStartTime + audioDuration);
+                    
+                    // Setup event listener untuk audio ended (sekali saja)
+                    const onAudioEnded = () => {
+                        const actualEndTime = Date.now();
+                        const expectedEndTime = serverStartTime + audioDuration;
+                        const syncDiff = actualEndTime - expectedEndTime;
                         
-                        // Jika ada timestamp, gunakan untuk sinkronisasi yang lebih baik
-                        if (data && data.startTime) {
-                            const now = Date.now();
-                            const delay = now - data.startTime;
-                            
-                            // Jika delay kecil (< 50ms), play langsung
-                            // Jika delay lebih besar, kompensasi dengan memajukan sedikit
-                            if (delay < 50) {
-                                this.beepStartSpeed.play().catch(console.error);
-                            } else {
-                                // Untuk delay yang lebih besar, tetap play tapi dengan sedikit kompensasi
-                                // Audio akan dimainkan lebih cepat untuk mengkompensasi delay
-                                this.beepStartSpeed.playbackRate = 1.0;
-                                this.beepStartSpeed.play().catch(console.error);
-                            }
-                        } else {
-                            // Fallback: play langsung tanpa sinkronisasi
-                            this.beepStartSpeed.play().catch(console.error);
+                        console.log('[AUDIO SYNC] Countdown ended - Expected:', expectedEndTime, 'Actual:', actualEndTime, 'Diff:', syncDiff + 'ms');
+                        console.log('[AUDIO SYNC] Timer should start at:', expectedTimerStart, 'Current time:', Date.now());
+                        
+                        // Remove listener setelah digunakan
+                        this.beepStartSpeed.removeEventListener('ended', onAudioEnded);
+                    };
+                    
+                    // Add listener sebelum play
+                    this.beepStartSpeed.addEventListener('ended', onAudioEnded, { once: true });
+                    
+                    // Play immediately tanpa delay - audio sudah di-preload
+                    // Gunakan requestAnimationFrame untuk sinkronisasi dengan visual
+                    requestAnimationFrame(() => {
+                        const playStartTime = performance.now(); // High precision timestamp
+                        const playPromise = this.beepStartSpeed.play();
+                        
+                        if (playPromise !== undefined) {
+                            playPromise.then(() => {
+                                const actualPlayTime = Date.now();
+                                const networkDelay = actualPlayTime - serverStartTime;
+                                console.log('[AUDIO] Countdown started - Server time:', serverStartTime, 'Client time:', actualPlayTime, 'Network delay:', networkDelay + 'ms');
+                            }).catch(error => {
+                                // Jika play gagal karena user interaction, coba lagi
+                                if (error.name === 'NotAllowedError') {
+                                    console.warn('Audio play blocked, user interaction required');
+                                } else {
+                                    console.error('Audio play error:', error);
+                                }
+                                // Remove listener jika play gagal
+                                this.beepStartSpeed.removeEventListener('ended', onAudioEnded);
+                            });
                         }
-                    }
+                    });
                 },
                 playFalseStartWarning() {
+                    if (!this.audioWarning) return;
+                    
                     let count = 0;
                     const playWarning = () => {
-                        if (count < 3 && this.audioWarning) {
+                        if (count < 3) {
+                            // Reset dan play immediately
+                            this.audioWarning.pause();
                             this.audioWarning.currentTime = 0;
-                            this.audioWarning.play().catch(console.error);
+                            
+                            requestAnimationFrame(() => {
+                                this.audioWarning.play().catch(console.error);
+                            });
+                            
                             count++;
                             setTimeout(playWarning, 400);
                         }
                     };
                     playWarning();
                 },
-                playFinishSound() {
-                    if (this.audioFinish) {
-                        // Reset dan play immediately untuk menghindari miss
-                        // Suara "tut" diputar saat timer mulai (setelah countdown)
-                        this.audioFinish.currentTime = 0;
-                        this.audioFinish.play().catch(err => {
-                            console.error('Error playing timer start sound:', err);
-                        });
-                    }
-                },
+                // Removed: playFinishSound() - tidak digunakan lagi, hanya countdown saja
                 async fetchActiveCompetition() {
                     try {
                         const response = await fetch('/api/speed-competitions/active');

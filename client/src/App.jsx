@@ -33,6 +33,8 @@ const SpeedLeaderboardOverlay = lazy(() => import('./pages/SpeedLeaderboardOverl
 const BoulderCurrentOverlay = lazy(() => import('./pages/BoulderCurrentOverlay'))
 const BoulderTimerOverlay = lazy(() => import('./pages/BoulderTimerOverlay'))
 const BoulderLeaderboardOverlay = lazy(() => import('./pages/BoulderLeaderboardOverlay'))
+const MasterStageOverlay = lazy(() => import('./pages/MasterStageOverlay'))
+const BroadcastControlPage = lazy(() => import('./pages/BroadcastControlPage'))
 
 import './App.css'
 
@@ -67,6 +69,7 @@ function App() {
         <Route path="/big-screen/:competitionId" element={<BigScreenPage />} />
         
         {/* OBS Overlay Routes */}
+        <Route path="/overlay/stage" element={<MasterStageOverlay />} />
         <Route path="/overlay/speed-lower-third" element={<SpeedOverlay />} />
         <Route path="/overlay/speed-leaderboard" element={<SpeedLeaderboardOverlay />} />
         <Route path="/overlay/boulder-current" element={<BoulderCurrentOverlay />} />
@@ -93,6 +96,16 @@ function App() {
             <ProtectedRoute>
               <DashboardLayout>
                 <CompetitionsManagementPage />
+              </DashboardLayout>
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/dashboard/broadcast-control" 
+          element={
+            <ProtectedRoute>
+              <DashboardLayout>
+                <BroadcastControlPage />
               </DashboardLayout>
             </ProtectedRoute>
           } 

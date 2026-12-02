@@ -4,7 +4,6 @@
     const path = require('path');
     const os = require('os');
     const { SitemapStream, streamToPromise } = require('sitemap');
-    const mysql = require('mysql2/promise');
     const multer = require('multer');
     const bcrypt = require('bcryptjs');
     const session = require('express-session');
@@ -14,11 +13,17 @@
     const { errorHandler, logError } = require('./server/utils/errorHandler');
     const { cacheMiddleware, invalidateCache } = require('./server/utils/cache');
     require('dotenv').config();
+    const { pool, isPostgres, createPgSessionStore } = require('./server/db');
+    const { useSupabaseStorage, isRemoteUrl, saveUploadedImage, deleteStoredFile } = require('./server/storage');
+    const { attachRealtimeBridge, isSupabaseRealtimeEnabled, publishRealtimeEvent, flushRealtimeEvents, supabaseUrl } = require('./server/realtime');
     // const { SerialPort } = require('serialport'); // Uncomment ketika hardware ready
 
+    const IS_VERCEL = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
     const app = express();
+    app.set('trust proxy', 1);
     const server = http.createServer(app);
     const io = socketIo(server);
+    attachRealtimeBridge(io);
 
     // Middleware
     // Compression untuk mengurangi ukuran response (gzip/brotli)
@@ -40,71 +45,52 @@
     const fs = require('fs');
 
     // ============================================
-    // MYSQL DATABASE CONNECTION
+    // DATABASE CONNECTION & MONITORING
     // ============================================
-    const dbConfig = {
-        host: process.env.DB_HOST || 'localhost',
-        user: process.env.DB_USER || 'root',
-        password: process.env.DB_PASSWORD || '272800',
-        database: process.env.DB_NAME || 'fpti_karanganyar',
-        port: process.env.DB_PORT || 3306,
-        waitForConnections: true,
-        connectionLimit: 10,
-        queueLimit: 0,
-        // Fix authentication plugin issue
-        authPlugin: 'mysql_native_password',
-        // Additional connection options
-        ssl: false,
-        reconnect: true
-    };
+    if (!isPostgres) {
+        pool.on('connection', (connection) => {
+            console.log('[DB] New connection established:', connection.threadId);
+        });
 
-    const pool = mysql.createPool(dbConfig);
-
-    // Connection pool monitoring
-    pool.on('connection', (connection) => {
-        console.log('[DB] New connection established:', connection.threadId);
-    });
-
-    pool.on('error', (err) => {
-        console.error('[DB] Pool error:', err);
-        if (err.code === 'PROTOCOL_CONNECTION_LOST') {
-            console.log('[DB] Attempting to reconnect...');
-        }
-    });
-
-    // Log pool statistics periodically (every 5 minutes)
-    setInterval(() => {
-        const poolStats = {
-            totalConnections: pool.pool._allConnections.length,
-            freeConnections: pool.pool._freeConnections.length,
-            queuedRequests: pool.pool._connectionQueue.length
-        };
-        console.log('[DB] Pool stats:', poolStats);
-    }, 300000); // 5 minutes
-
-    // MySQL Session Store configuration for production
-    const sessionStore = new MySQLStore({
-        host: process.env.DB_HOST || 'localhost',
-        user: process.env.DB_USER || 'root',
-        password: process.env.DB_PASSWORD || '272800',
-        database: process.env.DB_NAME || 'fpti_karanganyar',
-        port: process.env.DB_PORT || 3306,
-        createDatabaseTable: true, // Auto-create sessions table if not exists
-        schema: {
-            tableName: 'sessions',
-            columnNames: {
-                session_id: 'session_id',
-                expires: 'expires',
-                data: 'data'
+        pool.on('error', (err) => {
+            console.error('[DB] Pool error:', err);
+            if (err.code === 'PROTOCOL_CONNECTION_LOST') {
+                console.log('[DB] Attempting to reconnect...');
             }
-        },
-        clearExpired: true,
-        checkExpirationInterval: 900000, // Check every 15 minutes
-        expiration: 7200000, // 2 hours
-        // Fix authentication plugin issue
-        connectionLimit: 10,
-        reconnect: true
-    }, pool);
+        });
+
+        if (!IS_VERCEL) {
+            setInterval(() => {
+                const poolStats = {
+                    totalConnections: pool.pool._allConnections.length,
+                    freeConnections: pool.pool._freeConnections.length,
+                    queuedRequests: pool.pool._connectionQueue.length
+                };
+                console.log('[DB] Pool stats:', poolStats);
+            }, 300000);
+        }
+    }
+
+    // Session store configuration (Postgres in Supabase/Vercel, MySQL locally)
+    const sessionStore = isPostgres
+        ? createPgSessionStore(session, pool)
+        : new MySQLStore({
+            ...pool.dbConfig,
+            createDatabaseTable: true,
+            schema: {
+                tableName: 'sessions',
+                columnNames: {
+                    session_id: 'session_id',
+                    expires: 'expires',
+                    data: 'data'
+                }
+            },
+            clearExpired: true,
+            checkExpirationInterval: 900000,
+            expiration: 7200000,
+            connectionLimit: 10,
+            reconnect: true
+        }, pool);
 
     // Session configuration
     app.use(session({
@@ -112,8 +98,9 @@
         store: sessionStore,
         resave: false,
         saveUninitialized: false,
+        proxy: IS_VERCEL,
         cookie: {
-            secure: process.env.NODE_ENV === 'production' && process.env.HTTPS === 'true', // Set true jika menggunakan HTTPS
+            secure: IS_VERCEL ? true : (process.env.NODE_ENV === 'production' && process.env.HTTPS === 'true'),
             maxAge: 2 * 60 * 60 * 1000, // 2 hours
             httpOnly: true,
             sameSite: 'lax'
@@ -121,35 +108,132 @@
         name: 'fpti.session' // Custom session name
     }));
 
-    // Test database connection
-    pool.getConnection()
-        .then(connection => {
-            console.log('[DB] ✅ MySQL connected successfully');
-            connection.release();
-        })
-        .catch(err => {
-            console.error('[DB] ❌ MySQL connection error:', err.message);
-            console.error('[DB] Please make sure MySQL is running and database exists.');
-            console.error('[DB] Run: node database/init.js to initialize database');
-        });
+    async function hydrateStageAndBoulderFromDb() {
+        try {
+            const [settingsRows] = await pool.execute(
+                'SELECT setting_key, setting_value FROM broadcast_settings WHERE setting_key IN (?, ?, ?, ?)',
+                ['branding', 'presets', 'stage_state', 'boulder_timer_state']
+            );
+            for (const row of settingsRows) {
+                if (!row.setting_value) continue;
+                try {
+                    const parsed = JSON.parse(row.setting_value);
+                    if (row.setting_key === 'branding') {
+                        mergeBroadcastState({ branding: parsed, skipPresetPersist: true });
+                    } else if (row.setting_key === 'presets') {
+                        mergeBroadcastState({
+                            ...(parsed.layers ? { layers: parsed.layers } : {}),
+                            ...(parsed.stinger ? { stinger: parsed.stinger } : {}),
+                            ...(parsed.boulderFormat ? { boulderFormat: parsed.boulderFormat } : {}),
+                            skipPresetPersist: true
+                        });
+                    } else if (row.setting_key === 'stage_state') {
+                        mergeBroadcastState({ ...parsed, skipPresetPersist: true });
+                    } else if (row.setting_key === 'boulder_timer_state') {
+                        boulderState = {
+                            ...boulderState,
+                            ...parsed,
+                            config: { ...boulderState.config, ...(parsed.config || {}) }
+                        };
+                    }
+                } catch (e) {
+                    console.warn(`[DB] Invalid ${row.setting_key} JSON:`, e.message);
+                }
+            }
+        } catch (err) {
+            console.warn('[DB] ⚠️ Failed hydrating broadcast settings:', err.message);
+        }
+    }
+
+    // Ensure broadcast tables & hydrate stage/timer state (idempotent, cold-start safe)
+    let broadcastInitPromise = null;
+    async function ensureBroadcastTables() {
+        try {
+            if (!isPostgres) {
+                await pool.execute(`
+                    CREATE TABLE IF NOT EXISTS broadcast_sponsors (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        name VARCHAR(255) NOT NULL,
+                        tagline VARCHAR(255) DEFAULT NULL,
+                        logo_url VARCHAR(500) NOT NULL,
+                        placement ENUM('bug', 'ticker', 'bumper', 'all') DEFAULT 'all',
+                        tier ENUM('title', 'official', 'partner') DEFAULT 'partner',
+                        display_order INT DEFAULT 0,
+                        is_active BOOLEAN DEFAULT TRUE,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                `);
+                await pool.execute(`
+                    CREATE TABLE IF NOT EXISTS broadcast_settings (
+                        setting_key VARCHAR(100) PRIMARY KEY,
+                        setting_value LONGTEXT NOT NULL,
+                        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                `);
+                await pool.execute(`
+                    CREATE TABLE IF NOT EXISTS broadcast_highlights (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        competition_id INT DEFAULT NULL,
+                        category VARCHAR(30) DEFAULT 'boulder',
+                        moment_type VARCHAR(50) DEFAULT 'HIGHLIGHT',
+                        athlete_name VARCHAR(255) DEFAULT NULL,
+                        route_or_lane VARCHAR(50) DEFAULT NULL,
+                        metric_value VARCHAR(50) DEFAULT NULL,
+                        clip_path VARCHAR(700) NOT NULL,
+                        duration_sec INT DEFAULT 10,
+                        is_starred BOOLEAN DEFAULT FALSE,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                `);
+            }
+            await hydrateStageAndBoulderFromDb();
+            if (!IS_VERCEL) broadcastStageState();
+            console.log(`[DB] ✅ ${isPostgres ? 'PostgreSQL' : 'MySQL'} broadcast tables ready`);
+        } catch (err) {
+            console.error('[DB] ⚠️ Failed ensuring broadcast tables:', err.message);
+        }
+    }
+
+    function ensureInitialized() {
+        if (!broadcastInitPromise) {
+            broadcastInitPromise = ensureBroadcastTables();
+        }
+        return broadcastInitPromise;
+    }
+
+    // Warm database connection locally; on Vercel serverless ensureInitialized() runs lazily per request
+    if (!IS_VERCEL) {
+        pool.getConnection()
+            .then(connection => {
+                console.log(`[DB] ✅ ${isPostgres ? 'PostgreSQL' : 'MySQL'} connected successfully`);
+                connection.release();
+                ensureInitialized();
+            })
+            .catch(err => {
+                console.error(`[DB] ❌ ${isPostgres ? 'PostgreSQL' : 'MySQL'} connection error:`, err.message);
+            });
+    }
 
     // ============================================
     // MULTER CONFIGURATION (File Upload)
     // ============================================
     const uploadsDir = path.join(__dirname, 'public', 'uploads');
-    if (!fs.existsSync(uploadsDir)) {
+    if (!IS_VERCEL && !useSupabaseStorage && !fs.existsSync(uploadsDir)) {
         fs.mkdirSync(uploadsDir, { recursive: true });
     }
 
-    const storage = multer.diskStorage({
-        destination: function (req, file, cb) {
-            cb(null, uploadsDir);
-        },
-        filename: function (req, file, cb) {
-            const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-            cb(null, file.fieldname + '-' + uniqueSuffix + path.extname(file.originalname));
-        }
-    });
+    const storage = (useSupabaseStorage || IS_VERCEL)
+        ? multer.memoryStorage()
+        : multer.diskStorage({
+            destination: function (req, file, cb) {
+                cb(null, uploadsDir);
+            },
+            filename: function (req, file, cb) {
+                const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+                cb(null, file.fieldname + '-' + uniqueSuffix + path.extname(file.originalname));
+            }
+        });
 
     const fileFilter = (req, file, cb) => {
         // Allow optional file upload
@@ -189,7 +273,7 @@
     const uploadCSV = multer({
         storage: multer.diskStorage({
             destination: function (req, file, cb) {
-                const tempDir = path.join(__dirname, 'temp');
+                const tempDir = IS_VERCEL ? path.join(os.tmpdir(), 'fpti-temp') : path.join(__dirname, 'temp');
                 if (!fs.existsSync(tempDir)) {
                     fs.mkdirSync(tempDir, { recursive: true });
                 }
@@ -640,6 +724,7 @@
             // Check if image files exist, set to null if not found
             const athletesWithValidImages = athletes.map(athlete => {
                 if (athlete.image) {
+                    if (isRemoteUrl(athlete.image)) return athlete;
                     const imagePath = path.join(__dirname, 'public', athlete.image);
                     if (!fs.existsSync(imagePath)) {
                         console.warn(`[API] Image not found: ${athlete.image} for athlete ${athlete.id}`);
@@ -693,7 +778,7 @@
             }
 
             // Image is optional - req.file will be undefined if no file is uploaded
-            const image = req.file ? `/uploads/${req.file.filename}` : null;
+            const image = req.file ? await saveUploadedImage(req.file, uploadsDir) : null;
 
             const [result] = await pool.execute(
                 'INSERT INTO athletes (name, category, school, achievement, image) VALUES (?, ?, ?, ?, ?)',
@@ -745,14 +830,10 @@
             let image = existingImage || null;
 
             if (req.file) {
-                // Delete old image if exists
                 if (existingImage) {
-                    const oldImagePath = path.join(__dirname, 'public', existingImage);
-                    if (fs.existsSync(oldImagePath)) {
-                        fs.unlinkSync(oldImagePath);
-                    }
+                    await deleteStoredFile(existingImage, path.join(__dirname, 'public'));
                 }
-                image = `/uploads/${req.file.filename}`;
+                image = await saveUploadedImage(req.file, uploadsDir);
             }
 
             // Validate required fields
@@ -830,10 +911,7 @@
 
             // Delete image file
             if (athletes[0].image) {
-                const imagePath = path.join(__dirname, 'public', athletes[0].image);
-                if (fs.existsSync(imagePath)) {
-                    fs.unlinkSync(imagePath);
-                }
+                await deleteStoredFile(athletes[0].image, path.join(__dirname, 'public'));
             }
 
             const [result] = await pool.execute('DELETE FROM athletes WHERE id = ?', [req.params.id]);
@@ -1191,6 +1269,7 @@
             // Check if image files exist, set to null if not found
             const newsWithValidImages = news.map(item => {
                 if (item.image) {
+                    if (isRemoteUrl(item.image)) return item;
                     const imagePath = path.join(__dirname, 'public', item.image);
                     if (!fs.existsSync(imagePath)) {
                         console.warn(`[API] Image not found: ${item.image} for news ${item.id}`);
@@ -1240,7 +1319,7 @@
                 return res.status(400).json({ error: 'Title terlalu panjang (maksimal 500 karakter)' });
             }
 
-            const image = `/uploads/${req.file.filename}`;
+            const image = await saveUploadedImage(req.file, uploadsDir);
 
             const [result] = await pool.execute(
                 'INSERT INTO news (title, category, color, date, description, image) VALUES (?, ?, ?, ?, ?, ?)',
@@ -1269,14 +1348,10 @@
             }
 
             if (req.file) {
-                // Delete old image if exists
                 if (existingImage) {
-                    const oldImagePath = path.join(__dirname, 'public', existingImage);
-                    if (fs.existsSync(oldImagePath)) {
-                        fs.unlinkSync(oldImagePath);
-                    }
+                    await deleteStoredFile(existingImage, path.join(__dirname, 'public'));
                 }
-                image = `/uploads/${req.file.filename}`;
+                image = await saveUploadedImage(req.file, uploadsDir);
             }
 
             const [result] = await pool.execute(
@@ -1306,10 +1381,7 @@
 
             // Delete image file
             if (news[0].image) {
-                const imagePath = path.join(__dirname, 'public', news[0].image);
-                if (fs.existsSync(imagePath)) {
-                    fs.unlinkSync(imagePath);
-                }
+                await deleteStoredFile(news[0].image, path.join(__dirname, 'public'));
             }
 
             const [result] = await pool.execute('DELETE FROM news WHERE id = ?', [req.params.id]);
@@ -1326,7 +1398,8 @@
             if (!req.file) {
                 return res.status(400).json({ error: 'No file uploaded' });
             }
-            res.json({ url: `/uploads/${req.file.filename}` });
+            const url = await saveUploadedImage(req.file, uploadsDir);
+            res.json({ url });
         } catch (error) {
             console.error('[API] Error uploading image:', error);
             res.status(500).json({ error: 'Failed to upload image' });
@@ -1756,6 +1829,10 @@
                 return res.status(404).json({ error: 'Photo not found' });
             }
 
+            if (isRemoteUrl(climber.photo)) {
+                return res.redirect(climber.photo);
+            }
+
             // Construct file path and validate it's within public directory (security check)
             const normalizedPhotoPath = path.normalize(climber.photo).replace(/^(\.\.(\/|\\|$))+/, '');
             const photoPath = path.join(__dirname, 'public', normalizedPhotoPath);
@@ -1825,14 +1902,10 @@
 
             // If new photo uploaded
             if (req.file) {
-                // Delete old photo if exists
                 if (climber.photo) {
-                    const oldPhotoPath = path.join(__dirname, 'public', climber.photo);
-                    if (fs.existsSync(oldPhotoPath)) {
-                        fs.unlinkSync(oldPhotoPath);
-                    }
+                    await deleteStoredFile(climber.photo, path.join(__dirname, 'public'));
                 }
-                photoPath = `/uploads/${req.file.filename}`;
+                photoPath = await saveUploadedImage(req.file, uploadsDir);
             }
 
             // Update climber photo
@@ -1896,10 +1969,7 @@
 
             // Delete photo file if exists
             if (climber.photo) {
-                const photoPath = path.join(__dirname, 'public', climber.photo);
-                if (fs.existsSync(photoPath)) {
-                    fs.unlinkSync(photoPath);
-                }
+                await deleteStoredFile(climber.photo, path.join(__dirname, 'public'));
             }
 
             // Update climber photo to NULL
@@ -2007,13 +2077,134 @@
                 return res.status(404).json({ error: 'Competition not found' });
             }
             
-            const totalBoulders = competitions[0].total_boulders || 4;
+            const competition = competitions[0];
+            const totalBoulders = competition.total_boulders || 4;
+            const isFinalRound = competition.round === 'final' || competition.round === 'Final';
             
             // Get all scores for this competition
             const [scores] = await pool.execute(
                 'SELECT * FROM scores WHERE competition_id = ? ORDER BY climber_id, boulder_number ASC',
                 [req.params.id]
             );
+            
+            // If this is a final round, get qualification scores
+            let qualificationScoresMap = new Map(); // key: climber_id or "name_bib", value: qualification score
+            let qualificationScoresByIdMap = new Map(); // key: climber_id, value: qualification score
+            if (isFinalRound) {
+                // Try multiple strategies to find qualification competition
+                // Strategy 1: Remove " - Final" or " Final" from end of name
+                let qualificationName = competition.name
+                    .replace(/\s*-\s*Final\s*$/i, '')  // Remove " - Final" at end
+                    .replace(/\s+Final\s*$/i, '')      // Remove " Final" at end
+                    .replace(/\s*Final\s*/i, '')       // Remove "Final" anywhere
+                    .trim();
+                
+                // Also try removing just the " - Final" part more carefully
+                const baseName1 = competition.name.replace(/\s*-\s*Final$/i, '').trim();
+                const baseName2 = competition.name.replace(/\s+Final$/i, '').trim();
+                
+                console.log('[API] Final round - qualification search patterns:', {
+                    originalName: competition.name,
+                    pattern1: qualificationName,
+                    pattern2: baseName1,
+                    pattern3: baseName2
+                });
+                
+                // Search for qualification competition - try multiple patterns
+                const [qualificationComps] = await pool.execute(
+                    `SELECT id, name FROM competitions 
+                     WHERE round = 'qualification' 
+                     AND (
+                         name = ? 
+                         OR name = ?
+                         OR name = ?
+                         OR name LIKE ?
+                         OR name LIKE ?
+                     )
+                     ORDER BY 
+                         CASE 
+                             WHEN name = ? THEN 1
+                             WHEN name = ? THEN 2
+                             WHEN name = ? THEN 3
+                             ELSE 4
+                         END,
+                         created_at DESC 
+                     LIMIT 1`,
+                    [
+                        qualificationName,           // Exact match
+                        baseName1,                   // Without " - Final"
+                        baseName2,                   // Without " Final"
+                        `%${qualificationName}%`,    // Contains
+                        `${qualificationName}%`,     // Starts with
+                        qualificationName,           // Order priority
+                        baseName1,
+                        baseName2
+                    ]
+                );
+                
+                // Get all qualification competitions for debugging
+                const [allQualComps] = await pool.execute(
+                    'SELECT id, name FROM competitions WHERE round = ? ORDER BY created_at DESC',
+                    ['qualification']
+                );
+                
+                console.log('[API] Final round - searching for qualification competition:', {
+                    finalName: competition.name,
+                    searchPatterns: [qualificationName, baseName1, baseName2],
+                    found: qualificationComps.length > 0 ? qualificationComps[0] : null,
+                    allQualificationCompetitions: allQualComps.map(c => ({ id: c.id, name: c.name }))
+                });
+                
+                if (qualificationComps.length > 0) {
+                    const qualificationCompId = qualificationComps[0].id;
+                    
+                    // Get qualification leaderboard to get qualification scores
+                    const [qualClimbers] = await pool.execute(
+                        'SELECT * FROM climbers WHERE competition_id = ?',
+                        [qualificationCompId]
+                    );
+                    const [qualScores] = await pool.execute(
+                        'SELECT * FROM scores WHERE competition_id = ? ORDER BY climber_id, boulder_number ASC',
+                        [qualificationCompId]
+                    );
+                    
+                    console.log('[API] Found qualification competition:', {
+                        id: qualificationCompId,
+                        climbers: qualClimbers.length,
+                        scores: qualScores.length
+                    });
+                    
+                    // Calculate qualification scores for each climber
+                    qualClimbers.forEach(climber => {
+                        const climberScores = qualScores.filter(s => s.climber_id === climber.id);
+                        let qualTotalScore = 0;
+                        
+                        for (let i = 1; i <= totalBoulders; i++) {
+                            const score = climberScores.find(s => s.boulder_number === i);
+                            const isDisqualified = score ? (score.is_disqualified === 1 || score.is_disqualified === true) : false;
+                            if (isDisqualified) continue;
+                            
+                            const isTop = score ? (score.reached_top === 1 || score.reached_top === true) : false;
+                            const topAttempts = score && score.top_attempt ? score.top_attempt : 0;
+                            const isZone = score ? (score.reached_zone === 1 || score.reached_zone === true) : false;
+                            const zoneAttempts = score && score.zone_attempt ? score.zone_attempt : 0;
+                            const calculatedPoints = calculateBoulderScore(isTop, topAttempts, isZone, zoneAttempts);
+                            qualTotalScore += calculatedPoints;
+                        }
+                        
+                        const qualScore = parseFloat(qualTotalScore.toFixed(1));
+                        
+                        // Store by ID (preferred method)
+                        qualificationScoresByIdMap.set(climber.id, qualScore);
+                        
+                        // Also store by name_bib as fallback (in case IDs differ between qualification and final)
+                        const nameKey = `${climber.name.trim().toLowerCase()}_${climber.bib_number}`;
+                        qualificationScoresMap.set(nameKey, qualScore);
+                    });
+                    
+                    console.log('[API] Qualification scores map size:', qualificationScoresByIdMap.size, qualificationScoresMap.size);
+                }
+            }
             
             // Build leaderboard with calculated points
             const leaderboard = climbers.map(climber => {
@@ -2063,7 +2254,7 @@
                     });
                 }
                 
-                return {
+                const entry = {
                     id: climber.id,
                     rank: 0, // Will be calculated after sorting
                     name: climber.name,
@@ -2072,6 +2263,46 @@
                     scores: boulderScores,
                     totalScore: parseFloat(totalScore.toFixed(1))
                 };
+                
+                // Add qualification score if this is final round
+                if (isFinalRound) {
+                    // Try to find by ID first (most reliable - if climber IDs are same)
+                    let qualScore = qualificationScoresByIdMap.get(climber.id);
+                    
+                    // If not found by ID, try by name_bib (fallback - needed when climbers are copied for final)
+                    if (qualScore === undefined && qualificationScoresMap.size > 0) {
+                        // Normalize name: trim and lowercase for comparison
+                        const normalizedName = climber.name.trim().toLowerCase();
+                        const nameKey = `${normalizedName}_${climber.bib_number}`;
+                        qualScore = qualificationScoresMap.get(nameKey);
+                        
+                        // Also try with just name (in case bib doesn't match)
+                        if (qualScore === undefined) {
+                            // Try to find by name only (check all entries with same name)
+                            for (const [key, score] of qualificationScoresMap.entries()) {
+                                if (key.startsWith(normalizedName + '_')) {
+                                    qualScore = score;
+                                    console.log('[API] Found qualification score by name match:', climber.name, 'using key:', key);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    
+                    if (qualScore !== undefined && qualScore !== null) {
+                        entry.qualification_score = qualScore;
+                        entry.qualification_totalScore = qualScore;
+                        console.log('[API] ✓ Added qualification score for climber:', climber.name, 'bib:', climber.bib_number, 'score:', qualScore);
+                    } else {
+                        console.log('[API] ✗ No qualification score found for climber:', climber.name, 'bib:', climber.bib_number, 'ID:', climber.id);
+                        // Debug: show available keys
+                        if (qualificationScoresMap.size > 0) {
+                            console.log('[API] Available qualification score keys:', Array.from(qualificationScoresMap.keys()).slice(0, 5));
+                        }
+                    }
+                }
+                
+                return entry;
             });
             
             // Sort by totalScore DESC (highest first)
@@ -2259,6 +2490,7 @@
                 competition_id: qualificationId,
                 action: 'final_generated'
             });
+            await flushRealtimeEvents();
             
             res.json({
                 success: true,
@@ -2535,7 +2767,31 @@
             console.log('[SOCKET] Emitting score-updated event:', socketData);
             io.emit('score-updated', socketData);
 
+            // Bridge score achievements to Broadcast Stage flash banner
+            if (req.body.action === 'top' && (score.reached_top === 1 || score.reached_top === true)) {
+                io.emit('broadcast:flash-event', {
+                    discipline: 'boulder',
+                    type: 'TOP',
+                    competitionId: parseInt(competitionId),
+                    climberId: parseInt(climberId),
+                    routeNumber: parseInt(boulderNumber),
+                    attempts: score.top_attempt || score.attempts || 1,
+                    timestamp: Date.now()
+                });
+            } else if (req.body.action === 'zone' && (score.reached_zone === 1 || score.reached_zone === true)) {
+                io.emit('broadcast:flash-event', {
+                    discipline: 'boulder',
+                    type: 'ZONE',
+                    competitionId: parseInt(competitionId),
+                    climberId: parseInt(climberId),
+                    routeNumber: parseInt(boulderNumber),
+                    attempts: score.zone_attempt || score.attempts || 1,
+                    timestamp: Date.now()
+                });
+            }
+
             // Return the updated score from transaction
+            await flushRealtimeEvents();
             res.json(score);
         } catch (error) {
             logError(error, 'Update boulder score', {
@@ -3058,7 +3314,7 @@
                 
                 if (!score) {
                     return {
-                        id: climber.id,
+                        id: null,
                         climber_id: climber.id,
                         name: climber.name,
                         bib_number: climber.bib_number,
@@ -3069,7 +3325,8 @@
                         lane_b_status: 'VALID',
                         total_time: null,
                         status: 'INVALID',
-                        rank: null
+                        rank: null,
+                        is_finalized: false
                     };
                 }
                 
@@ -3086,7 +3343,8 @@
                     total_time: score.total_time ? parseFloat(score.total_time) : null,
                     totalTime: score.total_time ? parseFloat(score.total_time) : null, // Alias for rankQualificationScores
                     status: score.status,
-                    rank: score.rank
+                    rank: score.rank,
+                    is_finalized: score.is_finalized === 1 || score.is_finalized === true || false
                 };
             });
             
@@ -3219,6 +3477,7 @@
                 speed_competition_id: parseInt(req.params.id),
                 climber_id: parseInt(req.params.climberId)
             });
+            await flushRealtimeEvents();
             
             // Get updated score
             const [updated] = await pool.execute(
@@ -3333,6 +3592,7 @@
                 speed_competition_id: parseInt(req.params.id),
                 climber_id: parseInt(req.params.climberId)
             });
+            await flushRealtimeEvents();
             
             // Get updated score
             const [updated] = await pool.execute(
@@ -3860,6 +4120,7 @@
                 speed_competition_id: parseInt(req.params.id),
                 match_id: parseInt(req.params.matchId)
             });
+            await flushRealtimeEvents();
             
             // Get updated match
             const [updated] = await pool.execute(
@@ -4048,6 +4309,7 @@
                 speed_competition_id: parseInt(req.params.id),
                 match_id: parseInt(req.params.matchId)
             });
+            await flushRealtimeEvents();
             
             // Get updated match with all details
             const [updated] = await pool.execute(
@@ -4080,18 +4342,12 @@
     // APPEALS MANAGEMENT - Unlock/Edit Finalized Scores
     // ============================================
 
-    // Unlock score for editing (SUPER_ADMIN/CHIEF_JUDGE only)
+    // Unlock score for editing (All authenticated users)
     app.post('/api/scores/unlock', requireAuth, validate(unlockScoreSchema), async (req, res) => {
         try {
             const userId = req.session.userId;
             if (!userId) {
                 return res.status(401).json({ error: 'Unauthorized' });
-            }
-            
-            // Check if user has appeal permission
-            const hasPermission = await hasAppealPermission(pool, userId);
-            if (!hasPermission) {
-                return res.status(403).json({ error: 'Only SUPER_ADMIN or CHIEF_JUDGE can unlock scores' });
             }
             
             const { reason, entity_type, entity_id } = req.body;
@@ -4101,7 +4357,7 @@
             // Unlock based on entity type
             let unlockResult;
             if (entity_type === 'boulder_score') {
-                // Unlock boulder score
+                // Reset boulder score (set all values to 0/default)
                 const [scores] = await pool.execute(
                     'SELECT * FROM scores WHERE id = ?',
                     [entity_id]
@@ -4111,16 +4367,35 @@
                     return res.status(404).json({ error: 'Score not found' });
                 }
                 
-                if (!scores[0].is_finalized && !scores[0].is_locked) {
-                    return res.status(400).json({ error: 'Score is not locked or finalized' });
+                // Check if score is finalized
+                if (!scores[0].is_finalized) {
+                    return res.status(400).json({ error: 'Score is not finalized' });
                 }
                 
+                // Reset all score values to 0/default and unlock
                 await pool.execute(
-                    'UPDATE scores SET is_finalized = FALSE, is_locked = FALSE WHERE id = ?',
+                    'UPDATE scores SET attempts = 0, reached_zone = FALSE, reached_top = FALSE, zone_attempt = NULL, top_attempt = NULL, is_finalized = FALSE, is_disqualified = FALSE WHERE id = ?',
                     [entity_id]
                 );
                 
-                unlockResult = { entity_type: 'boulder_score', entity_id, unlocked: true };
+                // Get updated score to emit socket event
+                const [updatedScores] = await pool.execute('SELECT * FROM scores WHERE id = ?', [entity_id]);
+                if (updatedScores.length > 0) {
+                    const socketData = {
+                        competition_id: updatedScores[0].competition_id,
+                        climber_id: updatedScores[0].climber_id,
+                        boulder_number: updatedScores[0].boulder_number,
+                        score: updatedScores[0]
+                    };
+                    io.emit('score-updated', socketData);
+                    
+                    // Invalidate cache
+                    invalidateCache(`cache:score:${updatedScores[0].competition_id}:${updatedScores[0].climber_id}:${updatedScores[0].boulder_number}`);
+                    invalidateCache(`cache:leaderboard:${updatedScores[0].competition_id}`);
+                    invalidateCache(`cache:batch_scores:${updatedScores[0].competition_id}:*`);
+                }
+                
+                unlockResult = { entity_type: 'boulder_score', entity_id, reset: true };
                 
             } else if (entity_type === 'speed_qualification') {
                 // Unlock speed qualification score
@@ -4184,9 +4459,14 @@
                 userAgent
             });
             
+            const successMessage = unlockResult.entity_type === 'boulder_score' 
+                ? 'Score berhasil direset. Semua nilai dikembalikan ke 0.'
+                : 'Score unlocked successfully. You can now edit it.';
+            
+            await flushRealtimeEvents();
             res.json({
                 success: true,
-                message: 'Score unlocked successfully. You can now edit it.',
+                message: successMessage,
                 ...unlockResult
             });
         } catch (error) {
@@ -4385,6 +4665,7 @@
                 competition_id: parseInt(req.params.id),
                 recalculated: true
             });
+            await flushRealtimeEvents();
             
             res.json({
                 success: true,
@@ -4493,49 +4774,94 @@
                 const matches = [];
                 
                 // Generate bracket based on topCount
-                // Speed Classic Seeding: Top vs Bottom (1 vs 8, 2 vs 7, 3 vs 6, 4 vs 5)
+                // Speed Classic Seeding (FPTI/IFSC Standard):
+                // - Seed #1 dan #2 harus di sisi berbeda agar hanya bertemu di Final
+                // - Upper Bracket: #1 vs #8, #4 vs #5
+                // - Lower Bracket: #3 vs #6, #2 vs #7
+                // - BYE selalu diberikan ke Seed #1 jika peserta < 8
                 if (topCount === 8) {
-                    // Quarter Finals (4 matches) - Top vs Bottom Seeding
-                    // Match 1: Rank 1 (Lane A) vs Rank 8 (Lane B)
+                    // Quarter Finals (4 matches) - Standard Tournament Seeding
+                    // Match 1: Seed #1 vs Seed #8 (atau BYE jika < 8) - Upper Bracket Top
                     if (qualification.length >= 8) {
                         matches.push({ stage: 'Quarter Final', climber_a: qualification[0], climber_b: qualification[7], order: 1 });
                     } else if (qualification.length >= 1) {
-                        // BYE: Rank 1 advances automatically
+                        // BYE: Seed #1 (Rank 1) advances automatically - HARUS Seed #1 yang dapat BYE
                         matches.push({ stage: 'Quarter Final', climber_a: qualification[0], climber_b: null, order: 1, is_bye: true });
                     }
                     
-                    // Match 2: Rank 2 (Lane A) vs Rank 7 (Lane B)
-                    if (qualification.length >= 7) {
-                        matches.push({ stage: 'Quarter Final', climber_a: qualification[1], climber_b: qualification[6], order: 2 });
-                    } else if (qualification.length >= 2) {
-                        // BYE: Rank 2 advances automatically
-                        matches.push({ stage: 'Quarter Final', climber_a: qualification[1], climber_b: null, order: 2, is_bye: true });
+                    // Match 2: Seed #4 vs Seed #5 - Upper Bracket Bottom
+                    if (qualification.length >= 5) {
+                        matches.push({ stage: 'Quarter Final', climber_a: qualification[3], climber_b: qualification[4], order: 2 });
+                    } else if (qualification.length >= 4) {
+                        // Jika hanya 4 peserta, Seed #4 dapat BYE (tapi ini jarang, biasanya minimal 5)
+                        matches.push({ stage: 'Quarter Final', climber_a: qualification[3], climber_b: null, order: 2, is_bye: true });
                     }
                     
-                    // Match 3: Rank 3 (Lane A) vs Rank 6 (Lane B)
+                    // Match 3: Seed #3 vs Seed #6 - Lower Bracket Top
                     if (qualification.length >= 6) {
                         matches.push({ stage: 'Quarter Final', climber_a: qualification[2], climber_b: qualification[5], order: 3 });
                     } else if (qualification.length >= 3) {
-                        // BYE: Rank 3 advances automatically
+                        // Jika hanya 3 peserta, Seed #3 dapat BYE
                         matches.push({ stage: 'Quarter Final', climber_a: qualification[2], climber_b: null, order: 3, is_bye: true });
                     }
                     
-                    // Match 4: Rank 4 (Lane A) vs Rank 5 (Lane B)
-                    if (qualification.length >= 5) {
-                        matches.push({ stage: 'Quarter Final', climber_a: qualification[3], climber_b: qualification[4], order: 4 });
-                    } else if (qualification.length >= 4) {
-                        // BYE: Rank 4 advances automatically
-                        matches.push({ stage: 'Quarter Final', climber_a: qualification[3], climber_b: null, order: 4, is_bye: true });
+                    // Match 4: Seed #2 vs Seed #7 - Lower Bracket Bottom
+                    // PENTING: Seed #2 TIDAK boleh dapat BYE jika ada Seed #1
+                    // Seed #2 HARUS bertanding (kecuali hanya ada 1-2 peserta total)
+                    if (qualification.length >= 7) {
+                        matches.push({ stage: 'Quarter Final', climber_a: qualification[1], climber_b: qualification[6], order: 4 });
+                    } else if (qualification.length >= 2) {
+                        // Hanya jika peserta < 7, Seed #2 bisa dapat BYE (tapi ini sangat jarang)
+                        // Untuk 7 peserta normal: Seed #1 dapat BYE, Seed #2 vs Seed #7
+                        if (qualification.length === 2) {
+                            // Hanya 2 peserta: Seed #2 dapat BYE
+                            matches.push({ stage: 'Quarter Final', climber_a: qualification[1], climber_b: null, order: 4, is_bye: true });
+                        } else {
+                            // 3-6 peserta: Seed #2 harus bertanding dengan seed terendah yang tersedia
+                            const opponentIndex = qualification.length - 1; // Seed terendah
+                            matches.push({ stage: 'Quarter Final', climber_a: qualification[1], climber_b: qualification[opponentIndex], order: 4 });
+                        }
                     }
+                    
+                    // Logika BYE yang benar untuk 7 peserta (paling umum):
+                    // - Match 1: Seed #1 vs BYE ✓
+                    // - Match 2: Seed #4 vs Seed #5 ✓
+                    // - Match 3: Seed #3 vs Seed #6 ✓
+                    // - Match 4: Seed #2 vs Seed #7 ✓
+                    // Dengan ini, Seed #1 dan Seed #2 baru bertemu di Final
                 } else if (topCount === 16) {
-                    // Round of 16 (8 matches)
-                    for (let i = 0; i < 8; i++) {
-                        matches.push({
-                            stage: 'Round of 16',
-                            climber_a: qualification[i],
-                            climber_b: qualification[15 - i],
-                            order: i + 1
-                        });
+                    // Round of 16 (8 matches) - Mirror Seeding Pattern
+                    // Pattern: 1 vs 16, 8 vs 9, 5 vs 12, 4 vs 13, 3 vs 14, 6 vs 11, 7 vs 10, 2 vs 15
+                    const seedingPairs = [
+                        [0, 15],   // 1 vs 16
+                        [7, 8],    // 8 vs 9
+                        [4, 11],   // 5 vs 12
+                        [3, 12],   // 4 vs 13
+                        [2, 13],   // 3 vs 14
+                        [5, 10],   // 6 vs 11
+                        [6, 9],    // 7 vs 10
+                        [1, 14]    // 2 vs 15
+                    ];
+                    
+                    for (let i = 0; i < seedingPairs.length; i++) {
+                        const [indexA, indexB] = seedingPairs[i];
+                        if (qualification.length > indexA && qualification.length > indexB) {
+                            matches.push({
+                                stage: 'Round of 16',
+                                climber_a: qualification[indexA],
+                                climber_b: qualification[indexB],
+                                order: i + 1
+                            });
+                        } else if (qualification.length > indexA) {
+                            // BYE: Higher seed (lower index) gets BYE
+                            matches.push({
+                                stage: 'Round of 16',
+                                climber_a: qualification[indexA],
+                                climber_b: null,
+                                order: i + 1,
+                                is_bye: true
+                            });
+                        }
                     }
                 } else {
                     throw new Error('topCount must be 8 or 16');
@@ -4601,6 +4927,7 @@
                 speed_competition_id: parseInt(req.params.id),
                 action: 'bracket_generated'
             });
+            await flushRealtimeEvents();
             
             res.json({
                 success: true,
@@ -4832,6 +5159,7 @@
                 speed_competition_id: parseInt(req.params.id),
                 action: 'next_round_generated'
             });
+            await flushRealtimeEvents();
             
             res.json({
                 success: true,
@@ -5132,6 +5460,17 @@
         }
     });
 
+    app.get('/simwall.jpg', (req, res) => {
+        const simwallPath = path.join(__dirname, 'public', 'simwall.jpg');
+        if (fs.existsSync(simwallPath)) {
+            res.type('image/jpeg');
+            res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
+            res.sendFile(simwallPath);
+        } else {
+            res.status(404).send('Image not found');
+        }
+    });
+
     // Favicon route - Ensure favicon is accessible
     app.get('/favicon.ico', (req, res) => {
         const faviconPath = path.join(__dirname, 'public', 'favicon.ico');
@@ -5158,6 +5497,578 @@
             res.sendFile(manifestPath);
         } else {
             res.status(404).send('Manifest not found');
+        }
+    });
+
+    // ============================================
+    // BROADCAST CONTROL & SPONSOR API
+    // ============================================
+    let stageState = {
+        activeCategory: 'speed', // 'speed' | 'boulder'
+        competitionId: null,
+        speedRound: 'qualification', // 'qualification' | 'finals'
+        layoutMode: 'frame-leaderboard', // 'single' | 'frame-leaderboard' | 'observation' | 'split-2' | 'split-3' | 'split-4' | 'pip-leaderboard'
+        splitRoutes: [1, 2, 3, 4],
+        boulderFormat: 'rotation-single', // 'rotation-single' (Final bergantian) | 'concurrent' (Multi-wall serentak)
+        boulderFocusMode: 'route', // 'route' | 'climber'
+        boulderFocusRoute: 1,
+        boulderFocusClimberId: null,
+        boulderRotation: {
+            roundPhase: 'climbing', // 'observation' | 'climbing' | 'changeover' | 'hold' | 'official'
+            routeAssignments: { 1: null, 2: null, 3: null, 4: null }
+        },
+        branding: {
+            kicker: 'Sirkuit',
+            eventTitle: 'Panjat Tebing',
+            eventSubtitle: 'Solo Raya 2026',
+            channelName: 'Solo Raya Climbing',
+            categoryBanner: '',
+            roundBadge: '',
+            headerLogos: ['/logo.jpeg']
+        },
+        layers: {
+            headerBar: { visible: true },
+            lowerThird: { visible: true },
+            athleteIntro: { visible: false },
+            timer: { visible: true, position: 'top-right' },
+            leaderboard: { visible: false },
+            startList: { visible: false, title: 'OFFICIAL START LIST', routeFilter: 0 },
+            podium: { visible: false, title: 'OFFICIAL PODIUM', subtitle: 'JUARA KEJUARAAN RESMI' },
+            splitHud: { visible: false, maskEmptySlots: true },
+            sponsorBug: { visible: true, position: 'top-left', rotationSeconds: 18, pinnedSponsorId: null },
+            sponsorShowcase: {
+                visible: false,
+                mode: 'slate', // 'slate' | 'strip' | 'partner-loop'
+                heading: 'DIDUKUNG OLEH SPONSOR & MITRA RESMI',
+                subheading: 'Terima kasih atas dukungan penuh bagi panjat tebing Indonesia',
+                columns: 3,
+                rotateSeconds: 8,
+                accent: 'cobalt', // 'cobalt' | 'dark' | 'light'
+                showQrNote: '',
+                autoCycle: true
+            },
+            introSlate: {
+                visible: false,
+                durationSec: 12,
+                theme: 'cobalt-rush', // 'cobalt-rush' | 'championship-gold' | 'midnight-neon' | 'clean-studio'
+                eyebrow: 'SIRKUIT PANJAT TEBING',
+                headline: 'SOLO RAYA 2026',
+                subheadline: 'GRAND FINAL — BOULDER & SPEED CHAMPIONSHIP',
+                venue: 'FPTI KARANGANYAR • JAWA TENGAH',
+                dateLabel: 'LIVE STREAMING RESMI',
+                ctaBadge: 'PERTANDINGAN SEGERA DIMULAI',
+                showLogos: true,
+                showSponsors: true
+            },
+            ticker: { visible: false, text: 'SIRKUIT PANJAT TEBING SOLO RAYA 2026 — LIVE STREAMING RESMI', showSponsors: true },
+            bumper: { visible: false, title: 'SEGERA DIMULAI', subtitle: 'Sirkuit Panjat Tebing Solo Raya 2026', countdownEndTime: null, showSponsors: true },
+            replay: { active: false, mode: 'replay', label: 'REPLAY', sublabel: '', metricLabel: '', speedLabel: 'SLOW-MO', savedPath: '', clipTimestamp: null, durationSec: 0, recapCurrent: 0, recapTotal: 0 }
+        },
+        stinger: {
+            nonce: 0,
+            style: 'diagonal-wipe', // 'diagonal-wipe' | 'shutter-split' | 'peak-reveal' | 'kinetic-slam'
+            label: 'SIRKUIT PANJAT TEBING SOLO RAYA 2026',
+            sublabel: 'LIVE BROADCAST',
+            accent: 'cobalt', // 'cobalt' | 'crimson' | 'gold' | 'emerald'
+            speed: 'normal', // 'fast' | 'normal' | 'cinematic'
+            autoOnLayout: true,
+            mode: 'wipe'
+        },
+        obsSettings: {
+            host: 'ws://127.0.0.1:4455',
+            liveScene: 'Live',
+            split2Scene: 'Boulder 2-Split',
+            split4Scene: 'Boulder 4-Split',
+            replayScene: 'Instant Replay',
+            replayInputName: 'Replay Media',
+            autoClipOnTop: false,
+            autoClipOnSpeedFinish: false
+        }
+    };
+
+    const pendingDbWrites = new Set();
+
+    function persistSettingToDb(key, obj) {
+        const task = pool.execute(
+            `INSERT INTO broadcast_settings (setting_key, setting_value)
+             VALUES (?, ?)
+             ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+            [key, JSON.stringify(obj)]
+        ).catch((err) => console.warn(`[DB] Failed persisting ${key}:`, err.message));
+        pendingDbWrites.add(task);
+        task.finally(() => pendingDbWrites.delete(task));
+        return task;
+    }
+
+    async function flushPendingSideEffects() {
+        if (pendingDbWrites.size > 0) {
+            await Promise.allSettled([...pendingDbWrites]);
+        }
+        await flushRealtimeEvents();
+    }
+
+    function persistBrandingToDb(branding) {
+        persistSettingToDb('branding', branding);
+    }
+
+    function mergeBroadcastState(patch) {
+        if (!patch || typeof patch !== 'object') return stageState;
+        const next = { ...stageState };
+        const scalarKeys = [
+            'activeCategory', 'competitionId', 'speedRound', 'layoutMode',
+            'boulderFormat', 'boulderFocusMode', 'boulderFocusRoute', 'boulderFocusClimberId'
+        ];
+        for (const key of scalarKeys) {
+            if (patch[key] !== undefined) next[key] = patch[key];
+        }
+        if (Array.isArray(patch.splitRoutes) && patch.splitRoutes.length > 0) {
+            next.splitRoutes = patch.splitRoutes.slice(0, 4).map(r => Math.max(1, parseInt(r, 10) || 1));
+        }
+        if (patch.boulderRotation && typeof patch.boulderRotation === 'object') {
+            next.boulderRotation = {
+                ...stageState.boulderRotation,
+                ...patch.boulderRotation,
+                routeAssignments: {
+                    ...(stageState.boulderRotation?.routeAssignments || { 1: null, 2: null, 3: null, 4: null }),
+                    ...(patch.boulderRotation.routeAssignments || {})
+                }
+            };
+        }
+        if (patch.branding && typeof patch.branding === 'object') {
+            const mergedBranding = { ...stageState.branding, ...patch.branding };
+            if (Array.isArray(patch.branding.headerLogos)) {
+                mergedBranding.headerLogos = patch.branding.headerLogos
+                    .filter((u) => typeof u === 'string' && u.trim())
+                    .slice(0, 4);
+            }
+            next.branding = mergedBranding;
+            if (!patch.skipPresetPersist) persistBrandingToDb(mergedBranding);
+        }
+        if (patch.layers && typeof patch.layers === 'object') {
+            next.layers = { ...stageState.layers };
+            for (const layerKey of Object.keys(stageState.layers)) {
+                if (patch.layers[layerKey] && typeof patch.layers[layerKey] === 'object') {
+                    next.layers[layerKey] = {
+                        ...stageState.layers[layerKey],
+                        ...patch.layers[layerKey]
+                    };
+                }
+            }
+        }
+        if (patch.stinger && typeof patch.stinger === 'object') {
+            next.stinger = { ...stageState.stinger, ...patch.stinger };
+        }
+        if (patch._triggerStinger && typeof patch._triggerStinger === 'object') {
+            const st = patch._triggerStinger;
+            next.stinger = {
+                ...next.stinger,
+                nonce: (next.stinger?.nonce || 0) + 1,
+                style: st.style || next.stinger?.style || 'diagonal-wipe',
+                label: st.label || next.stinger?.label,
+                sublabel: st.sublabel ?? next.stinger?.sublabel,
+                accent: st.accent || next.stinger?.accent,
+                speed: st.speed || next.stinger?.speed || 'normal',
+                mode: st.mode || next.stinger?.mode || 'wipe'
+            };
+        }
+        if (patch.obsSettings && typeof patch.obsSettings === 'object') {
+            next.obsSettings = { ...stageState.obsSettings, ...patch.obsSettings };
+        }
+        stageState = next;
+        if (
+            !patch.skipPresetPersist &&
+            (patch.layers?.introSlate || patch.layers?.sponsorShowcase || patch.stinger || patch.boulderFormat)
+        ) {
+            const { nonce: _omitNonce, ...stingerPrefs } = next.stinger || {};
+            const { visible: _omitIntroVis, ...introPrefs } = next.layers?.introSlate || {};
+            const { visible: _omitSponsorVis, ...sponsorPrefs } = next.layers?.sponsorShowcase || {};
+            persistSettingToDb('presets', {
+                boulderFormat: next.boulderFormat,
+                stinger: stingerPrefs,
+                layers: { introSlate: introPrefs, sponsorShowcase: sponsorPrefs }
+            });
+        }
+        return stageState;
+    }
+
+    function broadcastStageState() {
+        persistSettingToDb('stage_state', stageState);
+        io.emit('broadcast-state', stageState);
+        return flushPendingSideEffects();
+    }
+
+    app.get('/api/health', async (req, res) => {
+        try {
+            await ensureInitialized();
+            await pool.execute('SELECT 1 AS ok');
+            res.json({
+                ok: true,
+                db: isPostgres ? 'postgres' : 'mysql',
+                realtimeEnabled: isSupabaseRealtimeEnabled(),
+                storage: useSupabaseStorage ? 'supabase' : 'local',
+                vercel: IS_VERCEL
+            });
+        } catch (err) {
+            res.status(500).json({ ok: false, error: err.message });
+        }
+    });
+
+    app.get('/api/config/realtime', (req, res) => {
+        res.json({
+            realtimeEnabled: isSupabaseRealtimeEnabled(),
+            supabaseUrl: supabaseUrl || '',
+            supabaseAnonKey: process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || ''
+        });
+    });
+
+    app.get('/api/broadcast/state', async (req, res) => {
+        await ensureInitialized();
+        if (IS_VERCEL) await hydrateStageAndBoulderFromDb();
+        res.json(stageState);
+    });
+
+    app.post('/api/broadcast/state', requireAuth, async (req, res) => {
+        await ensureInitialized();
+        if (IS_VERCEL) await hydrateStageAndBoulderFromDb();
+        const updated = mergeBroadcastState(req.body);
+        await broadcastStageState();
+        res.json(updated);
+    });
+
+    app.get('/api/timer/boulder/state', async (req, res) => {
+        await ensureInitialized();
+        if (IS_VERCEL) await hydrateStageAndBoulderFromDb();
+        res.json(getComputedBoulderState());
+    });
+
+    app.post('/api/broadcast/action', async (req, res) => {
+        try {
+            await ensureInitialized();
+            if (IS_VERCEL) await hydrateStageAndBoulderFromDb();
+            const { event, payload = {} } = req.body || {};
+            if (!event) return res.status(400).json({ error: 'event is required' });
+
+            // Protect admin broadcast/timer mutations in production serverless; keep open only if session exists or read/ping
+            const publicEvents = [];
+            if (!publicEvents.includes(event) && (!req.session || !req.session.userId)) {
+                return res.status(401).json({ error: 'Unauthorized' });
+            }
+
+            if (event === 'broadcast:update') {
+                mergeBroadcastState(payload);
+                await broadcastStageState();
+                return res.json({ ok: true, state: stageState });
+            }
+            if (event === 'broadcast:toggle-layer') {
+                if (payload?.layer && stageState.layers[payload.layer]) {
+                    const currentLayer = stageState.layers[payload.layer];
+                    const nextVisible = payload.visible !== undefined ? Boolean(payload.visible) : !currentLayer.visible;
+                    mergeBroadcastState({ layers: { [payload.layer]: { visible: nextVisible } } });
+                    await broadcastStageState();
+                }
+                return res.json({ ok: true, state: stageState });
+            }
+            if (event === 'broadcast:trigger-stinger') {
+                mergeBroadcastState({
+                    stinger: {
+                        nonce: (stageState.stinger?.nonce || 0) + 1,
+                        style: payload.style || stageState.stinger.style || 'diagonal-wipe',
+                        label: payload.label || stageState.stinger.label,
+                        sublabel: payload.sublabel ?? stageState.stinger.sublabel,
+                        accent: payload.accent || stageState.stinger.accent,
+                        speed: payload.speed || stageState.stinger.speed || 'normal',
+                        mode: payload.mode || stageState.stinger.mode
+                    }
+                });
+                await publishRealtimeEvent('/', 'broadcast:stinger', stageState.stinger);
+                await broadcastStageState();
+                return res.json({ ok: true, stinger: stageState.stinger });
+            }
+            if (event === 'broadcast:trigger-replay') {
+                mergeBroadcastState({
+                    layers: {
+                        replay: {
+                            active: payload.active !== undefined ? Boolean(payload.active) : !stageState.layers.replay.active,
+                            mode: payload.mode || stageState.layers.replay.mode || 'replay',
+                            label: payload.label || (payload.mode === 'highlight' ? 'HIGHLIGHT' : 'REPLAY'),
+                            sublabel: payload.sublabel ?? stageState.layers.replay.sublabel,
+                            metricLabel: payload.metricLabel ?? '',
+                            speedLabel: payload.speedLabel || 'SLOW-MO',
+                            savedPath: payload.savedPath ?? stageState.layers.replay.savedPath,
+                            clipTimestamp: payload.clipTimestamp || Date.now(),
+                            recapCurrent: payload.recapCurrent || 0,
+                            recapTotal: payload.recapTotal || 0
+                        }
+                    }
+                });
+                await broadcastStageState();
+                return res.json({ ok: true, state: stageState });
+            }
+            if (event === 'broadcast:flash-event') {
+                const enriched = { ...(payload || {}), timestamp: payload?.timestamp || Date.now() };
+                await publishRealtimeEvent('/', 'broadcast:flash-event', enriched);
+                return res.json({ ok: true });
+            }
+            if (event === 'broadcast:timer-preset') {
+                const nextTimer = applyBoulderTimerCommand(payload);
+                await flushPendingSideEffects();
+                return res.json({ ok: true, timer: nextTimer, state: stageState });
+            }
+            if (event.startsWith('boulder:')) {
+                const cmd = event.slice('boulder:'.length);
+                const nextTimer = applyBoulderTimerCommand({ action: cmd, config: payload });
+                await flushPendingSideEffects();
+                return res.json({ ok: true, timer: nextTimer });
+            }
+
+            return res.status(400).json({ error: `Unsupported action event: ${event}` });
+        } catch (error) {
+            logError(error, 'Broadcast action');
+            res.status(500).json({ error: 'Failed executing broadcast action' });
+        }
+    });
+
+    app.get('/api/broadcast/sponsors', async (req, res) => {
+        try {
+            await ensureInitialized();
+            const activeOnly = req.query.active === 'true';
+            const sql = activeOnly
+                ? 'SELECT * FROM broadcast_sponsors WHERE is_active = TRUE ORDER BY display_order ASC, id ASC'
+                : 'SELECT * FROM broadcast_sponsors ORDER BY display_order ASC, id ASC';
+            const [rows] = await pool.execute(sql);
+            res.json(rows);
+        } catch (error) {
+            logError(error, 'Fetch broadcast sponsors');
+            res.status(500).json({ error: 'Failed to fetch sponsors' });
+        }
+    });
+
+    app.post('/api/broadcast/sponsors', requireAuth, upload.single('logo'), async (req, res) => {
+        try {
+            const name = (req.body.name || '').trim();
+            if (!name) {
+                return res.status(400).json({ error: 'Sponsor name is required' });
+            }
+
+            let logoUrl = (req.body.logo_url || '').trim();
+            if (req.file) {
+                logoUrl = await saveUploadedImage(req.file, uploadsDir);
+            }
+            if (!logoUrl) {
+                return res.status(400).json({ error: 'Sponsor logo image or logo_url is required' });
+            }
+
+            const tagline = req.body.tagline ? String(req.body.tagline).trim().slice(0, 255) : null;
+            const placement = ['bug', 'ticker', 'bumper', 'all'].includes(req.body.placement) ? req.body.placement : 'all';
+            const tier = ['title', 'official', 'partner'].includes(req.body.tier) ? req.body.tier : 'partner';
+            const displayOrder = parseInt(req.body.display_order, 10) || 0;
+            const isActive = !(req.body.is_active === 'false' || req.body.is_active === false || req.body.is_active === '0');
+
+            const [result] = await pool.execute(
+                `INSERT INTO broadcast_sponsors (name, tagline, logo_url, placement, tier, display_order, is_active)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                [name, tagline, logoUrl, placement, tier, displayOrder, isActive]
+            );
+            const [rows] = await pool.execute('SELECT * FROM broadcast_sponsors WHERE id = ?', [result.insertId]);
+            io.emit('broadcast-sponsors-updated', { action: 'created', id: result.insertId });
+            await flushRealtimeEvents();
+            res.status(201).json(rows[0]);
+        } catch (error) {
+            logError(error, 'Create broadcast sponsor');
+            res.status(500).json({ error: 'Failed to create sponsor' });
+        }
+    });
+
+    app.put('/api/broadcast/sponsors/:id', requireAuth, upload.single('logo'), async (req, res) => {
+        try {
+            const id = parseInt(req.params.id, 10);
+            if (!id) return res.status(400).json({ error: 'Invalid sponsor ID' });
+
+            const [existingRows] = await pool.execute('SELECT * FROM broadcast_sponsors WHERE id = ?', [id]);
+            if (existingRows.length === 0) {
+                return res.status(404).json({ error: 'Sponsor not found' });
+            }
+            const existing = existingRows[0];
+
+            const name = req.body.name !== undefined ? String(req.body.name).trim() : existing.name;
+            if (!name) return res.status(400).json({ error: 'Sponsor name is required' });
+
+            let logoUrl = existing.logo_url;
+            if (req.file) {
+                if (existing.logo_url) {
+                    await deleteStoredFile(existing.logo_url, path.join(__dirname, 'public'));
+                }
+                logoUrl = await saveUploadedImage(req.file, uploadsDir);
+            } else if (req.body.logo_url !== undefined && String(req.body.logo_url).trim()) {
+                logoUrl = String(req.body.logo_url).trim();
+            }
+
+            const tagline = req.body.tagline !== undefined
+                ? (String(req.body.tagline).trim() || null)
+                : existing.tagline;
+            const placement = req.body.placement && ['bug', 'ticker', 'bumper', 'all'].includes(req.body.placement)
+                ? req.body.placement
+                : existing.placement;
+            const tier = req.body.tier && ['title', 'official', 'partner'].includes(req.body.tier)
+                ? req.body.tier
+                : existing.tier;
+            const displayOrder = req.body.display_order !== undefined
+                ? (parseInt(req.body.display_order, 10) || 0)
+                : existing.display_order;
+            const isActive = req.body.is_active !== undefined
+                ? !(req.body.is_active === 'false' || req.body.is_active === false || req.body.is_active === '0' || req.body.is_active === 0)
+                : Boolean(existing.is_active);
+
+            await pool.execute(
+                `UPDATE broadcast_sponsors
+                 SET name = ?, tagline = ?, logo_url = ?, placement = ?, tier = ?, display_order = ?, is_active = ?
+                 WHERE id = ?`,
+                [name, tagline, logoUrl, placement, tier, displayOrder, isActive, id]
+            );
+            const [rows] = await pool.execute('SELECT * FROM broadcast_sponsors WHERE id = ?', [id]);
+            io.emit('broadcast-sponsors-updated', { action: 'updated', id });
+            await flushRealtimeEvents();
+            res.json(rows[0]);
+        } catch (error) {
+            logError(error, 'Update broadcast sponsor');
+            res.status(500).json({ error: 'Failed to update sponsor' });
+        }
+    });
+
+    app.delete('/api/broadcast/sponsors/:id', requireAuth, async (req, res) => {
+        try {
+            const id = parseInt(req.params.id, 10);
+            if (!id) return res.status(400).json({ error: 'Invalid sponsor ID' });
+
+            const [existingRows] = await pool.execute('SELECT * FROM broadcast_sponsors WHERE id = ?', [id]);
+            if (existingRows.length === 0) {
+                return res.status(404).json({ error: 'Sponsor not found' });
+            }
+            const existing = existingRows[0];
+
+            await pool.execute('DELETE FROM broadcast_sponsors WHERE id = ?', [id]);
+
+            if (existing.logo_url) {
+                await deleteStoredFile(existing.logo_url, path.join(__dirname, 'public'));
+            }
+
+            io.emit('broadcast-sponsors-updated', { action: 'deleted', id });
+            await flushRealtimeEvents();
+            res.json({ message: 'Sponsor deleted' });
+        } catch (error) {
+            logError(error, 'Delete broadcast sponsor');
+            res.status(500).json({ error: 'Failed to delete sponsor' });
+        }
+    });
+
+    app.get('/api/broadcast/highlights', async (req, res) => {
+        try {
+            const compId = req.query.competition_id ? parseInt(req.query.competition_id, 10) : null;
+            const starredOnly = req.query.starred === 'true';
+            const clauses = [];
+            const params = [];
+            if (compId) {
+                clauses.push('competition_id = ?');
+                params.push(compId);
+            }
+            if (starredOnly) {
+                clauses.push('is_starred = TRUE');
+            }
+            const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+            const [rows] = await pool.execute(
+                `SELECT * FROM broadcast_highlights ${where} ORDER BY created_at DESC, id DESC LIMIT 100`,
+                params
+            );
+            res.json(rows);
+        } catch (error) {
+            logError(error, 'Fetch broadcast highlights');
+            res.status(500).json({ error: 'Failed to fetch highlights' });
+        }
+    });
+
+    app.post('/api/broadcast/highlights', requireAuth, async (req, res) => {
+        try {
+            const clipPath = String(req.body.clip_path || '').trim();
+            if (!clipPath) {
+                return res.status(400).json({ error: 'clip_path is required' });
+            }
+            const compId = req.body.competition_id ? parseInt(req.body.competition_id, 10) : null;
+            const category = String(req.body.category || 'boulder').slice(0, 30);
+            const momentType = String(req.body.moment_type || 'HIGHLIGHT').toUpperCase().slice(0, 50);
+            const athleteName = req.body.athlete_name ? String(req.body.athlete_name).trim().slice(0, 255) : null;
+            const routeOrLane = req.body.route_or_lane ? String(req.body.route_or_lane).trim().slice(0, 50) : null;
+            const metricValue = req.body.metric_value ? String(req.body.metric_value).trim().slice(0, 50) : null;
+            const durationSec = Math.max(3, Math.min(60, parseInt(req.body.duration_sec, 10) || 10));
+            const isStarred = req.body.is_starred === true || req.body.is_starred === 'true' || req.body.is_starred === 1;
+
+            const [result] = await pool.execute(
+                `INSERT INTO broadcast_highlights
+                 (competition_id, category, moment_type, athlete_name, route_or_lane, metric_value, clip_path, duration_sec, is_starred)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                [compId, category, momentType, athleteName, routeOrLane, metricValue, clipPath, durationSec, isStarred]
+            );
+            const [rows] = await pool.execute('SELECT * FROM broadcast_highlights WHERE id = ?', [result.insertId]);
+            io.emit('broadcast-highlights-updated', { action: 'created', id: result.insertId });
+            await flushRealtimeEvents();
+            res.status(201).json(rows[0]);
+        } catch (error) {
+            logError(error, 'Create broadcast highlight');
+            res.status(500).json({ error: 'Failed to save highlight clip' });
+        }
+    });
+
+    app.patch('/api/broadcast/highlights/:id', requireAuth, async (req, res) => {
+        try {
+            const id = parseInt(req.params.id, 10);
+            if (!id) return res.status(400).json({ error: 'Invalid highlight ID' });
+
+            const [existingRows] = await pool.execute('SELECT * FROM broadcast_highlights WHERE id = ?', [id]);
+            if (existingRows.length === 0) return res.status(404).json({ error: 'Highlight not found' });
+            const existing = existingRows[0];
+
+            const isStarred = req.body.is_starred !== undefined
+                ? (req.body.is_starred === true || req.body.is_starred === 'true' || req.body.is_starred === 1)
+                : Boolean(existing.is_starred);
+            const momentType = req.body.moment_type !== undefined
+                ? String(req.body.moment_type).toUpperCase().slice(0, 50)
+                : existing.moment_type;
+            const athleteName = req.body.athlete_name !== undefined
+                ? (String(req.body.athlete_name).trim().slice(0, 255) || null)
+                : existing.athlete_name;
+            const routeOrLane = req.body.route_or_lane !== undefined
+                ? (String(req.body.route_or_lane).trim().slice(0, 50) || null)
+                : existing.route_or_lane;
+            const durationSec = req.body.duration_sec !== undefined
+                ? Math.max(3, Math.min(60, parseInt(req.body.duration_sec, 10) || existing.duration_sec))
+                : existing.duration_sec;
+
+            await pool.execute(
+                `UPDATE broadcast_highlights
+                 SET is_starred = ?, moment_type = ?, athlete_name = ?, route_or_lane = ?, duration_sec = ?
+                 WHERE id = ?`,
+                [isStarred, momentType, athleteName, routeOrLane, durationSec, id]
+            );
+            const [rows] = await pool.execute('SELECT * FROM broadcast_highlights WHERE id = ?', [id]);
+            io.emit('broadcast-highlights-updated', { action: 'updated', id });
+            await flushRealtimeEvents();
+            res.json(rows[0]);
+        } catch (error) {
+            logError(error, 'Update broadcast highlight');
+            res.status(500).json({ error: 'Failed to update highlight clip' });
+        }
+    });
+
+    app.delete('/api/broadcast/highlights/:id', requireAuth, async (req, res) => {
+        try {
+            const id = parseInt(req.params.id, 10);
+            if (!id) return res.status(400).json({ error: 'Invalid highlight ID' });
+            await pool.execute('DELETE FROM broadcast_highlights WHERE id = ?', [id]);
+            io.emit('broadcast-highlights-updated', { action: 'deleted', id });
+            await flushRealtimeEvents();
+            res.json({ message: 'Highlight deleted' });
+        } catch (error) {
+            logError(error, 'Delete broadcast highlight');
+            res.status(500).json({ error: 'Failed to delete highlight clip' });
         }
     });
 
@@ -5534,6 +6445,15 @@ app.get('/berita/:id', async (req, res, next) => {
                     const duration = raceState[laneKey].finishTime - raceState[laneKey].startTime;
                     raceState[laneKey].finalDuration = formatDuration(duration);
                     console.log(`[FINISH] Lane ${lane}: ${raceState[laneKey].finalDuration}`);
+
+                    io.emit('broadcast:flash-event', {
+                        discipline: 'speed',
+                        type: 'FINISH',
+                        lane: lane,
+                        athleteName: raceState[laneKey].athleteName || `Lane ${lane}`,
+                        value: raceState[laneKey].finalDuration,
+                        timestamp: Date.now()
+                    });
                     
                     // Check jika kedua lane sudah finish
                     if (raceState.laneA.status === 'FINISHED' && raceState.laneB.status === 'FINISHED') {
@@ -5565,12 +6485,16 @@ app.get('/berita/:id', async (req, res, next) => {
         // Play beepstartspeed.MP3 (countdown audio) - MAJUKAN SEBELUM broadcastState untuk mengurangi delay
         // Kirim timestamp untuk sinkronisasi yang lebih akurat
         const countdownStartTime = Date.now();
+        const audioDuration = 3000; // Durasi audio countdown (3 detik)
+        
+        // Emit play-sound dengan timestamp yang presisi
         io.emit('play-sound', { 
             type: 'countdown-start',
             startTime: countdownStartTime,
-            audioDuration: 3000 // Durasi audio dalam ms (3 detik)
+            audioDuration: audioDuration,
+            timerStartTime: countdownStartTime + audioDuration // Kapan timer harus mulai
         });
-        console.log('[COUNTDOWN] Playing beepstartspeed.MP3 (ADVANCED), startTime:', countdownStartTime);
+        console.log('[COUNTDOWN] Playing beepstartspeed.MP3, startTime:', countdownStartTime, 'timerStartTime:', countdownStartTime + audioDuration);
         
         // Reset timer display ke 00:00.000 selama countdown
         raceState.laneA.finalDuration = '00:00.000';
@@ -5581,19 +6505,17 @@ app.get('/berita/:id', async (req, res, next) => {
         broadcastState();
         console.log('[COUNTDOWN] Starting countdown, timer reset to 00:00.000');
         
-        // Set global start time setelah audio selesai (3000ms = 3 detik)
-        // Timer TIDAK mulai sebelum countdown audio selesai
-        // Gunakan waktu yang lebih akurat dengan mempertimbangkan network delay
+        // Set global start time setelah audio selesai
+        // Gunakan waktu yang sudah dihitung sebelumnya untuk sinkronisasi yang lebih akurat
+        const scheduledTimerStart = countdownStartTime + audioDuration;
+        
         setTimeout(() => {
-            raceState.globalStartTime = Date.now();
+            // Gunakan waktu yang sudah dijadwalkan, bukan Date.now() untuk konsistensi
+            raceState.globalStartTime = scheduledTimerStart;
             raceState.matchStatus = 'RUNNING';
             
-            // Play "tut" sound saat timer mulai (server-side untuk sinkronisasi yang lebih baik)
-            io.emit('play-sound', { 
-                type: 'timer-start',
-                timestamp: raceState.globalStartTime
-            });
-            console.log('[TIMER START] Playing "tut" sound at', raceState.globalStartTime);
+            // Timer mulai tanpa suara "tut" - hanya countdown saja
+            console.log('[TIMER START] Race started at', raceState.globalStartTime, '(scheduled:', scheduledTimerStart, 'actual:', Date.now(), 'diff:', Date.now() - scheduledTimerStart, 'ms)');
             
             // Set start time untuk kedua lane langsung (tidak perlu wait bottom sensor)
             raceState.laneA.startTime = raceState.globalStartTime;
@@ -5647,8 +6569,8 @@ app.get('/berita/:id', async (req, res, next) => {
                     clearInterval(quickUpdateInterval);
                 }
             }, 16);
-        }, 2900); // 2900ms = 2.9 detik (durasi beepstartspeed.MP3 - 100ms compensation untuk network/audio delay)
-        // Timer mulai sedikit lebih cepat untuk sinkronisasi yang lebih baik dengan audio "tut" terakhir
+        }, audioDuration); // Gunakan audioDuration yang sudah didefinisikan (3000ms)
+        // Timer mulai tepat setelah countdown audio selesai
     }
 
     function resetMatch() {
@@ -5711,10 +6633,10 @@ app.get('/berita/:id', async (req, res, next) => {
         io.emit('race-state', raceState);
     }
 
-    // Timer update loop - HARUS selalu update saat RUNNING
+    // Timer update loop (only runs on persistent long-lived local server; serverless uses timestamp sync)
     let lastBroadcastTime = 0;
     let timerLoopCount = 0;
-    setInterval(() => {
+    if (!IS_VERCEL) setInterval(() => {
         if (raceState.matchStatus === 'RUNNING') {
             // Timer HANYA mulai menghitung setelah status RUNNING (setelah countdown selesai)
             const now = Date.now();
@@ -5795,10 +6717,137 @@ app.get('/berita/:id', async (req, res, next) => {
         phase: "IDLE",             // IDLE, CLIMBING, REST
         timeLeft: 0,               // Detik tersisa (countdown)
         isPaused: false,
+        endsAt: null,
         lastSoundPlayed: null
     };
 
     let boulderTimerInterval = null;
+
+    function getComputedBoulderState() {
+        let computedLeft = boulderState.timeLeft;
+        let phase = boulderState.phase;
+        if (!boulderState.isPaused && phase !== 'IDLE' && boulderState.endsAt) {
+            const diffSec = Math.ceil((boulderState.endsAt - Date.now()) / 1000);
+            computedLeft = Math.max(0, diffSec);
+        }
+        return {
+            phase,
+            timeLeft: computedLeft,
+            isPaused: boulderState.isPaused,
+            endsAt: !boulderState.isPaused && phase !== 'IDLE' ? boulderState.endsAt : null,
+            config: boulderState.config
+        };
+    }
+
+    function boulderBroadcastState() {
+        const snapshot = getComputedBoulderState();
+        persistSettingToDb('boulder_timer_state', snapshot);
+        boulderIo.emit('sync-time', snapshot);
+    }
+
+    function applyBoulderTimerCommand(payload = {}) {
+        const preset = payload.preset;
+        const action = payload.action;
+        const newConfig = payload.config;
+        const PRESETS = {
+            'observation-2m': { climbDuration: 120, restDuration: 15, warningTime: 30, countdownTime: 5 },
+            'observation-8m': { climbDuration: 480, restDuration: 15, warningTime: 60, countdownTime: 5 },
+            'qual-5m': { climbDuration: 300, restDuration: 15, warningTime: 60, countdownTime: 5 },
+            'final-4m': { climbDuration: 240, restDuration: 15, warningTime: 60, countdownTime: 5 }
+        };
+        if (preset && PRESETS[preset]) {
+            boulderState.config = { ...boulderState.config, ...PRESETS[preset] };
+            boulderState.phase = 'IDLE';
+            boulderState.timeLeft = boulderState.config.climbDuration;
+            boulderState.isPaused = false;
+            boulderState.endsAt = null;
+            boulderState.lastSoundPlayed = null;
+            mergeBroadcastState({ boulderRotation: { roundPhase: preset.startsWith('observation') ? 'observation' : 'climbing' } });
+            broadcastStageState();
+            boulderBroadcastState();
+            return getComputedBoulderState();
+        }
+        if (action === 'changeover-15s') {
+            if (!IS_VERCEL && !boulderTimerInterval) startBoulderTimerLoop();
+            boulderState.phase = 'REST';
+            boulderState.timeLeft = 15;
+            boulderState.isPaused = false;
+            boulderState.endsAt = Date.now() + 15 * 1000;
+            boulderState.lastSoundPlayed = null;
+            mergeBroadcastState({ boulderRotation: { roundPhase: 'changeover' } });
+            broadcastStageState();
+            boulderBroadcastState();
+            return getComputedBoulderState();
+        }
+        if (action === 'start' || action === 'startTimer') {
+            if (!IS_VERCEL && !boulderTimerInterval) startBoulderTimerLoop();
+            if (boulderState.phase === 'IDLE') {
+                boulderState.phase = 'CLIMBING';
+                boulderState.timeLeft = boulderState.config.climbDuration;
+                boulderState.isPaused = false;
+                boulderState.endsAt = Date.now() + boulderState.timeLeft * 1000;
+                boulderState.lastSoundPlayed = null;
+                boulderIo.emit('play-sound', { type: 'start' });
+            } else if (boulderState.isPaused) {
+                boulderState.isPaused = false;
+                boulderState.endsAt = Date.now() + Math.max(0, boulderState.timeLeft) * 1000;
+            }
+            boulderBroadcastState();
+        } else if (action === 'pause' || action === 'pauseTimer') {
+            if (boulderState.phase !== 'IDLE' && !boulderState.isPaused) {
+                if (boulderState.endsAt) {
+                    boulderState.timeLeft = Math.max(0, Math.ceil((boulderState.endsAt - Date.now()) / 1000));
+                }
+                boulderState.isPaused = true;
+                boulderState.endsAt = null;
+                boulderBroadcastState();
+            }
+        } else if (action === 'reset' || action === 'resetTimer') {
+            boulderState.phase = 'IDLE';
+            boulderState.timeLeft = boulderState.config.climbDuration;
+            boulderState.isPaused = false;
+            boulderState.endsAt = null;
+            boulderState.lastSoundPlayed = null;
+            if (boulderTimerInterval) {
+                clearInterval(boulderTimerInterval);
+                boulderTimerInterval = null;
+            }
+            boulderBroadcastState();
+        } else if (action === 'skipPhase') {
+            if (boulderState.phase === 'CLIMBING') {
+                boulderState.phase = 'REST';
+                boulderState.timeLeft = boulderState.config.restDuration;
+                boulderState.endsAt = Date.now() + boulderState.timeLeft * 1000;
+                boulderState.lastSoundPlayed = null;
+                boulderIo.emit('play-sound', { type: 'finish' });
+            } else if (boulderState.phase === 'REST') {
+                boulderState.phase = 'CLIMBING';
+                boulderState.timeLeft = boulderState.config.climbDuration;
+                boulderState.endsAt = Date.now() + boulderState.timeLeft * 1000;
+                boulderState.lastSoundPlayed = null;
+                boulderIo.emit('play-sound', { type: 'start' });
+            }
+            boulderBroadcastState();
+        } else if (action === 'updateConfig' && newConfig) {
+            if (newConfig.climbDuration && newConfig.climbDuration > 0) {
+                boulderState.config.climbDuration = parseInt(newConfig.climbDuration, 10);
+            }
+            if (newConfig.restDuration !== undefined && newConfig.restDuration >= 0) {
+                boulderState.config.restDuration = parseInt(newConfig.restDuration, 10);
+            }
+            if (newConfig.warningTime && newConfig.warningTime > 0) {
+                boulderState.config.warningTime = parseInt(newConfig.warningTime, 10);
+            }
+            if (newConfig.countdownTime && newConfig.countdownTime > 0) {
+                boulderState.config.countdownTime = parseInt(newConfig.countdownTime, 10);
+            }
+            if (boulderState.phase === 'IDLE') {
+                boulderState.timeLeft = boulderState.config.climbDuration;
+            }
+            boulderBroadcastState();
+        }
+        return getComputedBoulderState();
+    }
 
     function startBoulderTimerLoop() {
         if (boulderTimerInterval) {
@@ -5858,15 +6907,6 @@ app.get('/berita/:id', async (req, res, next) => {
         }, 1000);
     }
 
-    function boulderBroadcastState() {
-        boulderIo.emit('sync-time', {
-            phase: boulderState.phase,
-            timeLeft: boulderState.timeLeft,
-            isPaused: boulderState.isPaused,
-            config: boulderState.config
-        });
-    }
-
     // ============================================
     // SOCKET.IO CONNECTIONS - Speed Climbing (Default)
     // ============================================
@@ -5875,6 +6915,96 @@ app.get('/berita/:id', async (req, res, next) => {
         
         // Send current state to newly connected client
         socket.emit('race-state', raceState);
+        socket.emit('broadcast-state', stageState);
+
+        // Broadcast Control & Stage Overlay events
+        socket.on('broadcast:get-state', () => {
+            socket.emit('broadcast-state', stageState);
+        });
+
+        socket.on('broadcast:update', (patch) => {
+            mergeBroadcastState(patch);
+            broadcastStageState();
+        });
+
+        socket.on('broadcast:toggle-layer', (data) => {
+            if (!data || !data.layer || !stageState.layers[data.layer]) return;
+            const currentLayer = stageState.layers[data.layer];
+            const nextVisible = data.visible !== undefined ? Boolean(data.visible) : !currentLayer.visible;
+            mergeBroadcastState({
+                layers: {
+                    [data.layer]: { visible: nextVisible }
+                }
+            });
+            broadcastStageState();
+        });
+
+        socket.on('broadcast:trigger-stinger', (payload = {}) => {
+            if (payload.ephemeral) {
+                io.emit('broadcast:stinger', {
+                    ephemeral: true,
+                    ephemeralId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                    style: payload.style || 'replay-wipe',
+                    label: payload.label || 'INSTANT REPLAY',
+                    sublabel: payload.sublabel ?? '',
+                    accent: payload.accent || 'crimson',
+                    speed: payload.speed || 'normal',
+                    mode: payload.mode || 'wipe',
+                    variant: payload.variant || 'replay-enter'
+                });
+                return;
+            }
+            mergeBroadcastState({
+                stinger: {
+                    nonce: (stageState.stinger?.nonce || 0) + 1,
+                    style: payload.style || stageState.stinger.style || 'diagonal-wipe',
+                    label: payload.label || stageState.stinger.label,
+                    sublabel: payload.sublabel ?? stageState.stinger.sublabel,
+                    accent: payload.accent || stageState.stinger.accent,
+                    speed: payload.speed || stageState.stinger.speed || 'normal',
+                    mode: payload.mode || stageState.stinger.mode
+                }
+            });
+            io.emit('broadcast:stinger', stageState.stinger);
+            broadcastStageState();
+        });
+
+        socket.on('broadcast:timer-preset', (payload = {}) => {
+            applyBoulderTimerCommand(payload);
+        });
+
+        socket.on('broadcast:trigger-replay', (payload = {}) => {
+            const nextActive = payload.active !== undefined ? Boolean(payload.active) : !stageState.layers.replay.active;
+            mergeBroadcastState({
+                layers: {
+                    replay: {
+                        active: nextActive,
+                        mode: payload.mode || stageState.layers.replay.mode || 'replay',
+                        label: payload.label || (payload.mode === 'highlight' ? 'HIGHLIGHT' : 'REPLAY'),
+                        sublabel: payload.sublabel ?? stageState.layers.replay.sublabel,
+                        metricLabel: payload.metricLabel ?? '',
+                        speedLabel: payload.speedLabel || 'SLOW-MO',
+                        savedPath: payload.savedPath ?? stageState.layers.replay.savedPath,
+                        clipTimestamp: nextActive ? (payload.clipTimestamp || Date.now()) : null,
+                        durationSec: nextActive
+                            ? (payload.durationSec !== undefined ? Number(payload.durationSec) || 0 : (stageState.layers.replay.durationSec || 0))
+                            : 0,
+                        recapCurrent: payload.recapCurrent || 0,
+                        recapTotal: payload.recapTotal || 0
+                    }
+                }
+            });
+            broadcastStageState();
+        });
+
+        socket.on('broadcast:flash-event', (payload) => {
+            if (payload && typeof payload === 'object') {
+                io.emit('broadcast:flash-event', {
+                    ...payload,
+                    timestamp: payload.timestamp || Date.now()
+                });
+            }
+        });
 
         // Keyboard simulation (hanya di simulation mode)
         if (IS_SIMULATION) {
@@ -5929,111 +7059,22 @@ app.get('/berita/:id', async (req, res, next) => {
             config: boulderState.config
         });
 
-        socket.on('startTimer', () => {
-            if (!boulderTimerInterval) {
-                startBoulderTimerLoop();
-            }
-            
-            if (boulderState.phase === "IDLE") {
-                boulderState.phase = "CLIMBING";
-                boulderState.timeLeft = boulderState.config.climbDuration;
-                boulderState.isPaused = false;
-                boulderState.lastSoundPlayed = null;
-                boulderIo.emit('play-sound', { type: 'start' });
-            } else if (boulderState.isPaused) {
-                boulderState.isPaused = false;
-            }
-            
-            boulderBroadcastState();
-        });
-
-        socket.on('pauseTimer', () => {
-            if (boulderState.phase !== "IDLE" && !boulderState.isPaused) {
-                boulderState.isPaused = true;
-                boulderBroadcastState();
-            }
-        });
-
-        socket.on('resetTimer', () => {
-            boulderState.phase = "IDLE";
-            boulderState.timeLeft = 0;
-            boulderState.isPaused = false;
-            boulderState.lastSoundPlayed = null;
-            
-            if (boulderTimerInterval) {
-                clearInterval(boulderTimerInterval);
-                boulderTimerInterval = null;
-            }
-            
-            boulderBroadcastState();
-        });
-
-        socket.on('skipPhase', () => {
-            if (boulderState.phase === "CLIMBING") {
-                boulderState.phase = "REST";
-                boulderState.timeLeft = boulderState.config.restDuration;
-                boulderState.lastSoundPlayed = null;
-                boulderIo.emit('play-sound', { type: 'finish' });
-            } else if (boulderState.phase === "REST") {
-                boulderState.phase = "CLIMBING";
-                boulderState.timeLeft = boulderState.config.climbDuration;
-                boulderState.lastSoundPlayed = null;
-                boulderIo.emit('play-sound', { type: 'start' });
-            }
-            
-            boulderBroadcastState();
-        });
-
-        socket.on('updateConfig', (newConfig) => {
-            if (newConfig.climbDuration && newConfig.climbDuration > 0) {
-                boulderState.config.climbDuration = parseInt(newConfig.climbDuration);
-            }
-            if (newConfig.restDuration && newConfig.restDuration >= 0) {
-                boulderState.config.restDuration = parseInt(newConfig.restDuration);
-            }
-            if (newConfig.warningTime && newConfig.warningTime > 0) {
-                boulderState.config.warningTime = parseInt(newConfig.warningTime);
-            }
-            if (newConfig.countdownTime && newConfig.countdownTime > 0) {
-                boulderState.config.countdownTime = parseInt(newConfig.countdownTime);
-            }
-            
-            if (boulderState.phase === "IDLE") {
-                boulderState.timeLeft = boulderState.config.climbDuration;
-            }
-            
-            boulderBroadcastState();
-        });
+        socket.on('startTimer', () => applyBoulderTimerCommand({ action: 'startTimer' }));
+        socket.on('pauseTimer', () => applyBoulderTimerCommand({ action: 'pauseTimer' }));
+        socket.on('resetTimer', () => applyBoulderTimerCommand({ action: 'resetTimer' }));
+        socket.on('skipPhase', () => applyBoulderTimerCommand({ action: 'skipPhase' }));
+        socket.on('updateConfig', (newConfig) => applyBoulderTimerCommand({ action: 'updateConfig', config: newConfig }));
 
         socket.on('disconnect', () => {
             console.log('[BOULDER] Client disconnected:', socket.id);
         });
     });
 
-    // Start boulder timer loop
-    startBoulderTimerLoop();
-
-    // ============================================
-    // KEYBOARD HANDLER (Simulation Mode)
-    // ============================================
-    if (IS_SIMULATION) {
-        // Keyboard handler akan di-handle di client side (admin.html)
-        console.log('[SIMULATION MODE] Active - Sensor simulation via keyboard/socket');
-    }
-
-    // ============================================
-    // SERVER START
-    // ============================================
-    // PORT akan di-set otomatis oleh cPanel/Passenger
-    // Jika tidak ada, gunakan 3000 untuk development
     const PORT = process.env.PORT || process.env.PASSENGER_APP_ENV || 3000;
-
-    // Function to get local IP address
     function getLocalIPAddress() {
         const interfaces = os.networkInterfaces();
         for (const name of Object.keys(interfaces)) {
             for (const iface of interfaces[name]) {
-                // Skip internal (loopback) and non-IPv4 addresses
                 if (iface.family === 'IPv4' && !iface.internal) {
                     return iface.address;
                 }
@@ -6041,39 +7082,39 @@ app.get('/berita/:id', async (req, res, next) => {
         }
         return 'localhost';
     }
-
     const LOCAL_IP = getLocalIPAddress();
 
-    // ============================================
-    // ERROR HANDLER MIDDLEWARE (Must be last, before routes that don't use next())
-    // ============================================
     app.use(errorHandler);
 
-    // Listen on all network interfaces (0.0.0.0) to allow access from other devices
-    server.listen(PORT, '0.0.0.0', () => {
-        console.log('='.repeat(50));
-        console.log(`Climbing Timer System`);
-        console.log('');
-        console.log(`Server running on:`);
-        console.log(`  Local:    http://localhost:${PORT}`);
-        console.log(`  Network:  http://${LOCAL_IP}:${PORT}`);
-        console.log('');
-        console.log('Speed Climbing (Dual Lane):');
-        console.log(`  Display (Local):   http://localhost:${PORT}/display.html`);
-        console.log(`  Display (Network): http://${LOCAL_IP}:${PORT}/display.html`);
-        console.log(`  Admin (Local):     http://localhost:${PORT}/admin.html`);
-        console.log(`  Admin (Network):   http://${LOCAL_IP}:${PORT}/admin.html`);
-        console.log('');
-        console.log('Boulder Timer (Countdown):');
-        console.log(`  Display (Local):   http://localhost:${PORT}/boulder-display.html`);
-        console.log(`  Display (Network): http://${LOCAL_IP}:${PORT}/boulder-display.html`);
-        console.log(`  Admin (Local):     http://localhost:${PORT}/boulder-admin.html`);
-        console.log(`  Admin (Network):   http://${LOCAL_IP}:${PORT}/boulder-admin.html`);
-        console.log('');
-        console.log(`Mode: ${IS_SIMULATION ? 'SIMULATION' : 'HARDWARE'}`);
-        console.log('');
-        console.log(`💡 Akses dari perangkat lain di WiFi yang sama:`);
-        console.log(`   Gunakan alamat: http://${LOCAL_IP}:${PORT}`);
-        console.log('='.repeat(50));
-    });
+    if (require.main === module && !IS_VERCEL) {
+        startBoulderTimerLoop();
+        server.listen(PORT, '0.0.0.0', () => {
+            console.log('='.repeat(50));
+            console.log(`Climbing Timer System`);
+            console.log('');
+            console.log(`Server running on:`);
+            console.log(`  Local:    http://localhost:${PORT}`);
+            console.log(`  Network:  http://${LOCAL_IP}:${PORT}`);
+            console.log('');
+            console.log('Speed Climbing (Dual Lane):');
+            console.log(`  Display (Local):   http://localhost:${PORT}/display.html`);
+            console.log(`  Display (Network): http://${LOCAL_IP}:${PORT}/display.html`);
+            console.log(`  Admin (Local):     http://localhost:${PORT}/admin.html`);
+            console.log(`  Admin (Network):   http://${LOCAL_IP}:${PORT}/admin.html`);
+            console.log('');
+            console.log('Boulder Timer (Countdown):');
+            console.log(`  Display (Local):   http://localhost:${PORT}/boulder-display.html`);
+            console.log(`  Display (Network): http://${LOCAL_IP}:${PORT}/boulder-display.html`);
+            console.log(`  Admin (Local):     http://localhost:${PORT}/boulder-admin.html`);
+            console.log(`  Admin (Network):   http://${LOCAL_IP}:${PORT}/boulder-admin.html`);
+            console.log('');
+            console.log(`Mode: ${IS_SIMULATION ? 'SIMULATION' : 'HARDWARE'}`);
+            console.log('');
+            console.log(`💡 Akses dari perangkat lain di WiFi yang sama:`);
+            console.log(`   Gunakan alamat: http://${LOCAL_IP}:${PORT}`);
+            console.log('='.repeat(50));
+        });
+    }
+
+    module.exports = app;
 

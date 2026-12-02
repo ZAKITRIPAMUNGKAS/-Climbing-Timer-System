@@ -1,11 +1,9 @@
 import { useState, useEffect } from 'react'
 import { X, Save, Lock, Unlock } from 'lucide-react'
 import Swal from 'sweetalert2'
-import { useAuth } from '../hooks/useAuth'
 import { formatTimeMMSSmmm, parseTimeMMSSmmm } from '../utils/timeFormat'
 
 function FinalsMatchInputModal({ isOpen, onClose, match, competition, onSuccess }) {
-  const { isAdmin } = useAuth()
   const [matchScore, setMatchScore] = useState({
     // Climber A runs
     climber_a_run1_time: '',
@@ -109,35 +107,33 @@ function FinalsMatchInputModal({ isOpen, onClose, match, competition, onSuccess 
   }
 
   const handleUnlockMatch = async () => {
-    const { value: reason } = await Swal.fire({
-      title: 'Unlock Match',
+    const { isConfirmed } = await Swal.fire({
+      title: 'Konfirmasi Unlock Match',
       html: `
-        <p class="text-left mb-4">Please provide a reason for unlocking this match:</p>
-        <textarea 
-          id="reason" 
-          class="swal2-textarea" 
-          placeholder="Enter reason (minimum 10 characters)..."
-          rows="3"
-        ></textarea>
+        <div class="text-left">
+          <p class="mb-4 text-sm text-gray-700">Anda akan membuka kunci match untuk melakukan revisi.</p>
+          <label class="flex items-start gap-3 cursor-pointer">
+            <input type="checkbox" id="confirm-checkbox" class="mt-1 w-5 h-5 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+            <span class="text-sm text-gray-800">Saya dengan sadar akan merubah nilai sebagai juri</span>
+          </label>
+        </div>
       `,
-      input: 'textarea',
-      inputPlaceholder: 'Enter reason for unlocking...',
       showCancelButton: true,
       confirmButtonText: 'Unlock',
       confirmButtonColor: '#3b82f6',
-      cancelButtonText: 'Cancel',
-      inputValidator: (value) => {
-        if (!value || value.length < 10) {
-          return 'Reason must be at least 10 characters'
-        }
-      },
+      cancelButtonText: 'Batal',
+      allowOutsideClick: false,
       preConfirm: () => {
-        const reasonInput = document.getElementById('reason')
-        return reasonInput ? reasonInput.value : ''
+        const checkbox = document.getElementById('confirm-checkbox')
+        if (!checkbox?.checked) {
+          Swal.showValidationMessage('Silakan centang konfirmasi terlebih dahulu')
+          return false
+        }
+        return true
       }
     })
 
-    if (!reason) return
+    if (!isConfirmed) return
 
     try {
       setUnlocking(true)
@@ -146,7 +142,7 @@ function FinalsMatchInputModal({ isOpen, onClose, match, competition, onSuccess 
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
-          reason,
+          reason: 'User mengkonfirmasi perubahan nilai sebagai juri',
           entity_type: 'speed_final',
           entity_id: match.id
         })
@@ -186,8 +182,8 @@ function FinalsMatchInputModal({ isOpen, onClose, match, competition, onSuccess 
   const isBYE = !match.climber_b_id
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-xl max-w-4xl w-full p-6 max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 overscroll-contain">
+      <div className="bg-white rounded-xl shadow-xl max-w-4xl w-full p-6 max-h-[90vh] overflow-y-auto overscroll-contain">
         <div className="flex items-center justify-between mb-4">
           <div>
             <h3 className="text-xl font-bold text-gray-900">Input Match Score</h3>
@@ -210,17 +206,15 @@ function FinalsMatchInputModal({ isOpen, onClose, match, competition, onSuccess 
               <Lock className="text-red-600" size={20} />
               <span className="text-red-700 font-semibold">Match is Locked</span>
             </div>
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={handleUnlockMatch}
-                disabled={unlocking}
-                className="px-3 py-1.5 bg-blue-600 text-white rounded text-sm font-semibold hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center gap-1"
-              >
-                <Unlock size={14} />
-                Unlock
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleUnlockMatch}
+              disabled={unlocking}
+              className="px-3 py-1.5 bg-blue-600 text-white rounded text-sm font-semibold hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center gap-1"
+            >
+              <Unlock size={14} />
+              Unlock
+            </button>
           </div>
         )}
 
