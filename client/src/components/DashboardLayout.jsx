@@ -16,7 +16,9 @@ import {
   Radio,
   User,
   ChevronDown,
-  Wifi
+  Wifi,
+  PanelLeftClose,
+  PanelLeftOpen
 } from 'lucide-react'
 import { clearSession } from '../utils/session'
 
@@ -83,10 +85,30 @@ function formatWibDateTime(date) {
 
 function DashboardLayout({ children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('fpti_sidebar_collapsed') === 'true'
+    } catch {
+      return false
+    }
+  })
   const [user, setUser] = useState(null)
   const [now, setNow] = useState(() => new Date())
   const navigate = useNavigate()
   const location = useLocation()
+  const isBroadcastRoute = location.pathname === '/dashboard/broadcast-control'
+
+  const toggleSidebarCollapsed = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem('fpti_sidebar_collapsed', String(next))
+      } catch {
+        // ignore storage errors
+      }
+      return next
+    })
+  }
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 15000)
@@ -160,9 +182,9 @@ function DashboardLayout({ children }) {
       {/* Sidebar */}
       <aside
         className={`
-          fixed top-0 left-0 h-full w-60 z-40 transition-transform duration-300
+          fixed top-0 left-0 h-full w-60 z-40 transition-all duration-300
           ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
-          lg:translate-x-0
+          lg:translate-x-0 ${sidebarCollapsed ? 'lg:w-[72px]' : 'lg:w-60'}
           bg-gradient-to-b from-[#0F2142] via-[#091832] to-[#0D1E43] text-white
           border-r border-white/10 shadow-2xl overflow-hidden
         `}
@@ -186,7 +208,7 @@ function DashboardLayout({ children }) {
 
         <div className="relative z-10 h-full flex flex-col">
           {/* Logo */}
-          <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+          <div className={`py-4 border-b border-white/10 flex items-center ${sidebarCollapsed ? 'lg:justify-center lg:px-2 px-5 justify-between' : 'px-5 justify-between'}`}>
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-full bg-white/10 p-0.5 ring-2 ring-white/25 flex-shrink-0 overflow-hidden">
                 <img
@@ -198,7 +220,7 @@ function DashboardLayout({ children }) {
                   }}
                 />
               </div>
-              <div>
+              <div className={sidebarCollapsed ? 'lg:hidden' : ''}>
                 <div className="font-extrabold text-sm tracking-tight text-white leading-tight">FPTI</div>
                 <div className="text-[11px] text-slate-400 leading-tight">Karanganyar</div>
               </div>
@@ -222,24 +244,26 @@ function DashboardLayout({ children }) {
                 <Link
                   key={item.path}
                   to={item.path}
+                  title={sidebarCollapsed ? item.name : undefined}
                   onClick={() => setSidebarOpen(false)}
                   className={`
-                    flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] transition-all
+                    flex items-center gap-3 py-2.5 rounded-xl text-[13px] transition-all
+                    ${sidebarCollapsed ? 'lg:justify-center lg:px-2 px-3.5' : 'px-3.5'}
                     ${isActive
                       ? 'bg-gradient-to-r from-[#0F6BFF] to-[#1D7EFF] text-white font-semibold shadow-lg shadow-blue-600/30'
                       : 'text-slate-300 hover:text-white hover:bg-white/[0.06] font-medium'
                     }
                   `}
                 >
-                  <Icon size={17} className={isActive ? 'text-white' : 'text-slate-400'} />
-                  <span className="truncate">{item.name}</span>
+                  <Icon size={17} className={`flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                  <span className={`truncate ${sidebarCollapsed ? 'lg:hidden' : ''}`}>{item.name}</span>
                 </Link>
               )
             })}
 
             {/* Quick Links Divider */}
             <div className="pt-4 mt-4 border-t border-white/10">
-              <div className="px-3.5 pb-1.5 text-[10px] font-bold text-slate-400/80 uppercase tracking-widest">
+              <div className={`px-3.5 pb-1.5 text-[10px] font-bold text-slate-400/80 uppercase tracking-widest ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
                 Quick Links
               </div>
               <div className="space-y-1">
@@ -253,10 +277,11 @@ function DashboardLayout({ children }) {
                         href={link.path}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium text-slate-300 hover:text-white hover:bg-white/[0.06] transition-all"
+                        title={sidebarCollapsed ? link.name : undefined}
+                        className={`flex items-center gap-3 py-2.5 rounded-xl text-[13px] font-medium text-slate-300 hover:text-white hover:bg-white/[0.06] transition-all ${sidebarCollapsed ? 'lg:justify-center lg:px-2 px-3.5' : 'px-3.5'}`}
                       >
-                        <Icon size={17} className="text-slate-400" />
-                        <span className="truncate">{link.name}</span>
+                        <Icon size={17} className="flex-shrink-0 text-slate-400" />
+                        <span className={`truncate ${sidebarCollapsed ? 'lg:hidden' : ''}`}>{link.name}</span>
                       </a>
                     )
                   }
@@ -264,15 +289,18 @@ function DashboardLayout({ children }) {
                     <Link
                       key={link.path}
                       to={link.path}
+                      title={sidebarCollapsed ? link.name : undefined}
                       onClick={() => setSidebarOpen(false)}
-                      className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] transition-all ${
+                      className={`flex items-center gap-3 py-2.5 rounded-xl text-[13px] transition-all ${
+                        sidebarCollapsed ? 'lg:justify-center lg:px-2 px-3.5' : 'px-3.5'
+                      } ${
                         isActive
                           ? 'bg-gradient-to-r from-[#0F6BFF] to-[#1D7EFF] text-white font-semibold shadow-lg shadow-blue-600/30'
                           : 'text-slate-300 hover:text-white hover:bg-white/[0.06] font-medium'
                       }`}
                     >
-                      <Icon size={17} className={isActive ? 'text-white' : 'text-slate-400'} />
-                      <span className="truncate">{link.name}</span>
+                      <Icon size={17} className={`flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                      <span className={`truncate ${sidebarCollapsed ? 'lg:hidden' : ''}`}>{link.name}</span>
                     </Link>
                   )
                 })}
@@ -283,11 +311,11 @@ function DashboardLayout({ children }) {
           {/* User Info & Logout */}
           <div className="px-3 pt-3 pb-4 border-t border-white/10 space-y-2 bg-[#08132A]/60 backdrop-blur-sm">
             {user && (
-              <div className="flex items-center gap-2.5 px-3 py-1.5">
+              <div className={`flex items-center gap-2.5 py-1.5 ${sidebarCollapsed ? 'lg:justify-center lg:px-0 px-3' : 'px-3'}`}>
                 <div className="w-7 h-7 rounded-full bg-white/10 border border-white/15 flex items-center justify-center flex-shrink-0">
                   <User size={14} className="text-slate-200" />
                 </div>
-                <div className="min-w-0">
+                <div className={`min-w-0 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
                   <div className="text-xs font-semibold text-white truncate">{user.username}</div>
                   <div className="text-[10px] text-slate-400 leading-tight">Administrator</div>
                 </div>
@@ -296,12 +324,13 @@ function DashboardLayout({ children }) {
             <button
               type="button"
               onClick={handleLogout}
-              className="w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer"
+              title={sidebarCollapsed ? 'Logout' : undefined}
+              className={`w-full flex items-center gap-3 py-2 rounded-xl text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer ${sidebarCollapsed ? 'lg:justify-center lg:px-2 px-3.5' : 'px-3.5'}`}
             >
-              <LogOut size={16} />
-              <span className="text-xs font-semibold">Logout</span>
+              <LogOut size={16} className="flex-shrink-0" />
+              <span className={`text-xs font-semibold ${sidebarCollapsed ? 'lg:hidden' : ''}`}>Logout</span>
             </button>
-            <div className="px-3 pt-2 border-t border-white/5">
+            <div className={`px-3 pt-2 border-t border-white/5 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
               <div className="text-[11px] font-bold text-slate-300">FPTI Karanganyar</div>
               <div className="text-[10px] text-slate-400">Sport • Solidarity • Achievement</div>
             </div>
@@ -310,9 +339,9 @@ function DashboardLayout({ children }) {
       </aside>
 
       {/* Main Content */}
-      <div className="lg:pl-60 min-h-screen flex flex-col">
+      <div className={`${sidebarCollapsed ? 'lg:pl-[72px]' : 'lg:pl-60'} min-h-screen flex flex-col transition-all duration-300`}>
         {/* Top Navy Gradient Header */}
-        <header className="sticky top-0 z-30 h-14 bg-gradient-to-r from-[#132B54] via-[#1C3E75] to-[#234B88] text-white border-b border-white/10 shadow-sm">
+        <header className="sticky top-0 z-30 h-12 bg-gradient-to-r from-[#132B54] via-[#1C3E75] to-[#234B88] text-white border-b border-white/10 shadow-sm">
           <div className="h-full px-4 sm:px-6 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <button
@@ -322,6 +351,16 @@ function DashboardLayout({ children }) {
                 aria-label="Buka menu navigasi"
               >
                 <Menu size={20} />
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleSidebarCollapsed}
+                className="hidden lg:inline-flex p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/10 cursor-pointer transition-colors"
+                title={sidebarCollapsed ? 'Lebarkan Sidebar' : 'Kecilkan Sidebar (Mode Luas)'}
+                aria-label={sidebarCollapsed ? 'Lebarkan Sidebar' : 'Kecilkan Sidebar'}
+              >
+                {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
               </button>
 
               <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0B1B36]/80 border border-white/15 text-xs font-bold text-white shadow-inner">
@@ -352,15 +391,15 @@ function DashboardLayout({ children }) {
         </header>
 
         {/* Content Area */}
-        <main className="flex-1 px-4 sm:px-6 py-5 max-w-[1600px] w-full mx-auto">
+        <main className={`flex-1 w-full mx-auto ${isBroadcastRoute ? 'max-w-none px-3 sm:px-5 py-3.5' : 'max-w-[1600px] px-4 sm:px-6 py-5'}`}>
           {/* Page Title Subheader */}
-          <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className={`${isBroadcastRoute ? 'mb-3' : 'mb-4'} flex flex-col sm:flex-row sm:items-center justify-between gap-2`}>
             <div>
-              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+              <h1 className={`${isBroadcastRoute ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl'} font-extrabold text-slate-900 tracking-tight`}>
                 {activeRouteMeta.title}
               </h1>
               {activeRouteMeta.subtitle && (
-                <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                <p className="text-xs text-slate-500 mt-0.5">
                   {activeRouteMeta.subtitle}
                 </p>
               )}

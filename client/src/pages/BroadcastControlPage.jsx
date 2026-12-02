@@ -37,7 +37,10 @@ import {
   Clapperboard,
   Star,
   BookOpen,
-  X
+  X,
+  Maximize2,
+  Minimize2,
+  ChevronDown
 } from 'lucide-react'
 import ObsWebSocketClient from '../utils/obsWebSocket'
 
@@ -250,7 +253,18 @@ function BroadcastControlPage() {
   const [previewNonce, setPreviewNonce] = useState(0)
   const [monitorScale, setMonitorScale] = useState(0.4)
   const [previewLoading, setPreviewLoading] = useState(true)
+  const [fullStudioMode, setFullStudioMode] = useState(false)
+  const [pgmExpanded, setPgmExpanded] = useState(false)
   const [showGuideModal, setShowGuideModal] = useState(false)
+
+  useEffect(() => {
+    if (!fullStudioMode) return
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setFullStudioMode(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [fullStudioMode])
 
   // Local text drafts (applied cleanly to state)
   const [tickerDraft, setTickerDraft] = useState('')
@@ -349,7 +363,7 @@ function BroadcastControlPage() {
     const observer = new ResizeObserver(updateScale)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [])
+  }, [pgmExpanded, fullStudioMode])
 
   const fetchSponsors = useCallback(async () => {
     try {
@@ -1162,10 +1176,153 @@ function BroadcastControlPage() {
     })
   }
 
+  const activeBlockingLabel = stageState.layers?.bumper?.visible
+    ? 'Break Bumper'
+    : stageState.layers?.introSlate?.visible
+    ? 'Intro Video'
+    : stageState.layers?.leaderboard?.visible
+    ? 'Leaderboard'
+    : stageState.layers?.sponsorShowcase?.visible
+    ? 'Sponsor Board'
+    : stageState.layers?.startList?.visible
+    ? 'Start List'
+    : stageState.layers?.podium?.visible
+    ? 'Podium Juara'
+    : null
+
+  const pgmMonitorCard = (
+    <div className="rounded-2xl bg-[#041029] border border-slate-800/90 p-3 shadow-lg">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="px-2.5 py-0.5 rounded-md bg-[#E11D23] text-white text-[10px] font-black uppercase tracking-wider shadow-sm">
+            PGM
+          </span>
+          <span className="text-xs font-semibold text-slate-200">
+            Live Output 1920×1080{pgmExpanded ? ' (Theater)' : ''}
+          </span>
+          {activeBlockingLabel && (
+            <button
+              type="button"
+              onClick={handleClearOverlays}
+              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-extrabold cursor-pointer transition-colors"
+              title="Tutup layar penuh dan kembali ke tampilan kamera"
+            >
+              <span>Tayang: {activeBlockingLabel}</span>
+              <span className="px-1 rounded bg-slate-950 text-amber-300">Tutup</span>
+            </button>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5">
+          <div className="inline-flex rounded-xl bg-[#0B1C3E] p-1 border border-white/10 text-[11px]">
+            {[
+              { id: 'dark', label: 'Studio' },
+              { id: 'wall', label: 'Sim Wall' },
+              { id: 'chroma', label: 'Green' }
+            ].map((bgOpt) => (
+              <button
+                key={bgOpt.id}
+                type="button"
+                onClick={() => setMonitorBg(bgOpt.id)}
+                className={`px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
+                  monitorBg === bgOpt.id
+                    ? 'bg-[#167BFF] text-white shadow-sm'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                {bgOpt.label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setPreviewNonce((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#0B1C3E] hover:bg-[#132954] border border-white/15 text-xs font-semibold text-slate-200 cursor-pointer transition-colors"
+          >
+            <RotateCcw size={12} />
+            <span>Reload</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setPgmExpanded((v) => !v)}
+            title={pgmExpanded ? 'Kembalikan ukuran normal' : 'Perbesar PGM Monitor (Mode Theater)'}
+            className={`hidden xl:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+              pgmExpanded
+                ? 'bg-[#167BFF] border-[#167BFF] text-white hover:bg-blue-600'
+                : 'bg-[#0B1C3E] hover:bg-[#132954] border-white/15 text-slate-200'
+            }`}
+          >
+            {pgmExpanded ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
+            {pgmExpanded && <span>Normal</span>}
+          </button>
+        </div>
+      </div>
+
+      <div
+        ref={monitorContainerRef}
+        className="relative w-full aspect-video rounded-xl overflow-hidden border border-white/10 bg-[#0A1833]"
+        style={
+          monitorBg === 'wall'
+            ? {
+                backgroundImage: "linear-gradient(rgba(15,23,42,0.28), rgba(15,23,42,0.38)), url('/simwall.jpg')",
+                backgroundSize: 'cover',
+                backgroundPosition: 'center'
+              }
+            : undefined
+        }
+      >
+        <iframe
+          title="Live Broadcast Stage Preview"
+          src={previewStageUrl}
+          onLoad={() => setPreviewLoading(false)}
+          className={`transition-opacity duration-300 ${previewLoading ? 'opacity-0' : 'opacity-100'}`}
+          style={{
+            width: '1920px',
+            height: '1080px',
+            transform: `scale(${monitorScale})`,
+            transformOrigin: 'top left',
+            border: 'none',
+            pointerEvents: 'none'
+          }}
+        />
+        {previewLoading && (
+          <div
+            className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#06132B]/90 backdrop-blur-xs p-6"
+            aria-live="polite"
+          >
+            <div className="w-full max-w-md space-y-4">
+              <div className="flex items-center justify-center gap-3">
+                <span className="size-7 rounded-full border-2 border-sky-400/25 border-t-sky-400 animate-spin" />
+                <div className="text-left">
+                  <div className="text-xs font-extrabold uppercase tracking-widest text-white">
+                    Memuat Live Preview 1920×1080
+                  </div>
+                  <div className="text-[11px] text-sky-300/80">
+                    Menyinkronkan overlay & data leaderboard...
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2.5 pt-2">
+                <div className="col-span-2 h-24 rounded-xl skeleton-shimmer-dark border border-white/10" />
+                <div className="h-24 rounded-xl skeleton-shimmer-dark border border-white/10" />
+              </div>
+              <div className="h-8 rounded-xl skeleton-shimmer-dark border border-white/10" />
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+
   return (
-    <div className="space-y-4">
+    <div
+      className={
+        fullStudioMode
+          ? 'fixed inset-0 z-50 bg-[#F3F6FC] overflow-y-auto p-3 sm:p-4 space-y-3'
+          : 'space-y-3.5'
+      }
+    >
       {/* Top Broadcast Console Header */}
-      <div className="rounded-2xl bg-[#041029] text-white p-4 border border-slate-800/90 shadow-lg">
+      <div className="rounded-2xl bg-[#041029] text-white p-3.5 border border-slate-800/90 shadow-lg">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-red-600/20 border border-red-500/40 flex items-center justify-center flex-shrink-0 shadow-inner">
@@ -1237,11 +1394,25 @@ function BroadcastControlPage() {
               <Zap size={13} />
               <span>Stinger</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setFullStudioMode((v) => !v)}
+              title={fullStudioMode ? 'Keluar Mode Full Studio (Esc)' : 'Buka Mode Full Studio (Layar Penuh)'}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                fullStudioMode
+                  ? 'bg-[#167BFF] border-[#167BFF] text-white'
+                  : 'bg-[#0B1C3E] hover:bg-[#132954] text-slate-100 border-white/15'
+              }`}
+            >
+              {fullStudioMode ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+              <span className="hidden sm:inline">{fullStudioMode ? 'Keluar Full' : 'Full Studio'}</span>
+            </button>
           </div>
         </div>
 
         {/* Event Source Selector Strip */}
-        <div className="mt-3.5 pt-3.5 border-t border-white/10 flex flex-wrap items-center gap-2.5">
+        <div className="mt-3 pt-3 border-t border-white/10 flex flex-wrap items-center gap-2.5">
           <div className="inline-flex rounded-xl bg-[#0B1C3E] p-1 border border-white/10">
             <button
               type="button"
@@ -1328,106 +1499,12 @@ function BroadcastControlPage() {
       </div>
 
       {/* Main 12-Column Broadcast Desk Workspace */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-        {/* LEFT/CENTER: 16:9 Live Preview + Layout Switcher + Layer Tally Bus */}
-        <div className="xl:col-span-7 space-y-4">
-          {/* 16:9 Program Preview Monitor */}
-          <div className="rounded-2xl bg-[#041029] border border-slate-800/90 p-3.5 shadow-lg">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <div className="flex items-center gap-2.5">
-                <span className="px-2.5 py-0.5 rounded-md bg-[#E11D23] text-white text-[10px] font-black uppercase tracking-wider shadow-sm">
-                  PGM
-                </span>
-                <span className="text-xs font-semibold text-slate-200">
-                  Live Output 1920×1080
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="inline-flex rounded-xl bg-[#0B1C3E] p-1 border border-white/10 text-[11px]">
-                  {[
-                    { id: 'dark', label: 'Studio' },
-                    { id: 'wall', label: 'Sim Wall' },
-                    { id: 'chroma', label: 'Green' }
-                  ].map((bgOpt) => (
-                    <button
-                      key={bgOpt.id}
-                      type="button"
-                      onClick={() => setMonitorBg(bgOpt.id)}
-                      className={`px-3 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
-                        monitorBg === bgOpt.id
-                          ? 'bg-[#167BFF] text-white shadow-sm'
-                          : 'text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      {bgOpt.label}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPreviewNonce((n) => n + 1)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0B1C3E] hover:bg-[#132954] border border-white/15 text-xs font-semibold text-slate-200 cursor-pointer transition-colors"
-                >
-                  <RotateCcw size={12} />
-                  <span>Reload</span>
-                </button>
-              </div>
-            </div>
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-3.5 items-start">
+        {pgmExpanded && <div className="xl:col-span-12">{pgmMonitorCard}</div>}
 
-            <div
-              ref={monitorContainerRef}
-              className="relative w-full aspect-video rounded-xl overflow-hidden border border-white/10 bg-[#0A1833]"
-              style={
-                monitorBg === 'wall'
-                  ? {
-                      backgroundImage: "linear-gradient(rgba(15,23,42,0.28), rgba(15,23,42,0.38)), url('/simwall.jpg')",
-                      backgroundSize: 'cover',
-                      backgroundPosition: 'center'
-                    }
-                  : undefined
-              }
-            >
-              <iframe
-                title="Live Broadcast Stage Preview"
-                src={previewStageUrl}
-                onLoad={() => setPreviewLoading(false)}
-                className={`transition-opacity duration-300 ${previewLoading ? 'opacity-0' : 'opacity-100'}`}
-                style={{
-                  width: '1920px',
-                  height: '1080px',
-                  transform: `scale(${monitorScale})`,
-                  transformOrigin: 'top left',
-                  border: 'none',
-                  pointerEvents: 'none'
-                }}
-              />
-              {previewLoading && (
-                <div
-                  className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#06132B]/90 backdrop-blur-xs p-6"
-                  aria-live="polite"
-                >
-                  <div className="w-full max-w-md space-y-4">
-                    <div className="flex items-center justify-center gap-3">
-                      <span className="size-7 rounded-full border-2 border-sky-400/25 border-t-sky-400 animate-spin" />
-                      <div className="text-left">
-                        <div className="text-xs font-extrabold uppercase tracking-widest text-white">
-                          Memuat Live Preview 1920×1080
-                        </div>
-                        <div className="text-[11px] text-sky-300/80">
-                          Menyinkronkan overlay & data leaderboard...
-                        </div>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2.5 pt-2">
-                      <div className="col-span-2 h-24 rounded-xl skeleton-shimmer-dark border border-white/10" />
-                      <div className="h-24 rounded-xl skeleton-shimmer-dark border border-white/10" />
-                    </div>
-                    <div className="h-8 rounded-xl skeleton-shimmer-dark border border-white/10" />
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
+        {/* LEFT/CENTER: 16:9 Live Preview + Layout Switcher + Layer Tally Bus */}
+        <div className="xl:col-span-7 space-y-3.5">
+          {!pgmExpanded && pgmMonitorCard}
 
           {/* Layout & Split Screen Switcher */}
           <div className="rounded-2xl bg-white border border-slate-200/90 p-4 shadow-sm space-y-3">
@@ -1625,8 +1702,8 @@ function BroadcastControlPage() {
           </div>
         </div>
 
-        {/* RIGHT RACK: Sticky Tabbed Inspector (Focus | Intro & Ads | Branding | Sponsors | OBS) */}
-        <div className="xl:col-span-5 xl:sticky xl:top-20 xl:max-h-[calc(100vh-6rem)] flex flex-col rounded-2xl bg-white border border-slate-200/90 shadow-sm overflow-hidden">
+        {/* RIGHT RACK: Tabbed Inspector (Focus | Intro & Ads | Branding | Sponsors | OBS) */}
+        <div className={`xl:col-span-5 ${fullStudioMode ? 'xl:sticky xl:top-3' : 'xl:sticky xl:top-16'} flex flex-col rounded-2xl bg-white border border-slate-200/90 shadow-sm overflow-hidden`}>
           <div className="flex items-stretch border-b border-slate-200 bg-white flex-shrink-0 overflow-x-auto">
             {[
               { id: 'controls', label: 'Focus' },
@@ -1639,7 +1716,7 @@ function BroadcastControlPage() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex-1 py-3 px-2.5 text-[11px] font-bold uppercase tracking-normal border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`flex-1 py-2.5 px-2.5 text-[11px] font-bold uppercase tracking-normal border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
                   activeTab === tab.id
                     ? 'border-[#167BFF] text-[#167BFF] bg-white'
                     : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -1650,7 +1727,7 @@ function BroadcastControlPage() {
             ))}
           </div>
 
-          <div className="p-4 space-y-5 overflow-y-auto flex-1">
+          <div className="p-3.5 space-y-4">
             {/* TAB 1: FOCUS, TICKER, BUMPER, STINGER */}
             {activeTab === 'controls' && (
               <>
@@ -1915,70 +1992,86 @@ function BroadcastControlPage() {
                   </button>
                 </div>
 
-                {/* Break Bumper & Countdown */}
-                <div className="pt-4 border-t border-slate-100 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                      Break / Intermission Screen
-                    </span>
+                {/* Break Bumper & Countdown (Collapsible for cleaner live focus) */}
+                <details className="group rounded-xl border border-slate-200 bg-slate-50/70 p-3" open={Boolean(stageState.layers?.bumper?.visible)}>
+                  <summary className="flex items-center justify-between gap-2 cursor-pointer list-none select-none">
+                    <div className="flex items-center gap-2">
+                      <ChevronDown size={14} className="text-slate-500 transition-transform group-open:rotate-180" />
+                      <span className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                        Break / Intermission Screen
+                      </span>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => toggleLayer('bumper')}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                      onClick={(e) => {
+                        e.preventDefault()
+                        toggleLayer('bumper')
+                      }}
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[10px] font-bold cursor-pointer transition-colors ${
                         stageState.layers?.bumper?.visible
                           ? 'bg-red-600 text-white'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                          : 'bg-slate-200/80 text-slate-700 hover:bg-slate-300'
                       }`}
                     >
-                      {stageState.layers?.bumper?.visible ? <Eye size={12} /> : <EyeOff size={12} />}
+                      {stageState.layers?.bumper?.visible ? <Eye size={11} /> : <EyeOff size={11} />}
                       {stageState.layers?.bumper?.visible ? 'Sedang Tayang' : 'Mati'}
                     </button>
-                  </div>
-                  <input
-                    type="text"
-                    value={bumperTitleDraft}
-                    onChange={(e) => setBumperTitleDraft(e.target.value)}
-                    placeholder="Judul Layar Jeda (mis. BABAK FINAL)"
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
-                  />
-                  <input
-                    type="text"
-                    value={bumperSubtitleDraft}
-                    onChange={(e) => setBumperSubtitleDraft(e.target.value)}
-                    placeholder="Subjudul (mis. Istirahat Persiapan Jalur)"
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
-                  />
-                  <div className="grid grid-cols-4 gap-1.5 pt-1">
-                    {[3, 5, 10, 15].map((mins) => (
+                  </summary>
+                  <div className="mt-3 space-y-2">
+                    <input
+                      type="text"
+                      value={bumperTitleDraft}
+                      onChange={(e) => setBumperTitleDraft(e.target.value)}
+                      placeholder="Judul Layar Jeda (mis. BABAK FINAL)"
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                    />
+                    <input
+                      type="text"
+                      value={bumperSubtitleDraft}
+                      onChange={(e) => setBumperSubtitleDraft(e.target.value)}
+                      placeholder="Subjudul (mis. Istirahat Persiapan Jalur)"
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                    />
+                    <div className="grid grid-cols-4 gap-1.5 pt-1">
+                      {[3, 5, 10, 15].map((mins) => (
+                        <button
+                          key={mins}
+                          type="button"
+                          onClick={() => startBumperCountdown(mins)}
+                          className="py-1.5 px-2 rounded-lg bg-[#167BFF] hover:bg-blue-700 text-white text-xs font-bold cursor-pointer transition-colors"
+                        >
+                          +{mins} Menit
+                        </button>
+                      ))}
+                    </div>
+                    {stageState.layers?.bumper?.visible && (
                       <button
-                        key={mins}
                         type="button"
-                        onClick={() => startBumperCountdown(mins)}
-                        className="py-1.5 px-2 rounded-lg bg-[#167BFF] hover:bg-blue-700 text-white text-xs font-bold cursor-pointer transition-colors"
+                        onClick={() =>
+                          emitUpdate({ layers: { bumper: { visible: false, countdownEndTime: null } } })
+                        }
+                        className="w-full py-2 px-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold cursor-pointer transition-colors"
                       >
-                        +{mins} Menit
+                        Tutup Break Bumper
                       </button>
-                    ))}
+                    )}
                   </div>
-                  {stageState.layers?.bumper?.visible && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        emitUpdate({ layers: { bumper: { visible: false, countdownEndTime: null } } })
-                      }
-                      className="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer transition-colors"
-                    >
-                      Tutup Break Bumper
-                    </button>
-                  )}
-                </div>
+                </details>
 
-                {/* Stinger & Flash Controls */}
-                <div className="pt-4 border-t border-slate-100 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                      Transisi Stinger & Test Flash
+                {/* Stinger & Flash Controls (Collapsible) */}
+                <details className="group rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                  <summary className="flex items-center justify-between gap-2 cursor-pointer list-none select-none">
+                    <div className="flex items-center gap-2">
+                      <ChevronDown size={14} className="text-slate-500 transition-transform group-open:rotate-180" />
+                      <span className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                        Transisi Stinger & Test Flash
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200/80 text-slate-600">
+                      {stingerAutoOnLayout ? 'Auto' : 'Manual'}
                     </span>
+                  </summary>
+                  <div className="mt-3 space-y-2.5">
                     <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
                       <input
                         type="checkbox"
@@ -1989,98 +2082,98 @@ function BroadcastControlPage() {
                         }}
                         className="rounded border-slate-300 text-[#167BFF]"
                       />
-                      <span>Auto saat ganti layout</span>
+                      <span>Putar stinger otomatis saat ganti layout</span>
                     </label>
-                  </div>
 
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <select
-                      value={stingerStyle}
-                      onChange={(e) => {
-                        setStingerStyle(e.target.value)
-                        emitUpdate({ stinger: { style: e.target.value } })
-                      }}
-                      className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-slate-700"
-                    >
-                      <option value="diagonal-wipe">Style: Diagonal Wipe</option>
-                      <option value="replay-wipe">Style: Instant Replay Kinetic Wipe</option>
-                      <option value="shutter-split">Style: Shutter Split</option>
-                      <option value="peak-reveal">Style: Mountain Peak Reveal</option>
-                      <option value="kinetic-slam">Style: Kinetic Brand Slam</option>
-                    </select>
-                    <div className="grid grid-cols-2 gap-1.5">
+                    <div className="grid grid-cols-2 gap-2 text-xs">
                       <select
-                        value={stingerSpeed}
+                        value={stingerStyle}
                         onChange={(e) => {
-                          setStingerSpeed(e.target.value)
-                          emitUpdate({ stinger: { speed: e.target.value } })
+                          setStingerStyle(e.target.value)
+                          emitUpdate({ stinger: { style: e.target.value } })
                         }}
-                        className="px-2 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-slate-700"
+                        className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-slate-700"
                       >
-                        <option value="fast">Fast 0.55s</option>
-                        <option value="normal">Normal</option>
-                        <option value="cinematic">Slow 1.25s</option>
+                        <option value="diagonal-wipe">Style: Diagonal Wipe</option>
+                        <option value="replay-wipe">Style: Instant Replay Kinetic Wipe</option>
+                        <option value="shutter-split">Style: Shutter Split</option>
+                        <option value="peak-reveal">Style: Mountain Peak Reveal</option>
+                        <option value="kinetic-slam">Style: Kinetic Brand Slam</option>
                       </select>
-                      <select
-                        value={stingerAccent}
-                        onChange={(e) => {
-                          setStingerAccent(e.target.value)
-                          emitUpdate({ stinger: { accent: e.target.value } })
-                        }}
-                        className="px-2 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-slate-700"
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <select
+                          value={stingerSpeed}
+                          onChange={(e) => {
+                            setStingerSpeed(e.target.value)
+                            emitUpdate({ stinger: { speed: e.target.value } })
+                          }}
+                          className="px-2 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-slate-700"
+                        >
+                          <option value="fast">Fast 0.55s</option>
+                          <option value="normal">Normal</option>
+                          <option value="cinematic">Slow 1.25s</option>
+                        </select>
+                        <select
+                          value={stingerAccent}
+                          onChange={(e) => {
+                            setStingerAccent(e.target.value)
+                            emitUpdate({ stinger: { accent: e.target.value } })
+                          }}
+                          className="px-2 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-slate-700"
+                        >
+                          <option value="cobalt">Cobalt</option>
+                          <option value="crimson">Crimson</option>
+                          <option value="gold">Gold</option>
+                          <option value="emerald">Emerald</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={stingerLabelDraft}
+                        onChange={(e) => setStingerLabelDraft(e.target.value)}
+                        placeholder="Judul Transisi (mis. SOLO RAYA 2026)"
+                        className="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                      />
+                      <input
+                        type="text"
+                        value={stingerSublabelDraft}
+                        onChange={(e) => setStingerSublabelDraft(e.target.value)}
+                        placeholder="Sublabel Badge (mis. LIVE BROADCAST)"
+                        className="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => triggerStinger()}
+                        className="flex-1 py-2.5 px-3 rounded-xl bg-[#0A2472] hover:bg-[#06184D] text-white text-xs font-bold cursor-pointer transition-colors"
                       >
-                        <option value="cobalt">Cobalt</option>
-                        <option value="crimson">Crimson</option>
-                        <option value="gold">Gold</option>
-                        <option value="emerald">Emerald</option>
-                      </select>
+                        Putar Transisi Sekarang
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          socketRef.current?.emit('broadcast:flash-event', {
+                            discipline: stageState.activeCategory,
+                            type: stageState.activeCategory === 'speed' ? 'PB' : 'TOP',
+                            routeNumber: stageState.boulderFocusRoute || 1,
+                            lane: 'A',
+                            attempts: 1,
+                            athleteName: 'HIGHLIGHT MOMENT',
+                            value: '05.840'
+                          })
+                        }
+                        className="py-2.5 px-3 rounded-xl bg-[#F59E0B] hover:bg-amber-600 text-slate-950 text-xs font-bold cursor-pointer transition-colors"
+                      >
+                        Test Flash
+                      </button>
                     </div>
                   </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      value={stingerLabelDraft}
-                      onChange={(e) => setStingerLabelDraft(e.target.value)}
-                      placeholder="Judul Transisi (mis. SOLO RAYA 2026)"
-                      className="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
-                    />
-                    <input
-                      type="text"
-                      value={stingerSublabelDraft}
-                      onChange={(e) => setStingerSublabelDraft(e.target.value)}
-                      placeholder="Sublabel Badge (mis. LIVE BROADCAST)"
-                      className="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => triggerStinger()}
-                      className="flex-1 py-2.5 px-3 rounded-xl bg-[#0A2472] hover:bg-[#06184D] text-white text-xs font-bold cursor-pointer transition-colors"
-                    >
-                      Putar Transisi Sekarang
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        socketRef.current?.emit('broadcast:flash-event', {
-                          discipline: stageState.activeCategory,
-                          type: stageState.activeCategory === 'speed' ? 'PB' : 'TOP',
-                          routeNumber: stageState.boulderFocusRoute || 1,
-                          lane: 'A',
-                          attempts: 1,
-                          athleteName: 'HIGHLIGHT MOMENT',
-                          value: '05.840'
-                        })
-                      }
-                      className="py-2.5 px-3 rounded-xl bg-[#F59E0B] hover:bg-amber-600 text-slate-950 text-xs font-bold cursor-pointer transition-colors"
-                    >
-                      Test Flash
-                    </button>
-                  </div>
-                </div>
+                </details>
               </>
             )}
 
