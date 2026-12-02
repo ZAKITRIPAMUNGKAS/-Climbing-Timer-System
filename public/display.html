@@ -7,10 +7,10 @@
     <link rel="icon" type="image/jpeg" href="/logo.jpeg">
     <link rel="shortcut icon" type="image/jpeg" href="/logo.jpeg">
     
-    <!-- Fonts: Inter untuk UI, JetBrains Mono untuk Angka Presisi -->
+    <!-- Fonts: Montserrat & Inter untuk UI, JetBrains Mono untuk Angka Presisi -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@700;800&family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet">
     
     <!-- Libraries -->
     <script src="/socket.io/socket.io.js"></script>
@@ -18,18 +18,15 @@
 
     <style>
         :root {
-            /* Palette Warna Profesional - Tetap sama dengan tema original */
-            --bg-deep: #0D0D0D;
-            --bg-panel: #1a1a1a;
-            --text-primary: #ffffff;
-            --text-secondary: rgba(255,255,255,0.7);
-            
-            /* Accent Colors - Tetap sama */
-            --accent-gold: #FFD700;
-            --accent-win-bg: #1a1600;
-            --accent-danger: #E11D23;
-            --accent-danger-bg: #2a0a0a;
-            --border-color: rgba(255,255,255,0.1);
+            --bg-deep: #07080D;
+            --bg-panel: #0E1017;
+            --text-primary: #F8FAFC;
+            --text-secondary: rgba(226, 232, 240, 0.72);
+            --accent-gold: #FBBF24;
+            --accent-win-bg: #171306;
+            --accent-danger: #EF4444;
+            --accent-danger-bg: #260A0D;
+            --border-color: rgba(255, 255, 255, 0.08);
         }
 
         * {
@@ -47,30 +44,68 @@
         }
 
         body {
-            background: linear-gradient(to bottom, var(--bg-deep) 0%, #0a0a0a 100%);
+            background: var(--bg-deep);
             color: var(--text-primary);
             font-family: 'Inter', sans-serif;
             display: flex;
             flex-direction: column;
         }
 
-        /* Header Bar Kecil */
+        /* Broadcast Header Bar */
         .header-bar {
-            height: 60px;
+            height: 58px;
             border-bottom: 1px solid var(--border-color);
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 0 2rem;
-            background: var(--bg-panel);
-            font-size: 0.8rem;
-            letter-spacing: 2px;
+            padding: 0 28px;
+            background: rgba(11, 13, 20, 0.94);
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: 0.14em;
             color: var(--text-secondary);
             text-transform: uppercase;
             flex-shrink: 0;
         }
 
-        /* App Container */
+        .header-brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .header-logo {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: #FFFFFF;
+            padding: 3px;
+            border: 1.5px solid rgba(251, 191, 36, 0.65);
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .header-logo img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .live-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 14px;
+            border-radius: 9999px;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            font-size: 11px;
+            letter-spacing: 0.12em;
+            color: #F8FAFC;
+        }
+
         #app {
             height: 100vh;
             width: 100vw;
@@ -79,7 +114,6 @@
             overflow: hidden;
         }
 
-        /* Container Utama */
         .main-stage {
             flex: 1;
             display: flex;
@@ -88,7 +122,6 @@
             min-height: 0;
         }
 
-        /* Jalur Balapan */
         .lane {
             flex: 1;
             display: flex;
@@ -97,67 +130,78 @@
             align-items: center;
             position: relative;
             border-right: 1px solid var(--border-color);
-            transition: background-color 0.4s ease, border-color 0.4s ease;
-            background: var(--bg-panel);
-            padding-bottom: 45px; /* Space untuk sensor bar */
+            transition: background-color 0.35s ease, border-color 0.35s ease;
+            background: radial-gradient(circle at 50% 42%, #131622 0%, #090A10 78%);
+            padding: 24px 20px 56px;
         }
 
-        .lane:last-child {
+        .lane-a {
+            border-top: 4px solid #EF4444;
+        }
+
+        .lane-b {
+            border-top: 4px solid #38BDF8;
             border-right: none;
         }
 
-        /* Label Jalur (A/B) - Background Watermark */
         .lane-identifier {
             position: absolute;
-            top: 2rem;
-            font-weight: 800;
-            font-size: 4rem;
-            opacity: 0.2;
+            top: 24px;
+            font-family: 'Montserrat', sans-serif;
+            font-weight: 900;
+            font-size: 15px;
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+            padding: 6px 18px;
+            border-radius: 9999px;
             user-select: none;
-            z-index: 1;
+            z-index: 2;
         }
 
-        /* Lane A - Warna Merah/Merah Muda */
         .lane-a .lane-identifier {
-            color: #ff6b6b;
-            text-shadow: 0 0 20px rgba(255, 107, 107, 0.3);
+            color: #FCA5A5;
+            background: rgba(239, 68, 68, 0.14);
+            border: 1px solid rgba(239, 68, 68, 0.35);
         }
 
-        /* Lane B - Warna Biru */
         .lane-b .lane-identifier {
-            color: #4dabf7;
-            text-shadow: 0 0 20px rgba(77, 171, 247, 0.3);
+            color: #7DD3FC;
+            background: rgba(56, 189, 248, 0.14);
+            border: 1px solid rgba(56, 189, 248, 0.35);
         }
 
-        /* Tampilan Waktu */
         .timer-value {
             font-family: 'JetBrains Mono', monospace;
-            font-size: 7vw;
-            font-weight: 700;
+            font-size: clamp(3.5rem, 7.2vw, 7.2rem);
+            font-weight: 800;
             line-height: 1;
-            letter-spacing: -4px;
+            letter-spacing: -0.04em;
             color: var(--accent-gold);
             font-variant-numeric: tabular-nums;
             z-index: 10;
-            text-shadow: 
-                2px 2px 6px rgba(0,0,0,0.9),
-                0 0 12px rgba(255,215,0,0.5),
-                0 0 20px rgba(255,215,0,0.3);
+            text-shadow:
+                0 6px 26px rgba(0, 0, 0, 0.75),
+                0 0 28px rgba(251, 191, 36, 0.28);
         }
 
-        /* Nama Pembalap */
         .racer-info {
-            margin-top: 0.75rem;
+            margin-top: 22px;
             text-align: center;
             z-index: 10;
-            width: 80%;
+            width: 86%;
+            max-width: 520px;
+            padding: 14px 18px;
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.08);
         }
-        
+
         .racer-name {
-            font-size: 2vw;
-            font-weight: 700;
+            font-family: 'Montserrat', sans-serif;
+            font-size: clamp(1.1rem, 2vw, 1.9rem);
+            font-weight: 800;
             text-transform: uppercase;
-            letter-spacing: 1px;
+            letter-spacing: 0.04em;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -165,113 +209,96 @@
         }
 
         .racer-team {
-            font-size: 1.2vw;
-            font-weight: 500;
-            color: rgba(255,255,255,0.6);
-            margin-top: 0.3rem;
+            font-size: clamp(0.85rem, 1.15vw, 1.05rem);
+            font-weight: 600;
+            color: #94A3B8;
+            margin-top: 4px;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-            letter-spacing: 0.5px;
-        }
-        
-        /* Previous Time (muncul saat countdown) */
-        .previous-time {
-            font-size: 0.85rem;
-            color: var(--accent-gold);
-            font-weight: 600;
-            margin-top: 0.4rem;
-            opacity: 0.8;
-            letter-spacing: 1px;
         }
 
-        /* Status Selesai */
+        .previous-time {
+            display: inline-block;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 13px;
+            color: var(--accent-gold);
+            font-weight: 700;
+            margin-top: 8px;
+            padding: 3px 10px;
+            border-radius: 9999px;
+            background: rgba(251, 191, 36, 0.14);
+            border: 1px solid rgba(251, 191, 36, 0.35);
+        }
+
         .finish-badge {
-            margin-top: 0.75rem;
-            margin-bottom: 0;
-            padding: 0.4rem 1.2rem;
-            background: #222;
-            color: #666;
-            border-radius: 4px;
-            font-size: 0.75rem;
-            font-weight: 600;
-            letter-spacing: 2px;
+            margin-top: 16px;
+            padding: 7px 20px;
+            background: rgba(255, 255, 255, 0.08);
+            color: #94A3B8;
+            border-radius: 9999px;
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: 0.16em;
             text-transform: uppercase;
             opacity: 0;
-            transform: translateY(10px);
-            transition: all 0.3s ease;
+            transform: translateY(8px);
+            transition: all 0.25s ease;
         }
 
-        /* === STATUS LOGIC STYLES === */
-
-        /* Winner Style */
         .lane.is-winner {
-            background-color: var(--accent-win-bg);
-            border-top: 8px solid var(--accent-gold);
-            box-shadow: 
-                0 0 40px rgba(255,215,0,0.4),
-                0 0 80px rgba(255,215,0,0.2),
-                inset 0 0 20px rgba(255,215,0,0.1);
-        }
-        .lane.is-winner .timer-value { 
-            color: var(--accent-gold);
-            text-shadow: 
-                2px 2px 6px rgba(0,0,0,0.9),
-                0 0 12px rgba(255,215,0,0.5),
-                0 0 20px rgba(255,215,0,0.3);
+            background: radial-gradient(circle at 50% 42%, #292008 0%, #0D0B04 80%);
+            border-top: 6px solid var(--accent-gold);
+            box-shadow: inset 0 0 60px rgba(251, 191, 36, 0.14);
         }
         .lane.is-winner .finish-badge {
             background: var(--accent-gold);
-            color: black;
+            color: #07080D;
             opacity: 1;
             transform: translateY(0);
         }
-        
-        /* Finished Style (Non-winner) */
+
         .lane.is-finished .finish-badge {
             opacity: 1;
             transform: translateY(0);
-            background: #2196f3;
-            color: white;
+            background: #2563EB;
+            color: #FFFFFF;
         }
 
-        /* False Start Style */
         .lane.is-false-start {
-            background-color: var(--accent-danger-bg);
-            border-top: 8px solid var(--accent-danger);
+            background: radial-gradient(circle at 50% 42%, #3A0A10 0%, #110406 80%);
+            border-top: 6px solid var(--accent-danger);
         }
-        .lane.is-false-start .timer-value { 
+        .lane.is-false-start .timer-value {
             color: var(--accent-danger);
-            text-shadow: 
-                2px 2px 6px rgba(0,0,0,0.9),
-                0 0 12px rgba(225,29,35,0.5),
-                0 0 20px rgba(225,29,35,0.3);
+            text-shadow: 0 0 28px rgba(239, 68, 68, 0.45);
         }
         .lane.is-false-start .finish-badge {
             background: var(--accent-danger);
-            color: white;
+            color: #FFFFFF;
             opacity: 1;
             transform: translateY(0);
         }
 
-        /* Overlay Pemenang Tengah */
         .winner-overlay {
             position: absolute;
             top: 50%;
             left: 50%;
-            transform: translate(-50%, -50%) scale(0.9);
-            background: white;
-            color: black;
-            padding: 1rem 3rem;
+            transform: translate(-50%, -50%) scale(0.92);
+            background: linear-gradient(135deg, #FBBF24 0%, #F59E0B 100%);
+            color: #07080D;
+            padding: 18px 42px;
+            border-radius: 18px;
+            font-family: 'Montserrat', sans-serif;
             font-weight: 900;
             font-size: 2rem;
             text-transform: uppercase;
-            letter-spacing: -1px;
+            letter-spacing: 0.04em;
             opacity: 0;
             pointer-events: none;
-            transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+            transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
             z-index: 50;
-            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
             text-align: center;
         }
 
@@ -280,29 +307,26 @@
             transform: translate(-50%, -50%) scale(1);
         }
 
-        /* Countdown / Status Overlay (Tengah Bawah) */
         .status-overlay {
             position: absolute;
-            bottom: 20%;
+            bottom: 18%;
             left: 50%;
             transform: translateX(-50%);
-            background: rgba(255,255,255,0.95);
-            backdrop-filter: blur(10px);
+            background: rgba(15, 23, 42, 0.94);
+            backdrop-filter: blur(12px);
             border: 2px solid var(--accent-gold);
-            color: var(--bg-deep);
-            padding: 1rem 2rem;
-            font-weight: 800;
+            color: #FBBF24;
+            padding: 14px 32px;
+            font-family: 'Montserrat', sans-serif;
+            font-weight: 900;
             font-size: 1.5rem;
             text-transform: uppercase;
-            letter-spacing: 0.1em;
+            letter-spacing: 0.14em;
             z-index: 40;
-            border-radius: 10px;
-            box-shadow: 
-                0 6px 25px rgba(0,0,0,0.3),
-                0 0 0 3px rgba(255,215,0,0.2);
+            border-radius: 14px;
+            box-shadow: 0 12px 38px rgba(0, 0, 0, 0.65);
         }
 
-        /* Sensor Status Footer */
         .sensor-bar {
             position: absolute;
             bottom: 0;
@@ -311,84 +335,61 @@
             width: 100%;
             display: flex;
             justify-content: center;
-            padding: 0.6rem 1rem;
-            gap: 4rem;
-            font-size: 0.7rem;
-            color: rgba(255,255,255,0.4);
-            background: linear-gradient(to top, rgba(0,0,0,0.8), transparent);
-            height: 45px;
-            box-sizing: border-box;
+            align-items: center;
+            padding: 0 20px;
+            gap: 48px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            color: #94A3B8;
+            background: rgba(7, 8, 13, 0.9);
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            height: 44px;
         }
-        
+
         .sensor-group {
             display: flex;
-            gap: 1rem;
+            gap: 14px;
             align-items: center;
         }
 
         .sensor-group span {
-            font-size: 0.7rem;
-            font-weight: 700;
-            color: rgba(255,255,255,0.4);
-            margin-right: 0.5rem;
+            font-size: 11px;
+            font-weight: 800;
+            color: #CBD5E1;
+            margin-right: 4px;
         }
 
         .indicator {
             width: 8px;
             height: 8px;
-            background: #333;
+            background: #334155;
             border-radius: 50%;
             display: inline-block;
             margin-right: 6px;
             transition: all 0.2s;
         }
-        .indicator.active { 
-            background: #00ff41; 
-            box-shadow: 0 0 8px #00ff41; 
+        .indicator.active {
+            background: #22C55E;
+            box-shadow: 0 0 10px #22C55E;
         }
-        .indicator.hit { 
-            background: var(--accent-gold); 
-            box-shadow: 0 0 8px var(--accent-gold); 
+        .indicator.hit {
+            background: var(--accent-gold);
+            box-shadow: 0 0 10px var(--accent-gold);
         }
 
         @keyframes pulse {
             0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
-        }
-
-        /* Responsive */
-        @media (max-width: 1024px) {
-            .timer-value {
-                font-size: 8.5vw;
-            }
-            .racer-name {
-                font-size: 3.2vw;
-            }
-            .racer-team {
-                font-size: 1.5vw;
-            }
-            .lane-identifier {
-                font-size: 3rem;
-            }
+            50% { opacity: 0.45; }
         }
 
         @media (max-width: 768px) {
-            .timer-value {
-                font-size: 9.5vw;
-            }
-            .racer-name {
-                font-size: 3.8vw;
-            }
-            .racer-team {
-                font-size: 2vw;
-            }
-            .lane-identifier {
-                font-size: 2.5rem;
-            }
-            .status-overlay {
-                font-size: 1.2rem;
-                padding: 0.8rem 1.5rem;
-            }
+            .header-bar { padding: 0 14px; height: 50px; font-size: 10px; }
+            .main-stage { flex-direction: column; }
+            .lane { border-right: none; border-bottom: 1px solid var(--border-color); padding: 16px 14px 44px; }
+            .lane-identifier { top: 10px; font-size: 11px; padding: 4px 12px; }
+            .racer-info { margin-top: 10px; padding: 10px 12px; }
+            .sensor-bar { gap: 20px; font-size: 10px; }
         }
     </style>
 </head>
@@ -397,8 +398,13 @@
 
         <!-- Header Info -->
         <div class="header-bar">
-            <div>SPEED CLIMBING EVENT</div>
-            <div style="display: flex; align-items: center; gap: 0.5rem;">
+            <div class="header-brand">
+                <div class="header-logo">
+                    <img src="/logo.jpeg" alt="FPTI">
+                </div>
+                <div>FPTI Karanganyar • Speed Timing</div>
+            </div>
+            <div class="live-badge">
                 <span style="width: 8px; height: 8px; border-radius: 50%; background: #ef4444; display: inline-block;" :style="{'animation': matchStatus === 'RUNNING' ? 'pulse 1s infinite' : 'none'}"></span> 
                 {{ matchStatus === 'RUNNING' ? 'LIVE TIMING' : 'READY' }}
             </div>
@@ -410,7 +416,7 @@
             <!-- Overlay Pemenang -->
             <div class="winner-overlay" :class="{ show: showWinner }">
                 WINNER <br> 
-                <span style="font-size: 0.875rem; font-weight: 400; display: block; margin-top: 0.25rem; letter-spacing: 0.1em; color: #666;">
+                <span style="font-size: 0.9rem; font-weight: 700; display: block; margin-top: 0.25rem; letter-spacing: 0.12em; color: rgba(7, 8, 13, 0.78);">
                     {{ winnerLane }}
                 </span>
             </div>
@@ -422,14 +428,13 @@
 
             <!-- LANE A (Kiri) -->
             <div class="lane lane-a" :class="{ 'is-winner': isWinner('A'), 'is-finished': laneA.status === 'FINISHED', 'is-false-start': laneA.status === 'FALSE_START' }">
-                <div class="lane-identifier">A</div>
+                <div class="lane-identifier">LANE A</div>
                 
                 <div class="timer-value">{{ laneA.finalDuration }}</div>
                 
                 <div class="racer-info">
                     <div class="racer-name">{{ laneA.athleteName || 'LANE A' }}</div>
                     <div v-if="laneA.teamName" class="racer-team">{{ laneA.teamName }}</div>
-                    <!-- Tampilkan Previous Time saat countdown -->
                     <div v-if="(matchStatus === 'COUNTDOWN' || matchStatus === 'ARMED') && laneA.previousTime" class="previous-time">
                         PB: {{ laneA.previousTime }}
                     </div>
@@ -442,14 +447,13 @@
 
             <!-- LANE B (Kanan) -->
             <div class="lane lane-b" :class="{ 'is-winner': isWinner('B'), 'is-finished': laneB.status === 'FINISHED', 'is-false-start': laneB.status === 'FALSE_START' }">
-                <div class="lane-identifier">B</div>
+                <div class="lane-identifier">LANE B</div>
                 
                 <div class="timer-value">{{ laneB.finalDuration }}</div>
                 
                 <div class="racer-info">
                     <div class="racer-name">{{ laneB.athleteName || 'LANE B' }}</div>
                     <div v-if="laneB.teamName" class="racer-team">{{ laneB.teamName }}</div>
-                    <!-- Tampilkan Previous Time saat countdown -->
                     <div v-if="(matchStatus === 'COUNTDOWN' || matchStatus === 'ARMED') && laneB.previousTime" class="previous-time">
                         PB: {{ laneB.previousTime }}
                     </div>

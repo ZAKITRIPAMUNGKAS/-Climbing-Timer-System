@@ -1,5 +1,8 @@
-import { useState, useEffect } from 'react'
-import { Link, useNavigate, useLocation } from 'react-router-dom'
+import { useState, useEffect, Suspense, createContext, useContext } from 'react'
+import { Link, useNavigate, useLocation, Outlet } from 'react-router-dom'
+import { PageTransition, RouteContentSkeleton } from './PageTransition'
+
+const InsideDashboardLayoutContext = createContext(false)
 import { 
   LayoutDashboard, 
   Trophy, 
@@ -15,10 +18,10 @@ import {
   Newspaper,
   Radio,
   User,
-  ChevronDown,
   Wifi,
   PanelLeftClose,
-  PanelLeftOpen
+  PanelLeftOpen,
+  ArrowLeft
 } from 'lucide-react'
 import { clearSession } from '../utils/session'
 
@@ -84,6 +87,7 @@ function formatWibDateTime(date) {
 }
 
 function DashboardLayout({ children }) {
+  const isNested = useContext(InsideDashboardLayoutContext)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
@@ -177,14 +181,19 @@ function DashboardLayout({ children }) {
     subtitle: ''
   }
 
+  if (isNested) {
+    return <>{children}</>
+  }
+
   return (
+    <InsideDashboardLayoutContext.Provider value={true}>
     <div className="min-h-screen bg-[#F3F6FC] text-slate-900">
-      {/* Sidebar */}
+      {/* Sidebar (hidden by default on Broadcast Control so studio is full width; opens via drawer button) */}
       <aside
         className={`
-          fixed top-0 left-0 h-full w-60 z-40 transition-all duration-300
+          fixed top-0 left-0 h-full w-60 z-50 transition-all duration-300
           ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
-          lg:translate-x-0 ${sidebarCollapsed ? 'lg:w-[72px]' : 'lg:w-60'}
+          ${isBroadcastRoute ? '' : `lg:translate-x-0 ${sidebarCollapsed ? 'lg:w-[72px]' : 'lg:w-60'}`}
           bg-gradient-to-b from-[#0F2142] via-[#091832] to-[#0D1E43] text-white
           border-r border-white/10 shadow-2xl overflow-hidden
         `}
@@ -208,9 +217,9 @@ function DashboardLayout({ children }) {
 
         <div className="relative z-10 h-full flex flex-col">
           {/* Logo */}
-          <div className={`py-4 border-b border-white/10 flex items-center ${sidebarCollapsed ? 'lg:justify-center lg:px-2 px-5 justify-between' : 'px-5 justify-between'}`}>
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-full bg-white p-1 ring-2 ring-white/25 flex-shrink-0 overflow-hidden flex items-center justify-center">
+          <div className={`py-3.5 border-b border-white/10 flex items-center ${!isBroadcastRoute && sidebarCollapsed ? 'lg:justify-center lg:px-2 px-4 justify-between' : 'px-4 justify-between'}`}>
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-full bg-white p-1 ring-2 ring-white/25 flex-shrink-0 overflow-hidden flex items-center justify-center">
                 <img
                   src="/logo.jpeg"
                   alt="FPTI"
@@ -220,56 +229,58 @@ function DashboardLayout({ children }) {
                   }}
                 />
               </div>
-              <div className={sidebarCollapsed ? 'lg:hidden' : ''}>
+              <div className={!isBroadcastRoute && sidebarCollapsed ? 'lg:hidden' : ''}>
                 <div className="font-extrabold text-sm tracking-tight text-white leading-tight">FPTI</div>
-                <div className="text-[11px] text-slate-400 leading-tight">Karanganyar</div>
+                <div className="text-[10px] text-slate-400 leading-tight">Karanganyar</div>
               </div>
             </div>
             <button
               type="button"
               onClick={() => setSidebarOpen(false)}
-              className="lg:hidden p-1 rounded-lg text-slate-300 hover:text-white hover:bg-white/10"
+              className={`${isBroadcastRoute ? '' : 'lg:hidden'} p-1 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer`}
               aria-label="Tutup menu"
             >
-              <X size={18} />
+              <X size={17} />
             </button>
           </div>
 
           {/* Menu Items */}
-          <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+          <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-0.5 [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.25)_transparent]">
             {menuItems.map((item) => {
               const Icon = item.icon
               const isActive = location.pathname === item.path
+              const collapsed = !isBroadcastRoute && sidebarCollapsed
               return (
                 <Link
                   key={item.path}
                   to={item.path}
-                  title={sidebarCollapsed ? item.name : undefined}
+                  title={collapsed ? item.name : undefined}
                   onClick={() => setSidebarOpen(false)}
                   className={`
-                    flex items-center gap-3 py-2.5 rounded-xl text-[13px] transition-all
-                    ${sidebarCollapsed ? 'lg:justify-center lg:px-2 px-3.5' : 'px-3.5'}
+                    flex items-center gap-2.5 py-2 rounded-xl text-[13px] transition-all
+                    ${collapsed ? 'lg:justify-center lg:px-2 px-3' : 'px-3'}
                     ${isActive
-                      ? 'bg-gradient-to-r from-[#0F6BFF] to-[#1D7EFF] text-white font-semibold shadow-lg shadow-blue-600/30'
+                      ? 'bg-gradient-to-r from-[#0F6BFF] to-[#1D7EFF] text-white font-semibold shadow-md shadow-blue-600/25'
                       : 'text-slate-300 hover:text-white hover:bg-white/[0.06] font-medium'
                     }
                   `}
                 >
-                  <Icon size={17} className={`flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                  <span className={`truncate ${sidebarCollapsed ? 'lg:hidden' : ''}`}>{item.name}</span>
+                  <Icon size={16} className={`flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                  <span className={`truncate ${collapsed ? 'lg:hidden' : ''}`}>{item.name}</span>
                 </Link>
               )
             })}
 
             {/* Quick Links Divider */}
-            <div className="pt-4 mt-4 border-t border-white/10">
-              <div className={`px-3.5 pb-1.5 text-[10px] font-bold text-slate-400/80 uppercase tracking-widest ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
+            <div className="pt-3 mt-2.5 border-t border-white/10">
+              <div className={`px-3 pb-1 text-[10px] font-bold text-slate-400/80 uppercase tracking-widest ${!isBroadcastRoute && sidebarCollapsed ? 'lg:hidden' : ''}`}>
                 Quick Links
               </div>
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 {quickLinks.map((link) => {
                   const Icon = link.icon
                   const isActive = location.pathname === link.path
+                  const collapsed = !isBroadcastRoute && sidebarCollapsed
                   if (link.external) {
                     return (
                       <a
@@ -277,11 +288,11 @@ function DashboardLayout({ children }) {
                         href={link.path}
                         target="_blank"
                         rel="noopener noreferrer"
-                        title={sidebarCollapsed ? link.name : undefined}
-                        className={`flex items-center gap-3 py-2.5 rounded-xl text-[13px] font-medium text-slate-300 hover:text-white hover:bg-white/[0.06] transition-all ${sidebarCollapsed ? 'lg:justify-center lg:px-2 px-3.5' : 'px-3.5'}`}
+                        title={collapsed ? link.name : undefined}
+                        className={`flex items-center gap-2.5 py-2 rounded-xl text-[13px] font-medium text-slate-300 hover:text-white hover:bg-white/[0.06] transition-all ${collapsed ? 'lg:justify-center lg:px-2 px-3' : 'px-3'}`}
                       >
-                        <Icon size={17} className="flex-shrink-0 text-slate-400" />
-                        <span className={`truncate ${sidebarCollapsed ? 'lg:hidden' : ''}`}>{link.name}</span>
+                        <Icon size={16} className="flex-shrink-0 text-slate-400" />
+                        <span className={`truncate ${collapsed ? 'lg:hidden' : ''}`}>{link.name}</span>
                       </a>
                     )
                   }
@@ -289,18 +300,18 @@ function DashboardLayout({ children }) {
                     <Link
                       key={link.path}
                       to={link.path}
-                      title={sidebarCollapsed ? link.name : undefined}
+                      title={collapsed ? link.name : undefined}
                       onClick={() => setSidebarOpen(false)}
-                      className={`flex items-center gap-3 py-2.5 rounded-xl text-[13px] transition-all ${
-                        sidebarCollapsed ? 'lg:justify-center lg:px-2 px-3.5' : 'px-3.5'
+                      className={`flex items-center gap-2.5 py-2 rounded-xl text-[13px] transition-all ${
+                        collapsed ? 'lg:justify-center lg:px-2 px-3' : 'px-3'
                       } ${
                         isActive
-                          ? 'bg-gradient-to-r from-[#0F6BFF] to-[#1D7EFF] text-white font-semibold shadow-lg shadow-blue-600/30'
+                          ? 'bg-gradient-to-r from-[#0F6BFF] to-[#1D7EFF] text-white font-semibold shadow-md shadow-blue-600/25'
                           : 'text-slate-300 hover:text-white hover:bg-white/[0.06] font-medium'
                       }`}
                     >
-                      <Icon size={17} className={`flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                      <span className={`truncate ${sidebarCollapsed ? 'lg:hidden' : ''}`}>{link.name}</span>
+                      <Icon size={16} className={`flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                      <span className={`truncate ${collapsed ? 'lg:hidden' : ''}`}>{link.name}</span>
                     </Link>
                   )
                 })}
@@ -308,82 +319,88 @@ function DashboardLayout({ children }) {
             </div>
           </nav>
 
-          {/* User Info & Logout */}
-          <div className="px-3 pt-3 pb-4 border-t border-white/10 space-y-2 bg-[#08132A]/60 backdrop-blur-sm">
-            {user && (
-              <div className={`flex items-center gap-2.5 py-1.5 ${sidebarCollapsed ? 'lg:justify-center lg:px-0 px-3' : 'px-3'}`}>
-                <div className="w-7 h-7 rounded-full bg-white/10 border border-white/15 flex items-center justify-center flex-shrink-0">
-                  <User size={14} className="text-slate-200" />
-                </div>
-                <div className={`min-w-0 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
-                  <div className="text-xs font-semibold text-white truncate">{user.username}</div>
-                  <div className="text-[10px] text-slate-400 leading-tight">Administrator</div>
-                </div>
-              </div>
-            )}
+          {/* Logout & Brand Footer */}
+          <div className="px-2.5 py-3 border-t border-white/10 space-y-2 bg-[#08132A]/70 backdrop-blur-sm">
             <button
               type="button"
               onClick={handleLogout}
-              title={sidebarCollapsed ? 'Logout' : undefined}
-              className={`w-full flex items-center gap-3 py-2 rounded-xl text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer ${sidebarCollapsed ? 'lg:justify-center lg:px-2 px-3.5' : 'px-3.5'}`}
+              title={!isBroadcastRoute && sidebarCollapsed ? 'Logout' : undefined}
+              className={`w-full flex items-center gap-2.5 py-2 rounded-xl text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer ${!isBroadcastRoute && sidebarCollapsed ? 'lg:justify-center lg:px-2 px-3' : 'px-3'}`}
             >
               <LogOut size={16} className="flex-shrink-0" />
-              <span className={`text-xs font-semibold ${sidebarCollapsed ? 'lg:hidden' : ''}`}>Logout</span>
+              <span className={`text-xs font-semibold ${!isBroadcastRoute && sidebarCollapsed ? 'lg:hidden' : ''}`}>Logout</span>
             </button>
-            <div className={`px-3 pt-2 border-t border-white/5 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
-              <div className="text-[11px] font-bold text-slate-300">FPTI Karanganyar</div>
-              <div className="text-[10px] text-slate-400">Sport • Solidarity • Achievement</div>
+            <div className={`px-3 pt-1.5 border-t border-white/5 ${!isBroadcastRoute && sidebarCollapsed ? 'lg:hidden' : ''}`}>
+              <div className="text-[11px] font-bold text-slate-300 leading-tight">FPTI Karanganyar</div>
+              <div className="text-[10px] text-slate-400 leading-tight">Sport • Solidarity • Achievement</div>
             </div>
           </div>
         </div>
       </aside>
 
       {/* Main Content */}
-      <div className={`${sidebarCollapsed ? 'lg:pl-[72px]' : 'lg:pl-60'} min-h-screen flex flex-col transition-all duration-300`}>
+      <div className={`${isBroadcastRoute ? 'pl-0' : sidebarCollapsed ? 'lg:pl-[72px]' : 'lg:pl-60'} min-h-screen flex flex-col transition-all duration-300`}>
         {/* Top Navy Gradient Header */}
         <header className="sticky top-0 z-30 h-12 bg-gradient-to-r from-[#132B54] via-[#1C3E75] to-[#234B88] text-white border-b border-white/10 shadow-sm">
           <div className="h-full px-4 sm:px-6 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
                 onClick={() => setSidebarOpen(!sidebarOpen)}
-                className="lg:hidden p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/10 cursor-pointer"
+                className={`${isBroadcastRoute ? '' : 'lg:hidden'} p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/10 cursor-pointer transition-colors`}
                 aria-label="Buka menu navigasi"
+                title="Buka Menu Navigasi"
               >
-                <Menu size={20} />
+                <Menu size={19} />
               </button>
 
-              <button
-                type="button"
-                onClick={toggleSidebarCollapsed}
-                className="hidden lg:inline-flex p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/10 cursor-pointer transition-colors"
-                title={sidebarCollapsed ? 'Lebarkan Sidebar' : 'Kecilkan Sidebar (Mode Luas)'}
-                aria-label={sidebarCollapsed ? 'Lebarkan Sidebar' : 'Kecilkan Sidebar'}
-              >
-                {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-              </button>
+              {isBroadcastRoute ? (
+                <Link
+                  to="/dashboard"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white transition-colors whitespace-nowrap"
+                >
+                  <ArrowLeft size={14} />
+                  <span className="hidden sm:inline">Dashboard</span>
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={toggleSidebarCollapsed}
+                  className="hidden lg:inline-flex p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/10 cursor-pointer transition-colors"
+                  title={sidebarCollapsed ? 'Lebarkan Sidebar' : 'Kecilkan Sidebar (Mode Luas)'}
+                  aria-label={sidebarCollapsed ? 'Lebarkan Sidebar' : 'Kecilkan Sidebar'}
+                >
+                  {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+                </button>
+              )}
 
-              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0B1B36]/80 border border-white/15 text-xs font-bold text-white shadow-inner">
+              <span className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-[#0B1B36]/80 border border-white/15 text-[11px] font-bold text-white shadow-inner">
                 <span className="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.95)] animate-pulse" />
                 <span>Live</span>
               </span>
 
               <span className="text-xs sm:text-sm font-medium text-slate-200 truncate">
-                FPTI Karanganyar
+                {isBroadcastRoute ? 'Broadcast Studio • FPTI Karanganyar' : 'FPTI Karanganyar'}
               </span>
             </div>
 
             <div className="flex items-center gap-3">
+              {isBroadcastRoute && (
+                <div className="hidden md:flex items-center gap-1.5 text-[11px] text-slate-200/85 font-medium">
+                  <span>{formatWibDateTime(now)}</span>
+                  <Wifi size={13} className="text-emerald-300" />
+                </div>
+              )}
+
               {user && (
-                <div className="flex items-center gap-2.5 pl-2 pr-1 py-1 rounded-full bg-white/[0.06] border border-white/10">
-                  <div className="w-7 h-7 rounded-full bg-white/15 border border-white/20 flex items-center justify-center">
-                    <User size={14} className="text-white" />
+                <div className="flex items-center gap-2 pl-2 pr-3 py-1 rounded-full bg-white/[0.08] border border-white/15">
+                  <div className="w-6 h-6 rounded-full bg-white/15 border border-white/20 flex items-center justify-center">
+                    <User size={13} className="text-white" />
                   </div>
                   <div className="hidden sm:block text-left leading-tight">
-                    <div className="text-xs font-bold text-white">{user.username}</div>
-                    <div className="text-[10px] text-slate-300">Administrator</div>
+                    <div className="text-[11px] font-bold text-white">{user.username}</div>
+                    <div className="text-[9px] text-slate-300">Administrator</div>
                   </div>
-                  <ChevronDown size={14} className="hidden sm:block text-slate-300 mr-1" />
                 </div>
               )}
             </div>
@@ -391,37 +408,44 @@ function DashboardLayout({ children }) {
         </header>
 
         {/* Content Area */}
-        <main className={`flex-1 w-full mx-auto ${isBroadcastRoute ? 'max-w-none px-3 sm:px-5 py-3.5' : 'max-w-[1600px] px-4 sm:px-6 py-5'}`}>
-          {/* Page Title Subheader */}
-          <div className={`${isBroadcastRoute ? 'mb-3' : 'mb-4'} flex flex-col sm:flex-row sm:items-center justify-between gap-2`}>
-            <div>
-              <h1 className={`${isBroadcastRoute ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl'} font-extrabold text-slate-900 tracking-tight`}>
-                {activeRouteMeta.title}
-              </h1>
-              {activeRouteMeta.subtitle && (
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {activeRouteMeta.subtitle}
-                </p>
-              )}
+        <main className={`flex-1 w-full mx-auto ${isBroadcastRoute ? 'max-w-none px-3 sm:px-5 py-3' : 'max-w-[1600px] px-4 sm:px-6 py-4'}`}>
+          {/* Page Title Subheader (hidden on Broadcast Studio to maximize screen workspace) */}
+          {!isBroadcastRoute && (
+            <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+                  {activeRouteMeta.title}
+                </h1>
+                {activeRouteMeta.subtitle && (
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {activeRouteMeta.subtitle}
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center gap-2 text-xs text-slate-500 font-medium self-start sm:self-auto">
+                <span>{formatWibDateTime(now)}</span>
+                <Wifi size={14} className="text-slate-400" />
+              </div>
             </div>
-            <div className="flex items-center gap-2 text-xs text-slate-500 font-medium self-start sm:self-auto">
-              <span>{formatWibDateTime(now)}</span>
-              <Wifi size={14} className="text-slate-400" />
-            </div>
-          </div>
+          )}
 
-          {children}
+          <Suspense fallback={<RouteContentSkeleton variant="dashboard" />}>
+            <PageTransition>
+              {children || <Outlet />}
+            </PageTransition>
+          </Suspense>
         </main>
       </div>
 
-      {/* Overlay for mobile */}
+      {/* Overlay for drawer (mobile or Broadcast Studio drawer) */}
       {sidebarOpen && (
         <div
-          className="lg:hidden fixed inset-0 bg-slate-950/60 backdrop-blur-[1px] z-30"
+          className={`${isBroadcastRoute ? '' : 'lg:hidden'} fixed inset-0 bg-slate-950/60 backdrop-blur-[1px] z-40`}
           onClick={() => setSidebarOpen(false)}
         />
       )}
     </div>
+    </InsideDashboardLayoutContext.Provider>
   )
 }
 
