@@ -187,7 +187,7 @@ function DashboardLayout({ children }) {
 
   return (
     <InsideDashboardLayoutContext.Provider value={true}>
-    <div className="min-h-screen bg-[#F3F6FC] text-slate-900">
+    <div className={`min-h-screen ${isBroadcastRoute ? 'bg-[#070B14] text-slate-100' : 'bg-[#F3F6FC] text-slate-900'}`}>
       {/* Sidebar (hidden by default on Broadcast Control so studio is full width; opens via drawer button) */}
       <aside
         className={`
@@ -340,7 +340,8 @@ function DashboardLayout({ children }) {
 
       {/* Main Content */}
       <div className={`${isBroadcastRoute ? 'pl-0' : sidebarCollapsed ? 'lg:pl-[72px]' : 'lg:pl-60'} min-h-screen flex flex-col transition-all duration-300`}>
-        {/* Top Navy Gradient Header */}
+        {/* Top Navy Gradient Header (hidden on Broadcast Studio because StudioHeaderBar serves as the studio bar) */}
+        {!isBroadcastRoute && (
         <header className="sticky top-0 z-30 h-12 bg-gradient-to-r from-[#132B54] via-[#1C3E75] to-[#234B88] text-white border-b border-white/10 shadow-sm">
           <div className="h-full px-4 sm:px-6 flex items-center justify-between gap-4">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -406,9 +407,10 @@ function DashboardLayout({ children }) {
             </div>
           </div>
         </header>
+        )}
 
         {/* Content Area */}
-        <main className={`flex-1 w-full mx-auto ${isBroadcastRoute ? 'max-w-none px-3 sm:px-5 py-3' : 'max-w-[1600px] px-4 sm:px-6 py-4'}`}>
+        <main className={`flex-1 w-full mx-auto ${isBroadcastRoute ? 'max-w-none p-0' : 'max-w-[1600px] px-4 sm:px-6 py-4'}`}>
           {/* Page Title Subheader (hidden on Broadcast Studio to maximize screen workspace) */}
           {!isBroadcastRoute && (
             <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">

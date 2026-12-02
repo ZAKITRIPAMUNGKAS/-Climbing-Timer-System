@@ -15,7 +15,11 @@ import {
   Award,
   ArrowRight,
   Image as ImageIcon,
-  Info
+  Info,
+  Copy,
+  Check,
+  ExternalLink,
+  Send
 } from 'lucide-react'
 import './LandingPage.css'
 
@@ -68,6 +72,17 @@ function LandingPage() {
   const [nextEvent, setNextEvent] = useState(null)
   const [daysUntil, setDaysUntil] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [copiedEmail, setCopiedEmail] = useState(false)
+
+  const handleCopyEmail = async () => {
+    try {
+      await navigator.clipboard.writeText('info@fptikaranganyar.my.id')
+      setCopiedEmail(true)
+      setTimeout(() => setCopiedEmail(false), 2000)
+    } catch {
+      // ignore clipboard restrictions
+    }
+  }
 
   const parseIndonesianDate = (dateStr) => {
     if (!dateStr) return null
@@ -686,46 +701,140 @@ function LandingPage() {
       </section>
 
       {/* --- KONTAK SECTION --- */}
-      <section id="contact" className="relative py-14 sm:py-18 bg-[#151519] border-t border-white/5 overflow-hidden">
-        <MountainBackdrop className="bottom-0 h-24" />
+      <section id="contact" className="relative py-12 sm:py-16 bg-[#0B0C10] border-t border-white/5 overflow-hidden">
+        <MountainBackdrop className="bottom-0 h-24 opacity-70" />
 
         <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-4">
-              <SectionEyebrow label="Hubungi Kami" />
-              <h2 className="text-2xl sm:text-3xl font-heading font-extrabold text-white mb-3">
-                Kontak
-              </h2>
-              <p className="text-zinc-400 text-sm leading-relaxed">
-                Punya pertanyaan, kerja sama, atau ingin bergabung bersama kami? Silakan hubungi
-                FPTI Karanganyar melalui kontak berikut.
-              </p>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
+            {/* Left: Heading & Featured Direct Action Card */}
+            <div className="lg:col-span-5 flex flex-col justify-between rounded-2xl border border-red-500/40 bg-gradient-to-br from-[#191216] via-[#171115] to-[#2C1014] p-5 sm:p-7 shadow-[0_14px_38px_rgba(220,38,38,0.12)] relative overflow-hidden">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 240 120"
+                className="pointer-events-none absolute right-0 bottom-0 h-28 w-48 text-[#DC2626]/20"
+                preserveAspectRatio="none"
+              >
+                <path fill="currentColor" d="M10 120 L70 55 L110 85 L165 20 L240 78 L240 120 Z" />
+              </svg>
+
+              <div className="relative z-10">
+                <SectionEyebrow label="Hubungi Kami" showLine />
+                <h2 className="text-2xl sm:text-3xl font-heading font-extrabold text-white mb-2.5">
+                  Kontak &amp; Sekretariat
+                </h2>
+                <p className="text-zinc-300/90 text-sm leading-relaxed">
+                  Punya pertanyaan seputar pembinaan atlet, agenda kejuaraan, atau kerja sama?
+                  Hubungi pengurus resmi FPTI Karanganyar.
+                </p>
+              </div>
+
+              <div className="relative z-10 mt-6 pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-300">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <span>Respon Sekretariat Aktif</span>
+                </span>
+                <Link
+                  to="/kontak"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#E11D2D] to-[#DC2626] hover:brightness-110 text-white text-xs sm:text-sm font-bold shadow-lg shadow-red-600/25 transition-all"
+                >
+                  <Send size={14} />
+                  <span>Kirim Pesan</span>
+                  <ArrowRight size={14} />
+                </Link>
+              </div>
             </div>
 
-            <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="rounded-2xl bg-[#1B1B21] border border-amber-500/25 p-5 shadow-lg">
-                <div className="w-10 h-10 rounded-xl bg-amber-400/10 border border-amber-400/25 flex items-center justify-center mb-3.5">
-                  <MapPin size={18} className="text-amber-400" />
+            {/* Right: Compact Interactive Contact Channels */}
+            <div className="lg:col-span-7 rounded-2xl border border-white/10 bg-[#14151B]/95 backdrop-blur-md divide-y divide-white/[0.08] overflow-hidden shadow-xl">
+              {/* Row 1: Alamat */}
+              <article className="flex items-center justify-between gap-3.5 p-4 sm:p-5 hover:bg-white/[0.02] transition-colors">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-11 h-11 rounded-xl bg-amber-400/15 border border-amber-400/30 flex items-center justify-center flex-shrink-0">
+                    <MapPin size={19} className="text-amber-400" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+                      Sekretariat &amp; Venue
+                    </h3>
+                    <p className="font-heading font-bold text-sm sm:text-base text-white truncate mt-0.5">
+                      Karanganyar, Jawa Tengah
+                    </p>
+                  </div>
                 </div>
-                <h3 className="font-heading font-bold text-sm text-white mb-1">Alamat</h3>
-                <p className="text-zinc-400 text-xs leading-relaxed">Karanganyar,<br />Jawa Tengah</p>
-              </div>
+                <a
+                  href="https://maps.google.com/?q=FPTI+Karanganyar+Jawa+Tengah"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Buka lokasi Karanganyar di Google Maps"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-semibold text-zinc-200 flex-shrink-0 transition-colors"
+                >
+                  <span className="hidden sm:inline">Peta</span>
+                  <ExternalLink size={14} className="text-amber-400" />
+                </a>
+              </article>
 
-              <div className="rounded-2xl bg-[#1B1B21] border border-amber-500/25 p-5 shadow-lg">
-                <div className="w-10 h-10 rounded-xl bg-amber-400/10 border border-amber-400/25 flex items-center justify-center mb-3.5">
-                  <Mail size={18} className="text-amber-400" />
+              {/* Row 2: Email */}
+              <article className="flex items-center justify-between gap-3.5 p-4 sm:p-5 hover:bg-white/[0.02] transition-colors">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-11 h-11 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center flex-shrink-0">
+                    <Mail size={19} className="text-[#EF4444]" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+                      Email Resmi
+                    </h3>
+                    <a
+                      href="mailto:info@fptikaranganyar.my.id"
+                      className="block font-heading font-bold text-sm sm:text-base text-white hover:text-amber-300 truncate mt-0.5 transition-colors"
+                    >
+                      info@fptikaranganyar.my.id
+                    </a>
+                  </div>
                 </div>
-                <h3 className="font-heading font-bold text-sm text-white mb-1">Email</h3>
-                <p className="text-zinc-400 text-xs break-all">info@fptikaranganyar.my.id</p>
-              </div>
+                <button
+                  type="button"
+                  onClick={handleCopyEmail}
+                  aria-label="Salin alamat email FPTI Karanganyar"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-semibold text-zinc-200 flex-shrink-0 cursor-pointer transition-colors"
+                >
+                  {copiedEmail ? (
+                    <>
+                      <Check size={14} className="text-emerald-400" />
+                      <span className="text-emerald-300">Tersalin</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy size={14} className="text-zinc-300" />
+                      <span className="hidden sm:inline">Salin</span>
+                    </>
+                  )}
+                </button>
+              </article>
 
-              <div className="rounded-2xl bg-[#1B1B21] border border-amber-500/25 p-5 shadow-lg">
-                <div className="w-10 h-10 rounded-xl bg-amber-400/10 border border-amber-400/25 flex items-center justify-center mb-3.5">
-                  <Phone size={18} className="text-amber-400" />
+              {/* Row 3: Formulir & Pengurus */}
+              <article className="flex items-center justify-between gap-3.5 p-4 sm:p-5 hover:bg-white/[0.02] transition-colors">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-11 h-11 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center flex-shrink-0">
+                    <Phone size={19} className="text-emerald-400" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+                      Layanan Pengurus &amp; Atlet
+                    </h3>
+                    <p className="font-heading font-bold text-sm sm:text-base text-white truncate mt-0.5">
+                      Pendaftaran, Juri &amp; Informasi Event
+                    </p>
+                  </div>
                 </div>
-                <h3 className="font-heading font-bold text-sm text-white mb-1">Telepon</h3>
-                <p className="text-zinc-400 text-xs">+62 8XX XXXX XXXX</p>
-              </div>
+                <Link
+                  to="/kontak"
+                  aria-label="Buka halaman kontak lengkap"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-semibold text-zinc-200 flex-shrink-0 transition-colors"
+                >
+                  <span className="hidden sm:inline">Hubungi</span>
+                  <ArrowRight size={14} className="text-emerald-400" />
+                </Link>
+              </article>
             </div>
           </div>
         </div>

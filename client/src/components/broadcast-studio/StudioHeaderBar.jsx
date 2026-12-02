@@ -1,0 +1,156 @@
+import React from 'react'
+import { ArrowLeft, Check, Copy, ExternalLink, Maximize2, Minimize2, Settings, Tv, User } from 'lucide-react'
+
+const mainViews = [
+  ['studio', 'Studio'], ['graphics', 'Graphics'], ['assets', 'Assets'], ['playlist', 'Playlist'],
+]
+const categories = [['speed', 'Kecepatan'], ['boulder', 'Boulder']]
+const speedRounds = [['qualification', 'Qual'], ['finals', 'Finals']]
+const boulderFormats = [['rotation-single', 'Bergantian'], ['concurrent', 'Serentak']]
+const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#167BFF]'
+const control = `inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold transition-colors hover:border-white/25 hover:text-white ${focusRing}`
+const neutral = 'border-white/10 bg-[#101828] text-slate-200'
+const selected = 'border-[#167BFF]/60 bg-[#162747] text-white shadow-[0_0_12px_rgba(22,123,255,0.16)]'
+
+function ChoicePills({ label, options, value, onChange }) {
+  return (
+    <div role="group" aria-label={label} className="inline-flex rounded-lg border border-white/[0.08] bg-[#070B14] p-0.5">
+      {options.map(([id, text]) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={value === id}
+          onClick={() => onChange(id)}
+          className={`min-h-7 whitespace-nowrap rounded-md border px-2 text-[11px] font-semibold transition-colors ${focusRing} ${
+            value === id ? selected : 'border-transparent text-slate-400 hover:bg-white/5 hover:text-white'
+          }`}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function StudioHeaderBar({
+  mainView, onChangeMainView, socketConnected, obsConnected, currentObsScene,
+  fullStudioMode, onToggleFullStudio, onOpenSettings, onBackDashboard, userLabel,
+  branding, activeCategory, onChangeCategory, competitions = [], competitionId,
+  onChangeCompetition, speedRound, onChangeSpeedRound, boulderFormat,
+  onChangeBoulderFormat, chromaPreview, onToggleChroma, copyStatus, onCopyStageUrl, masterStageUrl,
+}) {
+  const isSpeed = activeCategory === 'speed'
+  const copied = copyStatus === 'copied'
+  const StudioIcon = fullStudioMode ? Minimize2 : Maximize2
+  const studioLabel = fullStudioMode ? 'Keluar Full Studio' : 'Full Studio'
+
+  return (
+    <header className="text-slate-100 [color-scheme:dark]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0B111E] px-4 py-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+          <button type="button" aria-label="Kembali ke dashboard" title="Kembali ke dashboard" onClick={onBackDashboard} className={`${control} ${neutral}`}>
+            <ArrowLeft size={15} aria-hidden="true" />
+          </button>
+          <img
+            src="/logo.jpeg" width="32" height="32" alt="" className="size-8 shrink-0 rounded-md object-contain"
+            onError={({ currentTarget: image }) => {
+              if (image.getAttribute('src') === '/logo.jpeg') image.hidden = true
+              else image.src = '/logo.jpeg'
+            }}
+          />
+          <span className="text-[11px] font-bold tracking-wider text-slate-300">FPTI KARANGANYAR</span>
+          <span aria-hidden="true" className="h-5 w-px bg-white/15" />
+          <h1 className="text-sm font-bold">Broadcast Studio</h1>
+          <span className="whitespace-nowrap rounded-md border border-red-500/40 bg-red-500/15 px-1.5 py-1 text-[10px] font-bold tracking-wider text-red-300">
+            LIVE CONTROL
+          </span>
+        </div>
+
+        <nav aria-label="Tampilan broadcast" className="flex flex-wrap items-center gap-1">
+          {mainViews.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={mainView === id ? 'page' : undefined}
+              onClick={() => onChangeMainView(id)}
+              className={`min-h-8 rounded-lg border px-3 text-xs font-semibold transition-colors ${focusRing} ${
+                mainView === id ? selected : 'border-transparent text-slate-400 hover:bg-white/5 hover:text-white'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span role="status" className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-white/10 bg-[#070B14] px-2 py-1.5 text-[11px] font-semibold text-slate-200">
+            <span aria-hidden="true" className={`size-1.5 rounded-full ${socketConnected ? 'bg-[#10B981] shadow-[0_0_8px_#10B981]' : 'bg-amber-400'}`} />
+            {socketConnected ? 'Studio Ready' : 'Menghubungkan...'}
+          </span>
+          {obsConnected && (
+            <span className="inline-flex min-w-0 max-w-40 items-center gap-1.5 rounded-md border border-white/10 px-2 py-1.5 text-[11px] text-slate-300" title={currentObsScene || 'OBS terhubung'}>
+              <Tv size={13} className="shrink-0 text-slate-400" aria-hidden="true" />
+              <span className="truncate">OBS{currentObsScene ? ` · ${currentObsScene}` : ''}</span>
+            </span>
+          )}
+          <button type="button" aria-label="Pengaturan studio" title="Pengaturan studio" onClick={onOpenSettings} className={`${control} ${neutral}`}>
+            <Settings size={15} aria-hidden="true" />
+          </button>
+          <button type="button" aria-label="Full Studio" aria-pressed={fullStudioMode} title={studioLabel} onClick={onToggleFullStudio} className={`${control} ${fullStudioMode ? selected : neutral}`}>
+            <StudioIcon size={14} aria-hidden="true" />
+          </button>
+          <span className="inline-flex min-w-0 max-w-32 items-center gap-1.5 rounded-md border border-white/10 bg-[#101828] px-2 py-1.5 text-[11px] font-semibold text-slate-300" title={userLabel || 'Operator'}>
+            <User size={13} className="shrink-0 text-slate-400" aria-hidden="true" />
+            <span className="truncate">{userLabel || 'Operator'}</span>
+          </span>
+        </div>
+      </div>
+
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-white/[0.07] bg-[#0E1626] px-3.5 py-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <span aria-hidden="true" className="h-4 w-1 shrink-0 -skew-x-12 rounded-sm bg-[#E11D23]" />
+            <p className="min-w-0 break-words text-xs font-bold leading-tight text-white">
+              {branding?.eventTitle || 'Sirkuit Panjat Tebing Solo Raya 2026'}
+            </p>
+          </div>
+          <ChoicePills label="Kategori lomba" options={categories} value={activeCategory} onChange={onChangeCategory} />
+          <select
+            aria-label="Pilih kompetisi siaran"
+            value={competitionId ?? ''}
+            onChange={(event) => onChangeCompetition(event.target.value === '' ? null : Number(event.target.value))}
+            className={`min-h-8 min-w-0 max-w-full rounded-md border border-white/15 bg-[#070B14] py-1 pl-2 pr-1.5 text-xs text-slate-100 sm:max-w-52 ${focusRing}`}
+          >
+            <option value="">Otomatis (Event Aktif)</option>
+            {competitions.map(({ id, name, status }) => (
+              <option key={id} value={id}>{status ? `${name} · ${status}` : name}</option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="text-xs text-slate-400">{branding?.eventSubtitle || 'Venue Boulder FPTI Karanganyar'}</span>
+          <ChoicePills
+            label={isSpeed ? 'Babak kecepatan' : 'Format boulder'}
+            options={isSpeed ? speedRounds : boulderFormats}
+            value={isSpeed ? speedRound : boulderFormat}
+            onChange={isSpeed ? onChangeSpeedRound : onChangeBoulderFormat}
+          />
+          <label className={`${control} ${neutral} cursor-pointer focus-within:border-[#167BFF]`}>
+            <input type="checkbox" checked={chromaPreview} onChange={(event) => onToggleChroma(event.target.checked)} className={`size-3.5 accent-[#167BFF] ${focusRing}`} />
+            Chroma
+          </label>
+          <button type="button" onClick={onCopyStageUrl} className={`${control} ${neutral}`}>
+            {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+            <span aria-live="polite">{copied ? 'URL Disalin' : ['failed', 'error'].includes(copyStatus) ? 'Gagal Menyalin' : 'Copy Stage URL'}</span>
+          </button>
+          <a href={masterStageUrl} target="_blank" rel="noopener noreferrer" className={`${control} ${neutral}`}>
+            <ExternalLink size={14} aria-hidden="true" /> Buka Stage
+          </a>
+        </div>
+      </div>
+    </header>
+  )
+}
+
+export default StudioHeaderBar
