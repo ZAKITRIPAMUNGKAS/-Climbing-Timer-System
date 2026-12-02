@@ -125,13 +125,28 @@ function normalizePgResult(sql, res) {
   ];
 }
 
+function isTransientPoolError(err) {
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    msg.includes('emaxconnsession') ||
+    msg.includes('max clients reached') ||
+    msg.includes('connection terminated unexpectedly') ||
+    err?.code === 'ECONNRESET'
+  );
+}
+
+function sleepMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function createPgPoolAdapter() {
   const poolConfig = {
     connectionString: pgUrl,
     ssl: /localhost|127\.0\.0\.1/i.test(pgUrl) ? false : { rejectUnauthorized: false },
-    max: process.env.VERCEL ? 3 : 10,
-    idleTimeoutMillis: 20000,
-    connectionTimeoutMillis: 15000
+    max: process.env.VERCEL ? 1 : 10,
+    idleTimeoutMillis: process.env.VERCEL ? 1200 : 20000,
+    connectionTimeoutMillis: 15000,
+    allowExitOnIdle: Boolean(process.env.VERCEL)
   };
   if (dbSchema !== 'public') {
     poolConfig.options = `-c search_path=${dbSchema},public`;
@@ -142,28 +157,47 @@ function createPgPoolAdapter() {
     console.error('[DB-PG] Pool error:', err.message);
   });
 
-  async function execOn(target, rawSql, params = []) {
+  async function execOn(target, rawSql, params = [], allowRetry = true) {
     const pgSql = translateMysqlToPostgres(rawSql);
-    try {
-      const res = await target.query(pgSql, Array.isArray(params) ? params : []);
-      return normalizePgResult(pgSql, res);
-    } catch (err) {
-      throw mapPgError(err);
+    const maxAttempts = allowRetry && target === pool ? 3 : 1;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const res = await target.query(pgSql, Array.isArray(params) ? params : []);
+        return normalizePgResult(pgSql, res);
+      } catch (err) {
+        if (attempt < maxAttempts && isTransientPoolError(err)) {
+          await sleepMs(120 * attempt + Math.floor(Math.random() * 80));
+          continue;
+        }
+        throw mapPgError(err);
+      }
     }
   }
 
   return {
     isPostgres: true,
     rawPool: pool,
-    execute: (sql, params) => execOn(pool, sql, params),
-    query: (sql, params) => execOn(pool, sql, params),
+    execute: (sql, params) => execOn(pool, sql, params, true),
+    query: (sql, params) => execOn(pool, sql, params, true),
     on: (ev, cb) => pool.on(ev, cb),
     async getConnection() {
-      const client = await pool.connect();
+      let client;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          client = await pool.connect();
+          break;
+        } catch (err) {
+          if (attempt < 3 && isTransientPoolError(err)) {
+            await sleepMs(120 * attempt + Math.floor(Math.random() * 80));
+            continue;
+          }
+          throw mapPgError(err);
+        }
+      }
       return {
         threadId: 'pg',
-        execute: (sql, params) => execOn(client, sql, params),
-        query: (sql, params) => execOn(client, sql, params),
+        execute: (sql, params) => execOn(client, sql, params, false),
+        query: (sql, params) => execOn(client, sql, params, false),
         beginTransaction: () => client.query('BEGIN'),
         commit: () => client.query('COMMIT'),
         rollback: () => client.query('ROLLBACK'),
@@ -196,6 +230,9 @@ function createMysqlPoolAdapter() {
 
 function createPgSessionStore(session, dbPool) {
   const Store = session.Store;
+  const sessionCache = new Map();
+  const CACHE_TTL_MS = 15000;
+
   class PgSessionStore extends Store {
     constructor(options = {}) {
       super(options);
@@ -204,12 +241,20 @@ function createPgSessionStore(session, dbPool) {
 
     async get(sid, cb) {
       try {
+        const cached = sessionCache.get(sid);
+        if (cached && cached.cachedUntil > Date.now()) {
+          return cb(null, cached.sess);
+        }
         const [rows] = await dbPool.execute(
           'SELECT sess, expire FROM user_sessions WHERE sid = ? AND expire > NOW()',
           [sid]
         );
-        if (!rows || rows.length === 0) return cb(null, null);
+        if (!rows || rows.length === 0) {
+          sessionCache.delete(sid);
+          return cb(null, null);
+        }
         const sess = typeof rows[0].sess === 'string' ? JSON.parse(rows[0].sess) : rows[0].sess;
+        sessionCache.set(sid, { sess, cachedUntil: Date.now() + CACHE_TTL_MS });
         return cb(null, sess);
       } catch (err) {
         return cb(err);
@@ -226,6 +271,7 @@ function createPgSessionStore(session, dbPool) {
            ON CONFLICT (sid) DO UPDATE SET sess = EXCLUDED.sess, expire = EXCLUDED.expire`,
           [sid, JSON.stringify(sess), expire]
         );
+        sessionCache.set(sid, { sess, cachedUntil: Date.now() + CACHE_TTL_MS });
         if (typeof cb === 'function') cb(null);
       } catch (err) {
         if (typeof cb === 'function') cb(err);
@@ -234,6 +280,7 @@ function createPgSessionStore(session, dbPool) {
 
     async destroy(sid, cb) {
       try {
+        sessionCache.delete(sid);
         await dbPool.execute('DELETE FROM user_sessions WHERE sid = ?', [sid]);
         if (typeof cb === 'function') cb(null);
       } catch (err) {
@@ -246,6 +293,7 @@ function createPgSessionStore(session, dbPool) {
         const maxAge = sess?.cookie?.maxAge || this.ttlMs;
         const expire = new Date(Date.now() + maxAge).toISOString();
         await dbPool.execute('UPDATE user_sessions SET expire = ?::timestamptz WHERE sid = ?', [expire, sid]);
+        sessionCache.set(sid, { sess, cachedUntil: Date.now() + CACHE_TTL_MS });
         if (typeof cb === 'function') cb(null);
       } catch (err) {
         if (typeof cb === 'function') cb(err);

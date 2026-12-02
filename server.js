@@ -92,8 +92,8 @@
             reconnect: true
         }, pool);
 
-    // Session configuration
-    app.use(session({
+    // Session configuration (scoped strictly to auth-sensitive routes so static/public GETs never exhaust DB pool)
+    const sessionMiddleware = session({
         secret: process.env.SESSION_SECRET || 'fpti-karanganyar-secret-key-change-in-production',
         store: sessionStore,
         resave: false,
@@ -106,14 +106,33 @@
             sameSite: 'lax'
         },
         name: 'fpti.session' // Custom session name
-    }));
+    });
 
-    async function hydrateStageAndBoulderFromDb() {
+    app.use((req, res, next) => {
+        const p = req.path || '';
+        const isAuthGet =
+            p === '/api/check-auth' ||
+            p.startsWith('/api/users') ||
+            p.startsWith('/admin-dashboard') ||
+            p.startsWith('/judge-interface');
+        const isApiWrite = p.startsWith('/api/') && req.method !== 'GET' && req.method !== 'HEAD';
+        if (!isAuthGet && !isApiWrite) {
+            return next();
+        }
+        return sessionMiddleware(req, res, next);
+    });
+
+    let lastHydratedAt = 0;
+    async function hydrateStageAndBoulderFromDb(force = false) {
+        if (!force && Date.now() - lastHydratedAt < 1500) {
+            return;
+        }
         try {
             const [settingsRows] = await pool.execute(
                 'SELECT setting_key, setting_value FROM broadcast_settings WHERE setting_key IN (?, ?, ?, ?)',
                 ['branding', 'presets', 'stage_state', 'boulder_timer_state']
             );
+            lastHydratedAt = Date.now();
             for (const row of settingsRows) {
                 if (!row.setting_value) continue;
                 try {
@@ -331,6 +350,8 @@
             // Cache lebih lama untuk assets yang tidak berubah
             if (filePath.endsWith('.js') || filePath.endsWith('.css') || filePath.endsWith('.woff2')) {
                 res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'); // 1 tahun untuk assets
+            } else if (path.basename(filePath) === 'simwall.jpg') {
+                res.setHeader('Cache-Control', 'no-cache, must-revalidate');
             } else if (filePath.endsWith('.jpg') || filePath.endsWith('.jpeg') || filePath.endsWith('.png') || filePath.endsWith('.gif') || filePath.endsWith('.webp')) {
                 res.setHeader('Cache-Control', 'public, max-age=86400, immutable'); // 1 hari untuk images
             }
@@ -5464,7 +5485,7 @@
         const simwallPath = path.join(__dirname, 'public', 'simwall.jpg');
         if (fs.existsSync(simwallPath)) {
             res.type('image/jpeg');
-            res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
+            res.setHeader('Cache-Control', 'no-cache, must-revalidate');
             res.sendFile(simwallPath);
         } else {
             res.status(404).send('Image not found');
@@ -5729,7 +5750,7 @@
 
     app.post('/api/broadcast/state', requireAuth, async (req, res) => {
         await ensureInitialized();
-        if (IS_VERCEL) await hydrateStageAndBoulderFromDb();
+        if (IS_VERCEL) await hydrateStageAndBoulderFromDb(true);
         const updated = mergeBroadcastState(req.body);
         await broadcastStageState();
         res.json(updated);
@@ -5744,7 +5765,7 @@
     app.post('/api/broadcast/action', async (req, res) => {
         try {
             await ensureInitialized();
-            if (IS_VERCEL) await hydrateStageAndBoulderFromDb();
+            if (IS_VERCEL) await hydrateStageAndBoulderFromDb(true);
             const { event, payload = {} } = req.body || {};
             if (!event) return res.status(400).json({ error: 'event is required' });
 
@@ -6101,7 +6122,12 @@
             maxAge: '1y', // Cache static assets
             etag: true,
             lastModified: true,
-            fallthrough: true // Allow fallthrough ke middleware berikutnya jika file tidak ditemukan
+            fallthrough: true, // Allow fallthrough ke middleware berikutnya jika file tidak ditemukan
+            setHeaders: (res, filePath) => {
+                if (path.basename(filePath) === 'simwall.jpg') {
+                    res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+                }
+            }
         }));
     }
 
@@ -6126,7 +6152,9 @@
                 return;
             }
             // Set proper cache headers untuk images
-            if (filePath.endsWith('.jpeg') || filePath.endsWith('.jpg') || filePath.endsWith('.png') || filePath.endsWith('.gif') || filePath.endsWith('.webp')) {
+            if (path.basename(filePath) === 'simwall.jpg') {
+                res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+            } else if (filePath.endsWith('.jpeg') || filePath.endsWith('.jpg') || filePath.endsWith('.png') || filePath.endsWith('.gif') || filePath.endsWith('.webp')) {
                 res.setHeader('Cache-Control', 'public, max-age=86400, immutable'); // 1 hari untuk images
             }
         }

@@ -85,6 +85,9 @@ function getUserFriendlyMessage(error) {
 
     // Check for common error patterns
     if (error.message) {
+        if (error.message.includes('EMAXCONNSESSION') || error.message.includes('max clients reached')) {
+            return 'Database is busy, please try again in a moment';
+        }
         if (error.message.includes('SQL')) {
             return 'Database error occurred';
         }
