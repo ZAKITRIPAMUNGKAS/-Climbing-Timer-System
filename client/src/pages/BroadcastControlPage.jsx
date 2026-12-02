@@ -1490,9 +1490,9 @@ function BroadcastControlPage() {
     )
   }
 
-  const transitionDurationMs = stingerSpeed === 'fast' ? 250 : stingerSpeed === 'dramatic' ? 700 : 300
+  const transitionDurationMs = stingerSpeed === 'fast' ? 250 : (stingerSpeed === 'cinematic' || stingerSpeed === 'dramatic') ? 700 : 300
   const handleChangeTransitionDuration = (ms) => {
-    setStingerSpeed(ms <= 260 ? 'fast' : ms >= 600 ? 'dramatic' : 'normal')
+    setStingerSpeed(ms <= 260 ? 'fast' : ms >= 600 ? 'cinematic' : 'normal')
   }
 
   const handleTriggerTransitionPreset = (preset) => {
@@ -1544,7 +1544,6 @@ function BroadcastControlPage() {
       case 'lt-club':
       case 'lt-category':
         emitUpdate({
-          layoutMode: tpl.id === 'lt-default' ? 'single' : stageState.layoutMode,
           layers: {
             lowerThird: { visible: true, variant: tpl.id },
             introSlate: { visible: false },

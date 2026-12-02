@@ -4,6 +4,7 @@ import { io } from '../utils/realtimeSocket'
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion'
 import { RotateCcw, Star, Radio } from 'lucide-react'
 import OverlayLayout from '../components/OverlayLayout'
+import { resolveStingerTiming } from '../lib/broadcastMotion'
 import {
   COBALT,
   getSpeedWinners,
@@ -24,10 +25,12 @@ import {
   CategoryBannerPill,
   RoundBadgePill,
   StatusModePill,
+  RoundPhasePill,
   ChampionshipHeaderBar,
   ChampionshipCornerBug,
   SoloRayaBoulderLowerThird,
   SoloRayaSpeedLowerThird,
+  AthleteIntroSpotlight,
   SoloRayaTimerCard,
   SoloRayaDockedLeaderboard,
   SoloRayaFullLeaderboardCard,
@@ -35,6 +38,10 @@ import {
   PodiumCelebrationCard,
   GeneratedIntroSlate,
   GeneratedSponsorBoard,
+  SponsorCornerBug,
+  BroadcastTickerBar,
+  BroadcastBreakBumper,
+  BroadcastStingerOverlay,
   BroadcastSidebarRail,
   SplitSlotStandbySlate
 } from '../components/BroadcastThemeKit'
@@ -305,19 +312,12 @@ function MasterStageOverlay() {
 
     const triggerStingerCurtain = (stingerObj) => {
       if (!stingerObj) return 0
-      const spd = stingerObj.speed
-      const isReplayWipe = stingerObj.style === 'replay-wipe'
-      const totalMs = isReplayWipe
-        ? (spd === 'fast' ? 780 : spd === 'cinematic' ? 1420 : 1080)
-        : (spd === 'fast' ? 600 : spd === 'cinematic' ? 1320 : 920)
+      const { cutMs, totalMs } = resolveStingerTiming(stingerObj.style || 'diagonal-wipe', stingerObj.speed)
       if (stingerTimerRef.current) clearTimeout(stingerTimerRef.current)
       lastStingerFiredAtRef.current = Date.now()
       setActiveStinger({ ...stingerObj, key: stingerObj.ephemeralId || stingerObj.nonce || Date.now() })
       stingerTimerRef.current = setTimeout(() => setActiveStinger(null), totalMs)
-      if (isReplayWipe) {
-        return spd === 'fast' ? 230 : spd === 'cinematic' ? 460 : 340
-      }
-      return spd === 'fast' ? 195 : spd === 'cinematic' ? 430 : 300
+      return cutMs
     }
 
     socket.on('broadcast-state', (nextState) => {
@@ -659,7 +659,7 @@ function MasterStageOverlay() {
     : { duration: 0.13, ease: [0.4, 0, 1, 1] }
 
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion="never">
       <OverlayLayout>
         <div className={`stage-viewport w-full h-full flex items-center justify-center overflow-hidden ${previewMode ? 'broadcast-preview' : ''}`}>
           <div
@@ -673,16 +673,16 @@ function MasterStageOverlay() {
             className="stage-canvas relative overflow-hidden select-none"
           >
           <div key={sceneKey} className="absolute inset-0 pointer-events-none">
-          {/* 0. LIVESTREAM DATA SYNC INDICATOR (Shown smoothly while fetching/switching event) */}
+          {/* 0. LIVESTREAM DATA SYNC INDICATOR (Preview-only inside graphics-safe bounds) */}
           <AnimatePresence>
-            {isLoadingData && !hasBlockingModal && (
+            {previewMode && isLoadingData && !hasBlockingModal && (
               <motion.div
                 key="stage-sync-indicator"
                 initial={{ opacity: 0, y: -12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
                 transition={{ duration: 0.2 }}
-                className="pointer-events-none fixed top-2 left-1/2 -translate-x-1/2 z-40"
+                className="pointer-events-none fixed top-[64px] left-1/2 -translate-x-1/2 z-40"
               >
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#041029]/95 border border-sky-400/45 text-white shadow-xl backdrop-blur-md">
                   <span className="size-3 rounded-full border-2 border-sky-400/30 border-t-sky-300 animate-spin" />
@@ -724,6 +724,8 @@ function MasterStageOverlay() {
                   categoryBanner={autoCategoryBanner}
                   roundBadge={autoRoundBadge}
                   roundPhase={roundPhase}
+                  lowerThirdVariant={layers.lowerThird?.variant || 'lt-default'}
+                  flashEvent={isReplay ? null : flashEvent}
                   isLoading={isLoadingData}
                 />
               </motion.div>
@@ -893,6 +895,10 @@ function MasterStageOverlay() {
                       totalScore={focusedBoulderData.totalScore}
                       routeNumber={focusedBoulderData.routeNumber}
                       competitionId={effectiveCompetitionId}
+                      variant={layers.lowerThird?.variant || 'lt-default'}
+                      flashEvent={isReplay ? null : flashEvent}
+                      categoryLabel={autoCategoryBanner}
+                      roundLabel={autoRoundBadge}
                       showRouteBadge
                     /></div>
                   )}
@@ -990,7 +996,7 @@ function MasterStageOverlay() {
                 exit={{ opacity: 0, transition: { duration: 0.14 } }}
                 className="fixed inset-0 z-30"
               >
-                <BreakBumperOverlay bumper={layers.bumper} sponsors={sponsors} branding={branding} />
+                <BroadcastBreakBumper bumper={layers.bumper} sponsors={sponsors} branding={branding} />
               </motion.div>
             )}
 
@@ -1029,7 +1035,7 @@ function MasterStageOverlay() {
 
           {/* 13. HTML5 STINGER TRANSITION CURTAIN (Kept outside sceneKey so OBS pulses never cut off an active stinger) */}
           <AnimatePresence>
-            {activeStinger && <StingerTransition stinger={activeStinger} branding={branding} />}
+            {activeStinger && <BroadcastStingerOverlay stinger={activeStinger} branding={branding} />}
           </AnimatePresence>
           </div>
         </div>
@@ -1062,6 +1068,8 @@ function SoloRayaFrameWithLeaderboard({
   categoryBanner,
   roundBadge,
   roundPhase = 'climbing',
+  lowerThirdVariant = 'lt-default',
+  flashEvent = null,
   isLoading = false
 }) {
   // Normalize Speed qualification/finals rows into leaderboard card shape when category === 'speed'
@@ -1171,6 +1179,10 @@ function SoloRayaFrameWithLeaderboard({
                 totalScore={focusedBoulderData.totalScore}
                 routeNumber={focusedBoulderData.routeNumber}
                 competitionId={competition?.id}
+                variant={lowerThirdVariant}
+                flashEvent={flashEvent}
+                categoryLabel={categoryBanner}
+                roundLabel={roundBadge}
                 showRouteBadge
               />
             )
@@ -1547,66 +1559,6 @@ function SpeedLowerThirdWrapper({ raceState, competition, climbers, speedRound, 
   )
 }
 
-function AthleteIntroSpotlight({ data, branding }) {
-  if (!data?.climber) return null
-  const { climber, rank, totalTops, totalZones, totalAttempts, totalScore } = data
-  return (
-    <motion.div
-      key={`intro-${climber.id}`}
-      initial={{ x: -70, opacity: 0 }}
-      animate={{ x: 0, opacity: 1 }}
-      exit={{ x: -70, opacity: 0 }}
-      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-      className="fixed broadcast-left bottom-[108px] z-20 w-[460px]"
-    >
-      <BroadcastPlate className="p-[5px]">
-        <div className="bg-[#0A2472] px-4 py-2 flex items-center justify-between text-white">
-          <span className="text-xs font-black italic uppercase tracking-wider">
-            ATHLETE SPOTLIGHT • {branding?.eventSubtitle || 'SOLO RAYA 2026'}
-          </span>
-          <TripleSlashAccent color="#FFFFFF" className="h-4" size="sm" />
-        </div>
-        <div className="p-4 flex items-center gap-4">
-          <div className="w-20 h-20 rounded-xl bg-[#F4F8FF] border-2 border-[#0A2472] overflow-hidden flex items-center justify-center flex-shrink-0">
-            {climber.photo ? (
-              <img src={climber.photo} alt={climber.name} className="w-full h-full object-cover" />
-            ) : (
-              <span className="text-2xl font-black text-[#0A2472]">#{climber.bib_number}</span>
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="inline-flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded bg-[#0A2472] text-white text-xs font-black">
-                BIB {String(climber.bib_number || 0).padStart(2, '0')}
-              </span>
-              {rank && (
-                <span className="px-2 py-0.5 rounded bg-amber-400 text-[#06184D] text-xs font-black">
-                  RANK #{rank}
-                </span>
-              )}
-            </div>
-            <div
-              className="broadcast-name text-xl text-[#0A2472] mt-1"
-              style={{ fontFamily: "'Montserrat', sans-serif" }}
-            >
-              {climber.name}
-            </div>
-            <div className="broadcast-team">
-              {climber.team || 'FPTI Karanganyar'}
-            </div>
-          </div>
-        </div>
-        <div className="px-4 pb-3 pt-2 border-t border-[#0A2472]/15 bg-[#F4F8FF] flex items-center justify-between text-xs font-black text-[#0A2472]">
-          <span>{totalTops} TOP • {totalZones} ZONE • {totalAttempts} ATT</span>
-          <span style={{ fontFamily: "'Chakra Petch', monospace" }} className="text-base">
-            {Number(totalScore || 0).toFixed(1)} PTS
-          </span>
-        </div>
-      </BroadcastPlate>
-    </motion.div>
-  )
-}
-
 function ReplayViewportFrame({ mode = 'replay', fullSafe = false }) {
   const isHighlight = mode === 'highlight'
   const cornerColor = isHighlight ? 'border-amber-400/90' : 'border-red-500/90'
@@ -1800,100 +1752,6 @@ function ReplayBadge({ replay, hasHeaderBar }) {
   )
 }
 
-function SponsorCornerBug({ sponsors, config, hasReplayBadge, hasHeaderBar, isFrameMode, showsSplitHud, isObservationMode }) {
-  const bugSponsors = useMemo(() => {
-    return (sponsors || []).filter((s) => s.placement === 'bug' || s.placement === 'all')
-  }, [sponsors])
-
-  const [index, setIndex] = useState(0)
-
-  useEffect(() => {
-    if (bugSponsors.length <= 1 || config?.pinnedSponsorId) return
-    const sec = Math.max(5, parseInt(config?.rotationSeconds, 10) || 18)
-    const timer = setInterval(() => setIndex((i) => (i + 1) % bugSponsors.length), sec * 1000)
-    return () => clearInterval(timer)
-  }, [bugSponsors.length, config?.rotationSeconds, config?.pinnedSponsorId])
-
-  const activeSponsor = useMemo(() => {
-    if (bugSponsors.length === 0) return null
-    if (config?.pinnedSponsorId) {
-      const pinned = bugSponsors.find((s) => Number(s.id) === Number(config.pinnedSponsorId))
-      if (pinned) return pinned
-    }
-    return bugSponsors[index % bugSponsors.length]
-  }, [bugSponsors, index, config?.pinnedSponsorId])
-
-  if (!activeSponsor) return null
-
-  const pos = config?.position || 'top-left'
-  const topBase = showsSplitHud
-    ? 'top-[128px]'
-    : isObservationMode
-    ? 'top-[128px]'
-    : isFrameMode
-    ? 'top-[230px]'
-    : hasHeaderBar
-    ? 'top-[128px]'
-    : 'top-[78px]'
-  const posClass =
-    pos === 'top-right'
-      ? `${topBase} broadcast-right`
-      : pos === 'bottom-right'
-      ? 'bottom-[174px] broadcast-right'
-      : pos === 'bottom-left'
-      ? 'bottom-[174px] broadcast-left'
-      : hasReplayBadge
-      ? 'top-[184px] broadcast-left'
-      : `${topBase} broadcast-left`
-
-  const tierLabel =
-    activeSponsor.tier === 'title'
-      ? 'TITLE SPONSOR'
-      : activeSponsor.tier === 'official'
-      ? 'OFFICIAL PARTNER'
-      : 'SUPPORTED BY'
-
-  return (
-    <motion.div
-      key="sponsor-bug-wrap"
-      initial={{ opacity: 0, y: -14 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -14 }}
-      transition={{ duration: 0.35 }}
-      className={`fixed ${posClass} z-20`}
-    >
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={activeSponsor.id}
-          initial={{ opacity: 0, scale: 0.92 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.92 }}
-          transition={{ duration: 0.3 }}
-        >
-          <BroadcastPlate
-            tone="obsidian"
-            wrapClassName="!w-auto"
-            className="flex items-center gap-3 px-3.5 py-2"
-          >
-            <div className="w-9 h-9 rounded bg-white p-1 flex items-center justify-center overflow-hidden flex-shrink-0">
-              <img src={activeSponsor.logo_url} alt={activeSponsor.name} className="w-full h-full object-contain" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-[9px] font-black tracking-[0.16em] text-sky-300 uppercase">{tierLabel}</div>
-              <div
-                className="text-xs font-extrabold text-white uppercase truncate max-w-[165px]"
-                style={{ fontFamily: "'Montserrat', sans-serif" }}
-              >
-                {activeSponsor.name}
-              </div>
-            </div>
-          </BroadcastPlate>
-        </motion.div>
-      </AnimatePresence>
-    </motion.div>
-  )
-}
-
 function BoulderTimerWidget({ timer, position, hasHeaderBar, hasTicker }) {
   // Top-right aligns flush with top-left ChampionshipCornerBug (same baseline 54px); only top-left offsets below it
   const offset = position === 'top-left' && hasHeaderBar
@@ -1961,175 +1819,6 @@ function BroadcastFlashBanner({ event, climbers }) {
   )
 }
 
-function BroadcastTickerBar({ ticker, sponsors }) {
-  const tickerSponsors = (sponsors || []).filter((s) => s.placement === 'ticker' || s.placement === 'all')
-
-  return (
-    <motion.div
-      key="broadcast-ticker"
-      initial={{ y: 50, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      exit={{ y: 50, opacity: 0 }}
-      transition={{ duration: 0.35 }}
-      className="fixed broadcast-bottom broadcast-left broadcast-right h-11 z-30 bg-white border-t-2 border-[#0A2472] flex items-center overflow-hidden shadow-2xl"
-    >
-      <div
-        className="h-full pl-4 pr-7 bg-[#0A2472] flex items-center gap-2 flex-shrink-0 z-10"
-        style={{ clipPath: 'polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%)' }}
-      >
-        <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
-        <span className="text-xs font-black italic tracking-widest text-white uppercase">INFO SIARAN</span>
-      </div>
-
-      <div className="flex-1 overflow-hidden px-4">
-        <motion.div
-          animate={{ x: ['0%', '-50%'] }}
-          transition={{ duration: 30, ease: 'linear', repeat: Infinity }}
-          className="w-max flex items-center gap-12 whitespace-nowrap text-sm font-black italic text-[#0A2472] tracking-wide uppercase"
-          style={{ fontFamily: "'Montserrat', sans-serif" }}
-        >
-          {[0, 1, 2, 3].map((dup) => (
-            <span key={dup} className="inline-flex items-center gap-12">
-              <span>{ticker.text || 'SIRKUIT PANJAT TEBING SOLO RAYA 2026'}</span>
-              <TripleSlashAccent color={COBALT} className="h-3.5" size="sm" />
-            </span>
-          ))}
-        </motion.div>
-      </div>
-
-      {ticker.showSponsors && tickerSponsors.length > 0 && (
-        <div className="h-full px-4 bg-[#F4F8FF] border-l-2 border-[#0A2472] flex items-center gap-3 flex-shrink-0 z-10">
-          <span className="text-[10px] font-black italic text-[#0A2472] uppercase tracking-wider">SPONSORS</span>
-          {tickerSponsors.slice(0, 5).map((sp) => (
-            <div key={sp.id} className="h-7 px-2 rounded bg-white border border-[#0A2472]/25 flex items-center">
-              <img src={sp.logo_url} alt={sp.name} className="h-5 w-auto object-contain" />
-            </div>
-          ))}
-        </div>
-      )}
-    </motion.div>
-  )
-}
-
-function BreakBumperOverlay({ bumper, sponsors, branding }) {
-  const [secondsLeft, setSecondsLeft] = useState(0)
-
-  useEffect(() => {
-    const update = () => {
-      if (!bumper?.countdownEndTime) {
-        setSecondsLeft(0)
-        return
-      }
-      setSecondsLeft(Math.max(0, Math.ceil((bumper.countdownEndTime - Date.now()) / 1000)))
-    }
-    update()
-    const timer = setInterval(update, 1000)
-    return () => clearInterval(timer)
-  }, [bumper?.countdownEndTime])
-
-  const bumperSponsors = (sponsors || []).filter((s) => s.placement === 'bumper' || s.placement === 'all')
-  const logos = (branding?.headerLogos && branding.headerLogos.length > 0
-    ? branding.headerLogos
-    : ['/logo.jpeg']
-  ).slice(0, 4)
-
-  return (
-    <motion.div
-      key="break-bumper"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.45 }}
-      className="fixed inset-0 z-30 bg-[radial-gradient(circle_at_top,_#ffffff_0%,_#EBF2FF_55%,_#DCE7FF_100%)] flex flex-col items-center justify-center px-[96px] py-[54px] text-[#0A2472]"
-    >
-      {/* Decorative left wall & bottom mountain */}
-      <div className="absolute left-0 bottom-0 pointer-events-none opacity-85">
-        <ClimberWallSvg className="w-36 h-[440px]" />
-      </div>
-      <div className="absolute right-0 bottom-0 pointer-events-none opacity-90">
-        <MountainPeaksSvg className="w-[460px] h-32" />
-      </div>
-
-      <div className="max-w-4xl w-full text-center space-y-6 relative z-10 bg-white/90 backdrop-blur-md rounded-3xl border-2 border-[#0A2472] p-10 shadow-[0_25px_70px_rgba(10,36,114,0.25)]">
-        <div className="flex items-center justify-center gap-3">
-          {logos.map((logo, idx) => (
-            <div key={idx} className="w-12 h-12 rounded-xl bg-white border-2 border-[#0A2472]/25 p-1 flex items-center justify-center shadow-sm">
-              <img src={logo} alt={`Logo ${idx + 1}`} className="w-full h-full object-contain" />
-            </div>
-          ))}
-        </div>
-
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#0A2472] text-white">
-          <ClimbingHoldSvg className="w-4 h-4" />
-          <span className="text-xs font-black italic tracking-widest uppercase">
-            {branding?.kicker || 'Sirkuit'} {branding?.eventTitle || 'Panjat Tebing'} {branding?.eventSubtitle || 'Solo Raya 2026'}
-          </span>
-        </div>
-
-        <h1
-          className="text-5xl sm:text-6xl font-black italic uppercase tracking-tight text-[#0A2472]"
-          style={{ fontFamily: "'Montserrat', sans-serif" }}
-        >
-          {bumper.title || 'SEGERA DIMULAI'}
-        </h1>
-        {bumper.subtitle && (
-          <p className="text-xl text-[#12369E] font-bold">{bumper.subtitle}</p>
-        )}
-
-        {bumper.countdownEndTime && (
-          <div className="pt-2">
-            <div className="text-xs font-black italic tracking-widest uppercase text-[#12369E] mb-2">
-              MULAI DALAM
-            </div>
-            <div
-              className="inline-block px-10 py-4 rounded-2xl bg-[#0A2472] border-2 border-white text-7xl font-black tabular-nums text-white shadow-xl"
-              style={{ fontFamily: "'Chakra Petch', monospace" }}
-            >
-              {formatClockTime(secondsLeft)}
-            </div>
-          </div>
-        )}
-
-        {bumper.showSponsors && bumperSponsors.length > 0 && (
-          <div className="pt-6 border-t-2 border-[#0A2472]/15">
-            <div className="text-xs font-black italic tracking-widest uppercase text-[#0A2472]/70 mb-4">
-              OFFICIAL SPONSORS & PARTNERS
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-4">
-              {bumperSponsors.map((sp) => (
-                <div
-                  key={sp.id}
-                  className="bg-white rounded-xl border border-[#0A2472]/30 px-5 py-2.5 flex items-center gap-3 shadow-md"
-                >
-                  <img src={sp.logo_url} alt={sp.name} className="h-9 w-auto object-contain" />
-                  <span className="text-sm font-black italic text-[#0A2472]">{sp.name}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    </motion.div>
-  )
-}
-
-function RoundPhasePill({ phase = 'climbing' }) {
-  if (!phase || phase === 'climbing') return null
-  const map = {
-    observation: { label: 'ROUTE OBSERVATION', cls: 'bg-sky-500 text-white' },
-    changeover: { label: 'PERGANTIAN ATLET • NEXT UP', cls: 'bg-amber-400 text-[#06184D]' },
-    hold: { label: 'TECHNICAL HOLD • STAND BY', cls: 'bg-red-600 text-white' },
-    official: { label: 'OFFICIAL VERIFIED RESULT', cls: 'bg-emerald-600 text-white' }
-  }
-  const cfg = map[phase]
-  if (!cfg) return null
-  return (
-    <BroadcastPlate as="span" tone="cobalt" className={`broadcast-pill !px-3.5 !py-1 !text-xs ${cfg.cls}`}>
-      {cfg.label}
-    </BroadcastPlate>
-  )
-}
-
 function ObservationHud({
   competition,
   boulderTimer,
@@ -2181,222 +1870,6 @@ function ObservationHud({
             {climbers.length} ATLET • MODE OBSERVASI JALUR
           </BroadcastPlate>
         )}
-      </div>
-    </motion.div>
-  )
-}
-
-function StingerTransition({ stinger, branding }) {
-  const style = stinger.style || 'diagonal-wipe'
-  const durationSec =
-    style === 'replay-wipe'
-      ? (stinger.speed === 'fast' ? 0.72 : stinger.speed === 'cinematic' ? 1.35 : 1.02)
-      : (stinger.speed === 'fast' ? 0.55 : stinger.speed === 'cinematic' ? 1.25 : 0.85)
-
-  const PALETTE = {
-    cobalt: { bg: 'from-[#06184D] via-[#0A2472] to-[#12369E]', trim: 'border-white', badgeBg: 'bg-white text-[#0A2472]', blade: 'bg-sky-400', glow: 'text-sky-300' },
-    crimson: { bg: 'from-[#1E0814] via-[#7F1D1D] to-[#06184D]', trim: 'border-amber-300', badgeBg: 'bg-amber-300 text-slate-950', blade: 'bg-red-600', glow: 'text-red-400' },
-    gold: { bg: 'from-[#271804] via-amber-600 to-[#0A2472]', trim: 'border-amber-200', badgeBg: 'bg-[#0A2472] text-amber-300', blade: 'bg-amber-400', glow: 'text-amber-300' },
-    emerald: { bg: 'from-emerald-700 via-emerald-500 to-[#0A2472]', trim: 'border-white', badgeBg: 'bg-white text-emerald-900', blade: 'bg-emerald-400', glow: 'text-emerald-300' }
-  }
-  const pal = PALETTE[stinger.accent] || PALETTE.cobalt
-
-  if (style === 'replay-wipe') {
-    const isLiveReturn = stinger.variant === 'live-return'
-    const isHighlight = stinger.accent === 'gold'
-    const EmblemIcon = isLiveReturn ? Radio : isHighlight ? Star : RotateCcw
-    const kickerText = isLiveReturn
-      ? 'LIVE CAMERA FEED'
-      : isHighlight
-      ? 'OFFICIAL HIGHLIGHT'
-      : 'SLOW MOTION • 0.5×'
-
-    return (
-      <div
-        key={`stinger-${stinger.ephemeralId || stinger.nonce || stinger.key}`}
-        className="fixed inset-0 z-50 pointer-events-none overflow-hidden"
-        aria-hidden="true"
-      >
-        {/* Layer 1: Lead Kinetic Color Blade */}
-        <motion.div
-          initial={{ x: '-125%' }}
-          animate={{ x: ['-125%', '0%', '0%', '125%'] }}
-          transition={{ duration: durationSec, times: [0, 0.28, 0.68, 0.96], ease: [0.76, 0, 0.24, 1] }}
-          style={{ willChange: 'transform' }}
-          className={`absolute -inset-y-8 -inset-x-24 -skew-x-12 ${pal.blade} shadow-[0_0_60px_rgba(0,0,0,0.65)]`}
-        />
-
-        {/* Layer 2: Optical Razor Sheen Sweep */}
-        <motion.div
-          initial={{ x: '-135%', opacity: 0.95 }}
-          animate={{ x: ['-135%', '15%', '135%'], opacity: [0.95, 1, 0.7] }}
-          transition={{ duration: durationSec * 0.88, ease: [0.65, 0, 0.35, 1] }}
-          style={{ willChange: 'transform, opacity' }}
-          className="absolute -inset-y-8 left-0 w-44 -skew-x-12 bg-gradient-to-r from-transparent via-white/90 to-transparent"
-        />
-
-        {/* Layer 3: Main Broadcast Curtain + Replay Sting Lockup */}
-        <motion.div
-          initial={{ x: '-118%' }}
-          animate={{ x: ['-118%', '0%', '0%', '118%'] }}
-          transition={{ duration: durationSec, times: [0, 0.32, 0.66, 1], ease: [0.76, 0, 0.24, 1] }}
-          style={{ willChange: 'transform' }}
-          className={`absolute inset-0 bg-gradient-to-br ${pal.bg} border-y-4 ${pal.trim} flex items-center justify-center overflow-hidden shadow-[0_0_95px_rgba(4,13,41,0.95)]`}
-        >
-          {/* Speed lines & architectural diagonal accent */}
-          <div
-            className="pointer-events-none absolute inset-0 opacity-20"
-            style={{
-              backgroundImage:
-                'repeating-linear-gradient(-24deg, rgba(255,255,255,0.22) 0px, rgba(255,255,255,0.22) 2px, transparent 2px, transparent 36px)'
-            }}
-          />
-          <div className="pointer-events-none absolute -left-24 inset-y-0 w-64 -skew-x-12 bg-white/10" />
-          <div className="pointer-events-none absolute -right-24 inset-y-0 w-80 -skew-x-12 bg-black/25" />
-          <MountainPeaksSvg className="pointer-events-none absolute bottom-0 inset-x-0 w-full h-36 opacity-20" color="#FFFFFF" />
-
-          {/* Centerpiece Broadcast Sting */}
-          <motion.div
-            initial={{ scale: 1.18, opacity: 0 }}
-            animate={{ scale: [1.18, 1, 1, 0.94], opacity: [0, 1, 1, 0] }}
-            transition={{ duration: durationSec, times: [0.14, 0.34, 0.66, 0.9], ease: [0.16, 1, 0.3, 1] }}
-            style={{ willChange: 'transform, opacity' }}
-            className="relative z-10 flex flex-col items-center gap-4 text-center px-10"
-          >
-            {/* Rotating Broadcast Reticle + Emblem */}
-            <div className="relative flex items-center justify-center">
-              <motion.div
-                initial={{ rotate: 45, scale: 0.8 }}
-                animate={{ rotate: -90, scale: 1 }}
-                transition={{ duration: durationSec * 0.9, ease: [0.22, 1, 0.36, 1] }}
-                style={{ willChange: 'transform' }}
-                className="w-24 h-24 rounded-full border-2 border-dashed border-white/55 flex items-center justify-center"
-              />
-              <div className="absolute w-16 h-16 rounded-full bg-white text-[#0A2472] flex items-center justify-center shadow-2xl border-2 border-white/80">
-                <EmblemIcon size={30} className={isHighlight ? 'text-amber-500 fill-amber-400' : isLiveReturn ? 'text-[#0A2472]' : 'text-red-600'} />
-              </div>
-              <div className="absolute -bottom-2 -right-3 w-10 h-10 rounded-xl bg-white border-2 border-[#0A2472] p-1 shadow-lg">
-                <img
-                  src={branding?.headerLogos?.[0] || '/logo.jpeg'}
-                  alt="Event Logo"
-                  className="w-full h-full object-contain"
-                />
-              </div>
-            </div>
-
-            {/* Flanking kinetic bars + Kicker */}
-            <div className="flex items-center gap-4 w-full max-w-xl justify-center">
-              <motion.span
-                initial={{ scaleX: 0 }}
-                animate={{ scaleX: [0, 1, 1, 0] }}
-                transition={{ duration: durationSec, times: [0.15, 0.36, 0.66, 0.9] }}
-                style={{ transformOrigin: 'right', willChange: 'transform' }}
-                className="h-[3px] flex-1 bg-white/80 rounded-full"
-              />
-              <span className={`px-4 py-1 rounded-full text-xs font-black uppercase tracking-[0.26em] shadow ${pal.badgeBg}`}>
-                {kickerText}
-              </span>
-              <motion.span
-                initial={{ scaleX: 0 }}
-                animate={{ scaleX: [0, 1, 1, 0] }}
-                transition={{ duration: durationSec, times: [0.15, 0.36, 0.66, 0.9] }}
-                style={{ transformOrigin: 'left', willChange: 'transform' }}
-                className="h-[3px] flex-1 bg-white/80 rounded-full"
-              />
-            </div>
-
-            {/* Main Wide Display Title */}
-            <div className="flex items-center gap-4">
-              <TripleSlashAccent color="#FFFFFF" className="h-11 hidden sm:inline-flex" size="md" />
-              <div
-                className="text-4xl sm:text-6xl font-black italic text-white uppercase tracking-[0.14em] drop-shadow-[0_6px_24px_rgba(0,0,0,0.6)]"
-                style={{ fontFamily: "'Montserrat', sans-serif" }}
-              >
-                {stinger.label || 'INSTANT REPLAY'}
-              </div>
-              <TripleSlashAccent color="#FFFFFF" className="h-11 hidden sm:inline-flex" size="md" />
-            </div>
-
-            {stinger.sublabel && (
-              <div
-                className={`text-sm sm:text-base font-extrabold uppercase tracking-[0.22em] ${pal.glow}`}
-                style={{ fontFamily: "'Chakra Petch', monospace" }}
-              >
-                {stinger.sublabel}
-              </div>
-            )}
-          </motion.div>
-        </motion.div>
-      </div>
-    )
-  }
-
-  const motionProps =
-    style === 'shutter-split'
-      ? {
-          initial: { scaleY: 0, opacity: 0.9 },
-          animate: { scaleY: [0, 1, 1, 0], opacity: [0.9, 1, 1, 0.9] },
-          transition: { duration: durationSec, times: [0, 0.32, 0.68, 1], ease: [0.76, 0, 0.24, 1] }
-        }
-      : style === 'peak-reveal'
-      ? {
-          initial: { clipPath: 'polygon(50% 50%, 50% 50%, 50% 50%, 50% 50%)', opacity: 1 },
-          animate: {
-            clipPath: [
-              'polygon(40% 50%, 50% 40%, 60% 50%, 50% 60%)',
-              'polygon(-15% -15%, 115% -15%, 115% 115%, -15% 115%)',
-              'polygon(-15% -15%, 115% -15%, 115% 115%, -15% 115%)',
-              'polygon(48% 50%, 50% 48%, 52% 50%, 50% 52%)'
-            ],
-            opacity: [1, 1, 1, 0]
-          },
-          transition: { duration: durationSec, times: [0, 0.34, 0.66, 1], ease: [0.22, 1, 0.36, 1] }
-        }
-      : style === 'kinetic-slam'
-      ? {
-          initial: { scale: 1.35, opacity: 0 },
-          animate: { scale: [1.35, 1, 1, 0.92], opacity: [0, 1, 1, 0] },
-          transition: { duration: durationSec, times: [0, 0.28, 0.72, 1], ease: [0.22, 1, 0.36, 1] }
-        }
-      : {
-          initial: { x: '-115%' },
-          animate: { x: ['-115%', '0%', '0%', '115%'] },
-          transition: { duration: durationSec, times: [0, 0.35, 0.65, 1], ease: [0.76, 0, 0.24, 1] }
-        }
-
-  return (
-    <motion.div
-      key={`stinger-${stinger.ephemeralId || stinger.nonce || stinger.key}`}
-      {...motionProps}
-      style={{ willChange: 'transform, opacity' }}
-      className={`fixed inset-0 z-50 bg-gradient-to-br ${pal.bg} flex items-center justify-center shadow-[0_0_90px_rgba(10,36,114,0.9)] border-y-4 ${pal.trim} overflow-hidden`}
-    >
-      {/* Background Accent Stripes & Peaks */}
-      <div className="pointer-events-none absolute -right-24 inset-y-0 w-72 -skew-x-12 bg-white/10" />
-      <MountainPeaksSvg className="pointer-events-none absolute bottom-0 inset-x-0 w-full h-36 opacity-20" color="#FFFFFF" />
-
-      <div className="relative z-10 flex flex-col items-center gap-4 text-center px-10">
-        {stinger.sublabel && (
-          <span className={`px-4 py-1 rounded-full text-xs font-black uppercase tracking-[0.25em] shadow ${pal.badgeBg}`}>
-            {stinger.sublabel}
-          </span>
-        )}
-        <div className="flex items-center gap-4">
-          <div className="w-24 h-24 rounded-2xl bg-white border-2 border-[#0A2472] p-2 shadow-2xl">
-            <img
-              src={branding?.headerLogos?.[0] || '/logo.jpeg'}
-              alt="Event Logo"
-              className="w-full h-full object-contain"
-            />
-          </div>
-          <TripleSlashAccent color="#FFFFFF" className="h-14" size="lg" />
-        </div>
-        <div
-          className="text-4xl sm:text-5xl font-black italic text-white uppercase tracking-widest drop-shadow-lg"
-          style={{ fontFamily: "'Montserrat', sans-serif" }}
-        >
-          {stinger.label || 'SIRKUIT PANJAT TEBING SOLO RAYA 2026'}
-        </div>
       </div>
     </motion.div>
   )
