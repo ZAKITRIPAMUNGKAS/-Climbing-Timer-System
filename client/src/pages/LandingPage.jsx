@@ -29,18 +29,19 @@ function SectionEyebrow({ label, showLine = false }) {
   )
 }
 
-function MountainBackdrop({ className = '' }) {
+function MountainBackdrop({ className = '', reversed = false, hero = false }) {
   return (
     <svg
       aria-hidden="true"
       viewBox="0 0 1440 220"
       preserveAspectRatio="none"
-      className={`pointer-events-none select-none ${className}`}
+      className={`landing-mountain ${reversed ? 'landing-mountain--reversed' : ''} ${hero ? 'landing-mountain--hero' : ''} ${className}`}
     >
-      <path
-        fill="currentColor"
-        d="M0 220 L0 165 L130 95 L255 155 L395 65 L550 145 L720 48 L890 138 L1060 72 L1215 142 L1340 88 L1440 135 L1440 220 Z"
-      />
+      <g transform={reversed ? 'translate(1440 0) scale(-1 1)' : undefined}>
+        <path className="landing-mountain__distant" d="M0 145 82 127 144 102 178 105 234 68 268 75 315 40 359 64 408 95 447 95 517 133 580 128 647 154 712 139 773 112 814 113 881 78 910 85 955 52 990 71 1035 109 1069 105 1124 132 1192 137 1251 119 1310 126 1376 102 1440 116V220H0Z" />
+        <path className="landing-mountain__face" d="M315 40 305 69 328 79 316 96 353 116 399 131 449 135 408 95 359 64ZM955 52 947 83 982 99 975 115 1021 128 1069 138 1124 132 1069 105 1035 109 990 71Z" />
+        <path className="landing-mountain__near" d="M0 176 76 173 130 152 185 158 246 134 272 139 338 107 373 126 418 138 455 158 508 169 560 159 619 169 687 151 751 169 819 172 877 153 944 159 1007 127 1038 133 1094 102 1137 127 1161 131 1219 155 1285 157 1354 143 1440 153V220H0Z" />
+      </g>
     </svg>
   )
 }
@@ -169,7 +170,7 @@ function LandingPage() {
         </div>
 
         {/* Subtle Mountain Ridge Transition at bottom of Hero */}
-        <MountainBackdrop className="absolute bottom-0 left-0 right-0 w-full h-24 sm:h-32 text-[#141417]/95 z-10" />
+        <MountainBackdrop hero className="bottom-0 h-24 sm:h-32 z-10" />
 
         <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative z-20">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
@@ -261,7 +262,7 @@ function LandingPage() {
 
       {/* --- TENTANG SECTION --- */}
       <section id="about" className="relative py-14 sm:py-18 bg-[#141417] border-t border-white/5 overflow-hidden">
-        <MountainBackdrop className="absolute bottom-0 left-0 right-0 w-full h-36 text-white/[0.03]" />
+        <MountainBackdrop className="bottom-0 h-28 sm:h-36" />
 
         <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           <motion.div
@@ -326,7 +327,7 @@ function LandingPage() {
 
       {/* --- ATLET SECTION --- */}
       <section id="athletes" className="relative py-14 sm:py-18 bg-[#111114] border-t border-white/5 overflow-hidden">
-        <MountainBackdrop className="absolute top-0 left-0 right-0 w-full h-32 text-white/[0.025]" />
+        <MountainBackdrop reversed className="top-0 h-24 sm:h-32" />
 
         <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 mb-8">
@@ -412,7 +413,7 @@ function LandingPage() {
 
       {/* --- JADWAL SECTION --- */}
       <section id="schedule" className="relative py-14 sm:py-18 bg-[#16161A] border-t border-white/5 overflow-hidden">
-        <MountainBackdrop className="absolute bottom-0 left-0 right-0 w-full h-28 text-white/[0.025]" />
+        <MountainBackdrop reversed className="bottom-0 h-24 sm:h-28" />
 
         <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -603,7 +604,7 @@ function LandingPage() {
 
       {/* --- KONTAK SECTION --- */}
       <section id="contact" className="relative py-14 sm:py-18 bg-[#151519] border-t border-white/5 overflow-hidden">
-        <MountainBackdrop className="absolute bottom-0 left-0 right-0 w-full h-24 text-white/[0.02]" />
+        <MountainBackdrop className="bottom-0 h-24" />
 
         <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">

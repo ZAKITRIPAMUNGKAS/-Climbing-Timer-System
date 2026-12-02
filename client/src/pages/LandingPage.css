@@ -1,5 +1,27 @@
 /* LandingPage.css - Custom styles untuk komponen premium */
 
+.landing-mountain {
+  --mountain-distant: rgb(105 126 155 / 12%);
+  --mountain-face: rgb(5 8 14 / 38%);
+  --mountain-near: rgb(7 10 17 / 54%);
+  position: absolute;
+  inset-inline: 0;
+  width: 100%;
+  pointer-events: none;
+  mask-image: linear-gradient(#000 0 55%, transparent);
+}
+
+.landing-mountain--hero {
+  --mountain-distant: rgb(35 43 57 / 62%);
+  --mountain-face: rgb(10 14 24 / 55%);
+  --mountain-near: #141417;
+  mask-image: none;
+}
+
+.landing-mountain__distant { fill: var(--mountain-distant); }
+.landing-mountain__face { fill: var(--mountain-face); }
+.landing-mountain__near { fill: var(--mountain-near); }
+
 /* Smooth scroll behavior */
 html {
   scroll-behavior: smooth;

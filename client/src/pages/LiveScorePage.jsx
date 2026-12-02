@@ -1,18 +1,19 @@
 import { useState, useEffect, useRef } from 'react'
 import { io } from '../utils/realtimeSocket'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Trophy, TrendingUp, Award, Target, Info, Search, FileText, Download, Monitor, Activity } from 'lucide-react'
+import { Activity, ArrowLeft, ArrowUpRight, BarChart3, CalendarDays, Download, FileText, Grid2X2, Info, MapPin, Monitor, Mountain, PieChart, Radio, Search, Trophy, Users } from 'lucide-react'
 import LeaderboardCard from '../components/LeaderboardCard'
 import PublicLayout from '../components/PublicLayout'
 import LeaderboardSkeleton from '../components/LeaderboardSkeleton'
 import { generateStartListPDF, generateOfficialResultPDF } from '../utils/pdfExport'
+import './LiveScorePage.css'
 
 function LiveScorePage() {
   const [competition, setCompetition] = useState(null)
   const [leaderboard, setLeaderboard] = useState([])
-  const [filteredLeaderboard, setFilteredLeaderboard] = useState([])
   const [climbers, setClimbers] = useState([]) // For Start List PDF
   const [searchQuery, setSearchQuery] = useState('')
+  const [view, setView] = useState('standings')
   const [loading, setLoading] = useState(true)
   const [isUpdating, setIsUpdating] = useState(false) // Indicator for real-time updates
   const [currentClimber, setCurrentClimber] = useState(null) // Current climber data
@@ -138,21 +139,6 @@ function LiveScorePage() {
     }
   }
 
-  useEffect(() => {
-    if (searchQuery.trim() === '') {
-      setFilteredLeaderboard(leaderboard)
-    } else {
-      const query = searchQuery.toLowerCase()
-      setFilteredLeaderboard(
-        leaderboard.filter(climber =>
-          climber.name?.toLowerCase().includes(query) ||
-          climber.team?.toLowerCase().includes(query) ||
-          climber.bib_number?.toString().includes(query)
-        )
-      )
-    }
-  }, [searchQuery, leaderboard])
-
   const fetchCompetition = async (competitionId) => {
     try {
       const response = await fetch(`/api/competitions/${competitionId}`)
@@ -179,15 +165,16 @@ function LiveScorePage() {
       if (response.ok) {
         const data = await response.json()
         setLeaderboard(data)
-        setFilteredLeaderboard(data)
-        setLoading(false)
         // Reset updating indicator after a short delay
         setTimeout(() => setIsUpdating(false), 1000)
+      } else {
+        setIsUpdating(false)
       }
     } catch (error) {
       console.error('Error fetching leaderboard:', error)
-      setLoading(false)
       setIsUpdating(false)
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -319,213 +306,132 @@ function LiveScorePage() {
     )
   }
 
-  // --- MAIN RENDER ---
+  const roundLabel = { final: 'Final', semifinal: 'Semifinal' }[competition.round] ?? 'Kualifikasi'
+  const date = competition.event_date && new Date(competition.event_date)
+  const dateLabel = date && !Number.isNaN(date.getTime())
+    ? date.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' })
+    : null
+  const participantCount = climbers.length || leaderboard.length
+  const boulderCount = competition.total_boulders ?? leaderboard[0]?.scores?.length ?? 0
+  const winnerCount = competition.status !== 'active' && leaderboard[0]?.totalScore > 0 ? 1 : 0
+  const photos = new Map(climbers.map((climber) => [climber.id, climber.photo]))
+  const isRecap = view === 'attempts'
+  const query = searchQuery.trim().toLowerCase()
+  const filteredLeaderboard = query ? leaderboard.filter((climber) =>
+    climber.name?.toLowerCase().includes(query) ||
+    climber.team?.toLowerCase().includes(query) ||
+    climber.bib_number?.toString().includes(query)
+  ) : leaderboard
 
   return (
     <PublicLayout>
-      <div className="min-h-screen bg-[#050505] text-zinc-200 font-sans pt-20 sm:pt-24 md:pt-20 pb-12 overflow-x-hidden selection:bg-[#FFB800] selection:text-black">
-        
-        {/* Header Section */}
-        <div className="bg-[#121212] border-b border-zinc-800 py-8">
-          <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
-              
-              {/* Title & Info */}
-              <div className="flex-1 min-w-0 space-y-2">
-                <div className="flex items-center gap-3 mb-1">
-                   <div className={`w-2 h-2 rounded-full ${competition.status === 'active' ? 'bg-green-500 animate-pulse' : 'bg-zinc-600'}`}></div>
-                   <span className="text-xs font-bold tracking-[0.2em] text-zinc-500 uppercase">
-                     {competition.status === 'active' ? 'Live Scoring' : 'Competition Ended'}
-                   </span>
-                </div>
-                <h1 className="text-3xl md:text-5xl font-black text-zinc-100 tracking-tighter uppercase leading-none">
-                  Boulder {competition?.round === 'final' ? 'Final' : competition?.round === 'semifinal' ? 'Semifinal' : 'Kualifikasi'}
-                  <span className="text-[#FFB800]">.</span>
-                </h1>
-                <div className="flex items-center gap-2 text-zinc-400 font-mono text-sm">
-                  <span className="uppercase tracking-wider">{competition.name}</span>
-                </div>
-              </div>
+      <div className="boulder-live">
+        <header className="boulder-live__hero">
+          <div className="boulder-live__hero-inner">
+            <p className="boulder-live__eyebrow">Kompetisi Boulder</p>
+            <h1>Boulder <em>{roundLabel}</em></h1>
+            <p className="boulder-live__subtitle">{competition.name}</p>
+            <ul className="boulder-live__meta">
+              {dateLabel && <li><CalendarDays size={15} />{dateLabel}</li>}
+              {competition.location && <li><MapPin size={15} />{competition.location}</li>}
+              <li><Users size={15} />{participantCount} Peserta</li>
+              {competition.status === 'active' ? (
+                <li className="boulder-live__on-air"><Radio size={15} />Live Scoring</li>
+              ) : (
+                <li><Radio size={15} />Selesai</li>
+              )}
+            </ul>
+          </div>
+        </header>
 
-              {/* Action Buttons */}
-              <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-                <Link
-                  to={`/big-screen/${competition.id}`}
-                  target="_blank"
-                  className="group px-4 py-2 bg-[#FFB800]/10 border border-[#FFB800]/20 text-[#FFB800] hover:bg-[#FFB800] hover:text-black transition-all duration-300 rounded font-bold text-xs uppercase tracking-wider flex items-center gap-2"
-                >
-                  <Monitor size={14} />
-                  <span>Big Screen</span>
-                </Link>
-
-                <div className="h-6 w-px bg-zinc-800 mx-2 hidden sm:block"></div>
-
-                <button
-                  onClick={handleExportStartList}
-                  className="px-4 py-2 bg-zinc-900 border border-zinc-800 hover:border-[#FFB800] hover:text-[#FFB800] transition-all duration-300 rounded font-bold text-xs uppercase tracking-wider flex items-center gap-2 text-zinc-400"
-                >
-                  <FileText size={14} />
-                  <span>Start List</span>
+        <div className="boulder-live__content">
+          <div className="boulder-live__navigation">
+            <div className="boulder-live__views" role="group" aria-label="Tampilan skor">
+              {[
+                { id: 'standings', label: 'Klasemen', Icon: BarChart3 },
+                { id: 'statistics', label: 'Statistik', Icon: PieChart },
+                { id: 'attempts', label: 'Rekap Percobaan', Icon: Grid2X2 }
+              ].map(({ id, label, Icon }) => (
+                <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>
+                  <Icon size={17} aria-hidden="true" />{label}
                 </button>
-                <button
-                  onClick={handleExportResultList}
-                  className="px-4 py-2 bg-zinc-900 border border-zinc-800 hover:border-[#FFB800] hover:text-[#FFB800] transition-all duration-300 rounded font-bold text-xs uppercase tracking-wider flex items-center gap-2 text-zinc-400"
-                >
-                  <Download size={14} />
-                  <span>Results</span>
-                </button>
-              </div>
+              ))}
+            </div>
+            <Link to="/live-score-selector" className="boulder-live__round" aria-label={`Pilih kompetisi, saat ini Boulder ${roundLabel}`}>
+              <Mountain size={16} aria-hidden="true" />Boulder {roundLabel}<ArrowUpRight size={15} aria-hidden="true" />
+            </Link>
+          </div>
+
+          <div className="boulder-live__toolbar">
+            {view !== 'statistics' && (
+              <label className="boulder-live__search">
+                <Search size={16} aria-hidden="true" />
+                <input type="search" aria-label="Cari atlet, klub, atau nomor dada" placeholder="Cari atlet, klub, atau nomor dada" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
+              </label>
+            )}
+            <div className="boulder-live__actions">
+              <Link to={`/big-screen/${competition.id}`} target="_blank" rel="noopener noreferrer"><Monitor size={15} />Big Screen</Link>
+              <button type="button" onClick={handleExportStartList}><FileText size={15} />Start List</button>
+              <button type="button" onClick={handleExportResultList}><Download size={15} />Hasil PDF</button>
             </div>
           </div>
-        </div>
 
-        {/* Content Area */}
-        <main className="container mx-auto px-4 sm:px-6 lg:px-8 mt-8 pb-12">
-          
-          {/* Controls & Search */}
-          <div className="flex flex-col md:flex-row gap-6 items-center justify-between mb-8">
-            <div className="relative w-full md:w-96 group">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <Search className="h-4 w-4 text-zinc-600 group-focus-within:text-[#FFB800] transition-colors" />
-              </div>
-              <input
-                type="text"
-                placeholder="Search athlete, team, or bib..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="block w-full pl-10 pr-3 py-2.5 border border-zinc-800 rounded-sm leading-5 bg-[#0a0a0a] text-zinc-300 placeholder-zinc-700 focus:outline-none focus:border-[#FFB800] focus:ring-1 focus:ring-[#FFB800] sm:text-sm transition-all duration-300"
-              />
-            </div>
+          <div className="sr-only" role="status">{isUpdating ? 'Memperbarui skor' : ''}</div>
 
-            {/* Live Indicator / Count */}
-            <div className="flex items-center gap-4 text-xs font-mono uppercase tracking-widest text-zinc-500">
-              {isUpdating && (
-                <div className="flex items-center gap-2 text-[#FFB800] animate-pulse">
-                  <Activity size={14} />
-                  <span>Updating Scores...</span>
+          {view !== 'statistics' && (
+            <div className="boulder-live__leaderboard">
+              <table className="boulder-live__table" role="table">
+                <caption className="sr-only">{isRecap ? 'Rekap Percobaan' : 'Klasemen'} Boulder {roundLabel}</caption>
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader" scope="col">#</th>
+                    <th role="columnheader" scope="col">Atlet</th>
+                    <th role="columnheader" scope="col">{boulderCount > 1 ? `Boulder (1–${boulderCount})` : 'Boulder'}</th>
+                    <th role="columnheader" scope="col">Top / Zone</th>
+                    <th role="columnheader" scope="col">Skor</th>
+                  </tr>
+                </thead>
+                <tbody role="rowgroup">
+                  {filteredLeaderboard.map((climber) => (
+                    <LeaderboardCard key={climber.id} climber={climber} photo={photos.get(climber.id)} showAttempts={isRecap} />
+                  ))}
+                </tbody>
+              </table>
+              {filteredLeaderboard.length === 0 && (
+                <div className="boulder-live__empty">
+                  <p>{searchQuery.trim() ? 'Atlet tidak ditemukan.' : 'Belum ada skor yang tersedia.'}</p>
+                  {searchQuery.trim() && <button type="button" onClick={() => setSearchQuery('')}>Hapus pencarian</button>}
                 </div>
               )}
-              <div>
-                Showing <span className="text-zinc-300">{filteredLeaderboard.length}</span> Athletes
-              </div>
             </div>
+          )}
+
+          <div className="boulder-live__panels">
+            <section className="boulder-live__panel">
+              <h2>Statistik Babak {roundLabel}</h2>
+              <dl className="boulder-live__stats">
+                <div><Users size={26} aria-hidden="true" /><dt>Peserta</dt><dd>{participantCount}</dd></div>
+                <div><Mountain size={26} aria-hidden="true" /><dt>Boulder</dt><dd>{boulderCount}</dd></div>
+                <div><Trophy size={26} aria-hidden="true" /><dt>Pemenang</dt><dd>{winnerCount}</dd></div>
+              </dl>
+              {view === 'statistics' && leaderboard.length > 0 && (
+                <dl className="boulder-live__stats boulder-live__stats--additional">
+                  <div><Activity size={26} aria-hidden="true" /><dt>Skor tertinggi</dt><dd>{leaderboard[0].totalScore.toFixed(1)}</dd></div>
+                  <div><BarChart3 size={26} aria-hidden="true" /><dt>Atlet dengan poin</dt><dd>{leaderboard.filter((climber) => climber.totalScore > 0).length}</dd></div>
+                </dl>
+              )}
+            </section>
+            <section className="boulder-live__panel boulder-live__panel--rules">
+              <h2>Ketentuan Skor <Info size={18} aria-hidden="true" /></h2>
+              <ul>
+                <li>Top (T) bernilai 25,0 poin dan Zone (Z) bernilai 10,0 poin.</li>
+                <li>Setiap percobaan tambahan mengurangi 0,1 poin.</li>
+                <li>Jika Top tercapai, poin Zone di rute itu tidak ditambahkan.</li>
+                <li>Peringkat diurutkan berdasarkan total poin seluruh boulder.</li>
+              </ul>
+            </section>
           </div>
-
-          {/* Leaderboard Section */}
-          <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-             {/* Header Row for Leaderboard (Broadcast Style) */}
-             <div className="grid grid-cols-12 gap-4 px-6 py-3 bg-[#121212] border-b border-zinc-800 text-zinc-500 text-xs font-bold uppercase tracking-widest mb-2 rounded-t-sm hidden md:grid">
-                <div className="col-span-1">Rank</div>
-                <div className="col-span-4 flex items-center gap-2">
-                  <TrendingUp className="text-[#FFB800]" size={14} />
-                  Athlete
-                </div>
-                <div className="col-span-2 text-center">Top / Zone</div>
-                <div className="col-span-2 text-center">Attempts</div>
-                <div className="col-span-3 text-right">Total Points</div>
-             </div>
-
-             <div className="space-y-2">
-                {filteredLeaderboard.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-24 text-center border-2 border-dashed border-zinc-800 rounded-sm">
-                    <div className="bg-[#121212] p-4 rounded-full mb-4">
-                      <Target className="text-zinc-600" size={32} />
-                    </div>
-                    <h3 className="text-lg font-bold text-zinc-300 uppercase tracking-wider mb-2">
-                      {searchQuery ? 'No Results Found' : 'No Data Available'}
-                    </h3>
-                    {searchQuery && (
-                      <button
-                        onClick={() => setSearchQuery('')}
-                        className="px-6 py-2 bg-zinc-900 hover:bg-zinc-800 text-zinc-400 text-xs font-bold uppercase tracking-wider rounded transition-colors border border-zinc-800"
-                      >
-                        Clear Search
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  filteredLeaderboard.map((climber, index) => (
-                    <div key={climber.id} className="transition-transform duration-200 hover:scale-[1.005]">
-                       <LeaderboardCard climber={climber} index={index} />
-                    </div>
-                  ))
-                )}
-             </div>
-          </div>
-
-          {/* Rules & Info Section */}
-          <div className="mt-16 grid grid-cols-1 lg:grid-cols-2 gap-6">
-            
-            {/* Scoring Rules */}
-            <div className="bg-[#121212] border border-zinc-800 p-6 rounded-sm relative overflow-hidden group">
-               <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-                  <Award size={100} className="text-[#FFB800]" />
-               </div>
-               <h3 className="text-lg font-bold text-zinc-100 uppercase tracking-wider mb-6 flex items-center gap-2">
-                  <span className="w-1 h-6 bg-[#FFB800] block"></span>
-                  FPTI Scoring System
-               </h3>
-               
-               <div className="space-y-4 font-mono text-sm">
-                  <div className="flex flex-col bg-zinc-900/50 p-4 rounded-sm border-l-2 border-[#FFB800]">
-                     <div className="flex justify-between items-center mb-1">
-                        <span className="text-[#FFB800] font-bold">TOP</span>
-                        <span className="text-zinc-100 font-bold">25.0 pts</span>
-                     </div>
-                     <div className="text-zinc-500 text-xs">
-                        Base score. Reduced by 0.1 for each additional attempt.
-                        <br/>
-                        Formula: <span className="text-zinc-400">25.0 - ((attempts - 1) × 0.1)</span>
-                     </div>
-                  </div>
-
-                  <div className="flex flex-col bg-zinc-900/50 p-4 rounded-sm border-l-2 border-zinc-700">
-                     <div className="flex justify-between items-center mb-1">
-                        <span className="text-zinc-400 font-bold">ZONE</span>
-                        <span className="text-zinc-100 font-bold">10.0 pts</span>
-                     </div>
-                     <div className="text-zinc-500 text-xs">
-                        Awarded if TOP is not reached. Reduced by 0.1 per attempt.
-                        <br/>
-                        Formula: <span className="text-zinc-400">10.0 - ((attempts - 1) × 0.1)</span>
-                     </div>
-                  </div>
-               </div>
-            </div>
-
-            {/* Legend & Notes */}
-            <div className="bg-[#121212] border border-zinc-800 p-6 rounded-sm relative overflow-hidden group">
-               <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-                  <Info size={100} className="text-zinc-600" />
-               </div>
-               <h3 className="text-lg font-bold text-zinc-100 uppercase tracking-wider mb-6 flex items-center gap-2">
-                  <span className="w-1 h-6 bg-zinc-700 block"></span>
-                  Key Notes
-               </h3>
-
-               <ul className="space-y-4 text-sm text-zinc-400">
-                  <li className="flex gap-3 items-start">
-                     <div className="mt-1 w-1.5 h-1.5 rounded-full bg-[#FFB800] flex-shrink-0"></div>
-                     <p>If <strong className="text-zinc-200">TOP</strong> is reached, ZONE points are ignored (not cumulative).</p>
-                  </li>
-                  <li className="flex gap-3 items-start">
-                     <div className="mt-1 w-1.5 h-1.5 rounded-full bg-zinc-700 flex-shrink-0"></div>
-                     <p>Ranking is determined by the <strong className="text-zinc-200">Highest Total Points</strong> across all boulders.</p>
-                  </li>
-                  <li className="flex gap-3 items-start">
-                     <div className="mt-1 w-1.5 h-1.5 rounded-full bg-zinc-700 flex-shrink-0"></div>
-                     <p>Attempts are crucial. A flash (1st attempt) is worth significantly more than multiple attempts in tie-breaker scenarios.</p>
-                  </li>
-                  <li className="flex gap-3 items-start">
-                     <div className="mt-1 w-1.5 h-1.5 rounded-full bg-zinc-700 flex-shrink-0"></div>
-                     <p>Filled squares indicate successful TOP or ZONE achievement.</p>
-                  </li>
-               </ul>
-            </div>
-
-          </div>
-
-        </main>
+        </div>
       </div>
     </PublicLayout>
   )

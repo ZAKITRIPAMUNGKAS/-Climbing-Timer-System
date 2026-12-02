@@ -1,0 +1,450 @@
+﻿.boulder-live {
+  --boulder-ink: #0e1014;
+  --boulder-panel: #15171e;
+  --boulder-line: #272a34;
+  --boulder-red: #e20d32;
+  --boulder-accent: #ff3550;
+  --boulder-muted: #afb2be;
+  --boulder-text: #f8f8fa;
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  background: var(--boulder-ink);
+  color: var(--boulder-text);
+}
+
+.boulder-live :is(a, button, input):focus-visible {
+  outline: 2px solid var(--boulder-accent);
+  outline-offset: 3px;
+}
+
+.boulder-live__hero {
+  display: grid;
+  align-items: end;
+  min-height: clamp(325px, 34vw, 465px);
+  padding-block: 100px clamp(26px, 4vw, 54px);
+  border-bottom: 1px solid #34232c;
+  background:
+    linear-gradient(90deg, #0e1014 0%, rgb(14 16 20 / 94%) 28%, rgb(14 16 20 / 28%) 66%, transparent 100%),
+    linear-gradient(0deg, rgb(14 16 20 / 52%), transparent 60%),
+    url('/hero-livescore.jpg') center 45% / cover;
+}
+
+.boulder-live__hero-inner,
+.boulder-live__content {
+  width: min(100% - 3.75rem, 80rem);
+  margin-inline: auto;
+}
+
+.boulder-live__hero-inner {
+  padding-inline: clamp(0px, 2.7vw, 32px);
+}
+
+.boulder-live__eyebrow,
+.boulder-live__panel h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.boulder-live__eyebrow {
+  margin-bottom: 12px;
+  font-size: .8rem;
+}
+
+.boulder-live__eyebrow::before,
+.boulder-live__panel h2::before {
+  width: 4px;
+  height: 1.1em;
+  flex: 0 0 4px;
+  transform: skew(-17deg);
+  background: var(--boulder-accent);
+  content: '';
+}
+
+.boulder-live__hero h1 {
+  font-size: clamp(2.3rem, 5.5vw, 5.4rem);
+  font-style: italic;
+  font-weight: 950;
+  line-height: .95;
+  letter-spacing: -.045em;
+  text-transform: uppercase;
+}
+
+.boulder-live__hero h1 em { color: var(--boulder-accent); }
+
+.boulder-live__subtitle {
+  margin-top: 10px;
+  color: #d5d6de;
+  font-size: clamp(.9rem, 1.6vw, 1.1rem);
+}
+
+.boulder-live__meta,
+.boulder-live__actions,
+.boulder-live__views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.boulder-live__meta { margin-top: 22px; }
+
+.boulder-live__meta li,
+.boulder-live__round,
+.boulder-live__views button,
+.boulder-live__actions :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.boulder-live__meta li {
+  min-width: 0;
+  max-width: 100%;
+  padding: 7px 12px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  background: rgb(20 22 28 / 78%);
+  font-size: .75rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.boulder-live__meta svg { flex: 0 0 15px; }
+
+.boulder-live__meta .boulder-live__on-air {
+  border-color: #f03651;
+  background: #98142f;
+}
+
+.boulder-live::after {
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  height: clamp(215px, 28vw, 425px);
+  pointer-events: none;
+  background: linear-gradient(var(--boulder-ink) 0%, transparent 80%), url('/content-bg.jpg') center 84% / cover;
+  content: '';
+}
+
+.boulder-live__content { padding-block: 28px clamp(135px, 20vw, 275px); }
+
+.boulder-live__navigation,
+.boulder-live__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.boulder-live__navigation { margin-bottom: 14px; }
+.boulder-live__toolbar { justify-content: flex-end; margin-bottom: 12px; }
+
+.boulder-live__views button {
+  min-height: 42px;
+  padding: 8px 17px;
+  color: #e1e2e9;
+  font-size: .86rem;
+  font-weight: 700;
+}
+
+.boulder-live__views button:hover { background: #21232b; }
+.boulder-live__views button[aria-pressed='true'] {
+  background: #c81030;
+  box-shadow: 0 4px 19px rgb(226 13 50 / 38%);
+  color: white;
+}
+
+.boulder-live__round {
+  min-height: 40px;
+  padding: 8px 13px;
+  border: 1px solid #69532c;
+  background: #18191e;
+  font-size: .8rem;
+  font-weight: 700;
+}
+
+.boulder-live__round svg { color: #ffbd45; }
+.boulder-live__round:hover { border-color: #ffbd45; }
+
+.boulder-live__search {
+  display: flex;
+  flex: 1 1 220px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 340px;
+  margin-right: auto;
+  padding-inline: 12px;
+  border: 1px solid var(--boulder-line);
+  border-radius: 8px;
+  background: #15171d;
+  color: var(--boulder-muted);
+}
+
+.boulder-live__search:focus-within { border-color: var(--boulder-accent); }
+
+.boulder-live__search input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  background: transparent;
+  color: var(--boulder-text);
+  font-size: .8rem;
+}
+
+.boulder-live__search input:focus-visible { outline: 0; }
+
+.boulder-live__actions :is(a, button) {
+  min-height: 35px;
+  padding-inline: 10px;
+  border: 1px solid var(--boulder-line);
+  color: #e1e2e9;
+  font-size: .75rem;
+}
+
+.boulder-live__actions :is(a, button):hover { border-color: var(--boulder-accent); }
+
+.boulder-live__leaderboard,
+.boulder-live__panel {
+  border: 1px solid var(--boulder-line);
+  border-radius: 18px;
+  background: linear-gradient(145deg, #171920, #111318 55%, #151820);
+}
+
+.boulder-live__leaderboard { padding: 0 0 7px; }
+
+.boulder-live__table {
+  display: block;
+  width: 100%;
+}
+
+.boulder-live__table :is(thead, tbody) { display: block; }
+.boulder-live__table tr {
+  display: grid;
+  grid-template-columns: 3.4rem minmax(0, 1.3fr) minmax(0, 1fr) minmax(70px, .55fr) minmax(60px, .42fr);
+  align-items: center;
+  column-gap: clamp(8px, 1.55vw, 24px);
+  padding: 11px clamp(10px, 2.6vw, 32px);
+  text-align: left;
+}
+
+.boulder-live__table thead tr {
+  padding-block: 17px;
+  font-size: .8rem;
+}
+
+.boulder-live__table tbody tr { min-height: 84px; border: 1px solid transparent; }
+.boulder-live__table tbody tr:not(.boulder-live__leader) + tr { border-top-color: #292b34; }
+
+.boulder-live__table tbody .boulder-live__leader {
+  border-color: #e82849;
+  border-radius: 16px;
+  background: linear-gradient(100deg, #431421, #25151d 67%, #90152d);
+  box-shadow: inset 0 0 18px rgb(226 13 50 / 26%), 0 4px 20px rgb(226 13 50 / 15%);
+}
+
+.boulder-live__place,
+.boulder-live__totals,
+.boulder-live__table thead th:first-child,
+.boulder-live__table thead th:nth-child(4) { text-align: center; }
+
+.boulder-live__rank {
+  display: inline-flex;
+  min-width: 34px;
+  height: 35px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding-inline: 5px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 6%);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.boulder-live__rank--1 { color: #ffcf56; }
+.boulder-live__rank--2 { color: #d7deed; }
+.boulder-live__rank--3 { color: #ffa64d; }
+
+.boulder-live__athlete {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.boulder-live__athlete strong,
+.boulder-live__athlete small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.boulder-live__athlete small {
+  margin-top: 2px;
+  color: var(--boulder-muted);
+  font-size: .7rem;
+  font-weight: 500;
+}
+
+.boulder-live__avatar {
+  position: relative;
+  display: grid;
+  width: 52px;
+  height: 52px;
+  flex: 0 0 52px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 9px;
+  background: #292b36;
+  color: #cbd0dc;
+}
+
+.boulder-live__avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.boulder-live__tiles { display: flex; flex-wrap: wrap; gap: 4px; }
+
+.boulder-result {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 29px;
+  min-height: 31px;
+  padding-inline: 6px;
+  border-radius: 6px;
+  background: #292a33;
+  color: #ced0d8;
+  font-size: .76rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.boulder-result--top { background: #ffb516; color: #211505; }
+.boulder-result--zone { background: #30d489; color: #08261a; }
+.boulder-result--dq { background: #6a2433; color: #fff0f1; }
+.boulder-live__totals { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.boulder-live__points,
+.boulder-live__table thead th:last-child { text-align: right; }
+
+.boulder-live__points {
+  font-size: clamp(1.12rem, 3vw, 1.85rem);
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}
+
+.boulder-live__mobile-label { display: none; }
+
+.boulder-live__empty {
+  padding: 40px 12px;
+  color: var(--boulder-muted);
+  text-align: center;
+}
+
+.boulder-live__empty button {
+  margin-top: 8px;
+  color: #ff8799;
+  text-decoration: underline;
+}
+
+.boulder-live__panels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(12px, 3vw, 28px);
+  margin-top: 32px;
+}
+
+.boulder-live__panel {
+  min-width: 0;
+  padding: clamp(17px, 2.7vw, 28px);
+  background: radial-gradient(ellipse at top left, #301820, transparent 60%), linear-gradient(145deg, #171920, #12141a 55%, #1b202b);
+}
+
+.boulder-live__panel--rules {
+  background: radial-gradient(ellipse at bottom right, #321722, transparent 60%), #15171e;
+}
+
+.boulder-live__panel h2 { font-size: .94rem; }
+.boulder-live__panel h2 svg { margin-left: auto; flex-shrink: 0; }
+
+.boulder-live__panel ul {
+  display: grid;
+  gap: 5px;
+  padding-left: 1rem;
+  margin-top: 14px;
+  color: #e1e2e9;
+  font-size: .83rem;
+  list-style: disc;
+}
+
+.boulder-live__panel li::marker { color: var(--boulder-accent); }
+
+.boulder-live__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 22px;
+  text-align: center;
+}
+
+.boulder-live__stats--additional { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.boulder-live__stats > div { display: grid; justify-items: center; align-content: start; }
+.boulder-live__stats > div + div { border-left: 1px solid var(--boulder-line); }
+.boulder-live__stats svg { color: #f44a62; }
+.boulder-live__stats > div:nth-child(2) svg { color: #dce3f1; }
+.boulder-live__stats > div:nth-child(3) svg { color: #ffb516; }
+.boulder-live__stats dt { order: 2; color: var(--boulder-muted); font-size: .76rem; }
+.boulder-live__stats dd { font-size: 1.7rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 640px) {
+  .boulder-live__hero {
+    background:
+      linear-gradient(90deg, rgb(14 16 20 / 94%), rgb(14 16 20 / 34%)),
+      linear-gradient(0deg, #0e1014, transparent 82%),
+      url('/hero-livescore.jpg') 68% center / cover;
+  }
+
+  .boulder-live__hero-inner,
+  .boulder-live__content { width: calc(100% - 1.5rem); }
+
+  .boulder-live__toolbar { justify-content: flex-start; }
+  .boulder-live__views { gap: 4px; }
+  .boulder-live__views button { gap: 5px; padding-inline: 9px; font-size: .74rem; }
+  .boulder-live__views svg { width: 14px; }
+
+  .boulder-live__table tr {
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    row-gap: 9px;
+  }
+
+  .boulder-live__table thead th:nth-child(3),
+  .boulder-live__table thead th:nth-child(4) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .boulder-live__attempts { grid-area: 2 / 2; }
+  .boulder-live__totals { grid-area: 2 / 3; justify-self: end; font-size: .72rem; }
+  .boulder-live__points { grid-area: 1 / 3; }
+  .boulder-live__mobile-label { display: block; color: var(--boulder-muted); font-size: .6rem; }
+  .boulder-live__panels { grid-template-columns: 1fr; margin-top: 20px; }
+  .boulder-live__avatar { width: 36px; height: 36px; flex-basis: 36px; }
+  .boulder-live__athlete { gap: 7px; }
+}
