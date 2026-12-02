@@ -91,14 +91,16 @@ function LoginPage() {
     <div className="min-h-screen bg-slate-50 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md w-full space-y-8">
         <div className="text-center">
-          <img 
-            src="/logo.jpeg" 
-            alt="FPTI Karanganyar" 
-            className="mx-auto h-16 w-16 rounded-full object-cover border-2 border-blue-500"
-            onError={(e) => {
-              e.target.style.display = 'none'
-            }}
-          />
+          <div className="mx-auto h-16 w-16 rounded-full bg-white p-1.5 border-2 border-blue-500 flex items-center justify-center overflow-hidden">
+            <img
+              src="/logo.jpeg"
+              alt="FPTI Karanganyar"
+              className="w-full h-full object-contain"
+              onError={(e) => {
+                e.target.style.display = 'none'
+              }}
+            />
+          </div>
           <h2 className="mt-6 text-3xl font-bold text-gray-900">
             Masuk ke Akun
           </h2>

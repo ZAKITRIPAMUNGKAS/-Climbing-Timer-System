@@ -210,11 +210,11 @@ function DashboardLayout({ children }) {
           {/* Logo */}
           <div className={`py-4 border-b border-white/10 flex items-center ${sidebarCollapsed ? 'lg:justify-center lg:px-2 px-5 justify-between' : 'px-5 justify-between'}`}>
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-full bg-white/10 p-0.5 ring-2 ring-white/25 flex-shrink-0 overflow-hidden">
+              <div className="w-9 h-9 rounded-full bg-white p-1 ring-2 ring-white/25 flex-shrink-0 overflow-hidden flex items-center justify-center">
                 <img
                   src="/logo.jpeg"
                   alt="FPTI"
-                  className="w-full h-full rounded-full object-cover"
+                  className="w-full h-full object-contain"
                   onError={(e) => {
                     e.target.style.display = 'none'
                   }}

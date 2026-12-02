@@ -1,206 +1,360 @@
 import { motion } from 'framer-motion'
-import { Trophy, Users, Calendar, Target, Medal, CheckCircle2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import {
+  Trophy,
+  Users,
+  Calendar,
+  Medal,
+  Target,
+  Layers,
+  Mountain,
+  ArrowRight,
+  UserCheck,
+  Eye,
+  Flag,
+  Instagram,
+  Youtube
+} from 'lucide-react'
 import PublicLayout from '../components/PublicLayout'
 import './LandingPage.css'
 
 function AboutPage() {
-  // Animation variants
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: {
-        staggerChildren: 0.2
-      }
-    }
-  }
+  const milestones = [
+    { year: '2014', text: 'Berdiri dan resmi menjadi cabang FPTI di Karanganyar.' },
+    { year: '2018', text: 'Mulai aktif mengirim atlet ke kejuaraan tingkat provinsi.' },
+    { year: '2022', text: 'Peningkatan prestasi dengan perolehan medali di berbagai event.' },
+    { year: '2025', text: 'Menjadi salah satu cabang dengan pembinaan atlet aktif dan berkelanjutan.' }
+  ]
 
-  const itemVariants = {
-    hidden: { opacity: 0, y: 20 },
-    visible: { opacity: 1, y: 0, transition: { duration: 0.6 } }
-  }
+  const missions = [
+    'Membina dan mengembangkan atlet panjat tebing.',
+    'Menyelenggarakan pelatihan yang terstruktur.',
+    'Mengikuti dan menyelenggarakan kejuaraan.',
+    'Menanamkan nilai sportivitas, disiplin, dan kerja sama.'
+  ]
 
   return (
     <PublicLayout>
-      <div className="bg-[#0a0a0a] min-h-screen text-zinc-200 font-sans selection:bg-[#FFB800] selection:text-black">
-        
+      <div className="bg-[#111114] min-h-screen text-[#F5F5F5] font-body pt-16 selection:bg-[#DC2626] selection:text-white overflow-x-hidden">
         {/* Hero Section */}
-        <section className="pt-32 pb-20 bg-[#111111] border-b border-zinc-800 relative overflow-hidden">
-          {/* Background decoration */}
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-4xl h-full opacity-5 pointer-events-none">
-             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-[#FFB800] rounded-full blur-[120px]"></div>
+        <section className="relative overflow-hidden border-b border-white/10">
+          <div
+            className="absolute inset-0 bg-cover bg-right sm:bg-center"
+            style={{ backgroundImage: "url('/hero-livescore.jpg')" }}
+          >
+            <div className="absolute inset-0 bg-gradient-to-r from-[#0F0F13]/95 via-[#0F0F13]/75 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#111114] via-transparent to-[#0E0E12]/55" />
           </div>
 
-          <div className="container mx-auto px-6 relative z-10">
+          <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10 py-14 sm:py-20">
             <motion.div
-              initial={{ opacity: 0, y: 30 }}
+              initial={{ opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.8 }}
-              className="max-w-4xl mx-auto text-center"
+              transition={{ duration: 0.6 }}
+              className="max-w-xl"
             >
-              <div className="flex justify-center mb-8 relative">
-                <div className="relative group">
-                  <div className="absolute -inset-1 bg-gradient-to-r from-[#FFB800] to-yellow-600 rounded-full opacity-20 group-hover:opacity-40 blur transition duration-500"></div>
-                  <img 
-                    src="/logo.jpeg" 
-                    alt="FPTI Karanganyar" 
-                    className="relative w-40 h-40 rounded-full object-cover border-2 border-[#FFB800]/50 shadow-2xl"
+              <div className="inline-flex items-center gap-2.5 mb-3">
+                <span className="text-[#EF4444] font-black text-sm leading-none">/</span>
+                <span className="text-[11px] font-bold tracking-[0.2em] text-zinc-300 uppercase">
+                  Tentang Kami
+                </span>
+              </div>
+
+              <h1 className="text-4xl sm:text-5xl lg:text-[56px] font-heading font-black italic leading-[1.03] tracking-tight mb-5">
+                <span className="block text-white">FPTI</span>
+                <span className="block text-[#FBBF24]">KARANGANYAR</span>
+              </h1>
+
+              <p className="text-zinc-300 text-sm sm:text-base leading-relaxed mb-7">
+                Wadah resmi pengembangan atlet panjat tebing di Kabupaten Karanganyar. Membentuk
+                karakter <strong className="text-white">tangguh, disiplin</strong>, dan{' '}
+                <strong className="text-amber-400">berprestasi</strong>.
+              </p>
+
+              <div className="flex flex-wrap gap-3">
+                <a
+                  href="#profil"
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-[#FBBF24] hover:bg-amber-300 text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-amber-500/20 transition-all"
+                >
+                  <span>Profil Organisasi</span>
+                  <ArrowRight size={15} />
+                </a>
+                <Link
+                  to="/atlet"
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-[#16161B]/80 hover:bg-[#1F1F26] border border-white/20 text-white font-bold text-xs sm:text-sm backdrop-blur-sm transition-all"
+                >
+                  <span>Lihat Atlet</span>
+                  <UserCheck size={15} className="text-zinc-300" />
+                </Link>
+              </div>
+            </motion.div>
+          </div>
+        </section>
+
+        {/* Floating 4-Column Stats Bar */}
+        <section className="relative z-20 -mt-8 px-4 sm:px-6 lg:px-8">
+          <div className="container mx-auto">
+            <div className="rounded-2xl bg-[#16161B]/95 backdrop-blur-xl border border-white/10 shadow-2xl p-5 sm:p-6 grid grid-cols-2 md:grid-cols-4 gap-5">
+              {[
+                { icon: Users, count: '50+', label: 'Atlet Aktif', color: 'text-[#EF4444]' },
+                { icon: Trophy, count: '20+', label: 'Kejuaraan', color: 'text-amber-400' },
+                { icon: Calendar, count: '10+', label: 'Tahun Pengalaman', color: 'text-zinc-200' },
+                { icon: Medal, count: '100+', label: 'Total Medali', color: 'text-amber-400' }
+              ].map((stat, idx) => {
+                const Icon = stat.icon
+                return (
+                  <div
+                    key={idx}
+                    className={`flex items-center justify-center gap-3.5 ${
+                      idx > 0 ? 'md:border-l md:border-white/10' : ''
+                    }`}
+                  >
+                    <Icon size={26} className={`${stat.color} flex-shrink-0`} />
+                    <div>
+                      <div className="text-2xl sm:text-3xl font-black text-white leading-none tabular-nums">
+                        {stat.count}
+                      </div>
+                      <div className="text-[11px] text-zinc-400 mt-1">{stat.label}</div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* Profil Singkat Section */}
+        <section id="profil" className="py-14 sm:py-18">
+          <div className="container mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+              {/* Left Image Card with Red Corner Accents */}
+              <motion.div
+                initial={{ opacity: 0, x: -20 }}
+                whileInView={{ opacity: 1, x: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.5 }}
+                className="lg:col-span-5"
+              >
+                <div className="relative rounded-2xl overflow-hidden border border-white/10 shadow-2xl h-64 sm:h-72 bg-[#18181D]">
+                  <img
+                    src="/beranda.jpeg"
+                    alt="Arena Panjat Tebing FPTI Karanganyar"
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#111114]/60 via-transparent to-transparent" />
+                  <div
+                    aria-hidden="true"
+                    className="absolute top-0 right-0 w-16 h-12 bg-gradient-to-bl from-[#EF4444] to-[#B91C1C]/70 opacity-90"
+                    style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%)' }}
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute bottom-0 left-0 w-16 h-12 bg-gradient-to-tr from-[#EF4444] to-[#B91C1C]/70 opacity-90"
+                    style={{ clipPath: 'polygon(0 0, 0 100%, 100% 100%)' }}
                   />
                 </div>
-              </div>
-              
-              <div className="inline-flex items-center gap-2 mb-6 px-4 py-1.5 rounded-full bg-[#FFB800]/10 border border-[#FFB800]/20 text-[#FFB800] text-xs font-bold tracking-widest uppercase">
-                <Medal size={14} />
-                <span>Est. 2014</span>
+              </motion.div>
+
+              {/* Right Text + 3 Pillars */}
+              <motion.div
+                initial={{ opacity: 0, x: 20 }}
+                whileInView={{ opacity: 1, x: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.5 }}
+                className="lg:col-span-7"
+              >
+                <div className="inline-flex items-center gap-2.5 mb-2">
+                  <span className="text-[#EF4444] font-black text-sm leading-none">/</span>
+                  <span className="text-[11px] font-bold tracking-[0.2em] text-zinc-300 uppercase">
+                    Profil Singkat
+                  </span>
+                </div>
+                <h2 className="text-2xl sm:text-3xl font-heading font-extrabold text-white mb-3">
+                  Tentang FPTI Karanganyar
+                </h2>
+                <p className="text-zinc-300 text-sm leading-relaxed mb-6">
+                  FPTI Karanganyar adalah organisasi cabang dari Federasi Panjat Tebing Indonesia
+                  yang berfokus pada pembinaan, pelatihan, dan pengembangan olahraga panjat tebing
+                  di wilayah Karanganyar.
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="flex items-center gap-3 p-3.5 rounded-xl bg-[#18181D] border border-white/10">
+                    <div className="w-9 h-9 rounded-lg bg-red-500/15 border border-red-500/30 flex items-center justify-center flex-shrink-0">
+                      <Target size={16} className="text-[#EF4444]" />
+                    </div>
+                    <span className="text-xs font-bold text-white leading-snug">
+                      Pembinaan Atlet Berkelanjutan
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-3 p-3.5 rounded-xl bg-[#18181D] border border-white/10">
+                    <div className="w-9 h-9 rounded-lg bg-amber-500/15 border border-amber-400/30 flex items-center justify-center flex-shrink-0">
+                      <Layers size={16} className="text-amber-400" />
+                    </div>
+                    <span className="text-xs font-bold text-white leading-snug">
+                      Pelatihan dan Regenerasi
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-3 p-3.5 rounded-xl bg-[#18181D] border border-white/10">
+                    <div className="w-9 h-9 rounded-lg bg-red-500/15 border border-red-500/30 flex items-center justify-center flex-shrink-0">
+                      <Mountain size={16} className="text-[#EF4444]" />
+                    </div>
+                    <span className="text-xs font-bold text-white leading-snug">
+                      Partisipasi Kejuaraan
+                    </span>
+                  </div>
+                </div>
+              </motion.div>
+            </div>
+          </div>
+        </section>
+
+        {/* Sejarah — Perjalanan Kami */}
+        <section className="py-14 sm:py-16 bg-[#151519] border-t border-white/5">
+          <div className="container mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+              <div className="lg:col-span-4">
+                <div className="inline-flex items-center gap-2.5 mb-2">
+                  <span className="text-[#EF4444] font-black text-sm leading-none">/</span>
+                  <span className="text-[11px] font-bold tracking-[0.2em] text-zinc-300 uppercase">
+                    Sejarah
+                  </span>
+                </div>
+                <h2 className="text-2xl sm:text-3xl font-heading font-extrabold text-white leading-tight mb-3">
+                  Perjalanan Kami
+                </h2>
+                <p className="text-zinc-400 text-sm leading-relaxed mb-5">
+                  Kilasan perjalanan FPTI Karanganyar dalam membangun ekosistem panjat tebing di
+                  daerah.
+                </p>
+                <Link
+                  to="/berita"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#1C1C22] hover:bg-[#24242C] border border-white/15 text-xs font-bold text-white transition-colors"
+                >
+                  <span>Lihat Selengkapnya</span>
+                  <ArrowRight size={14} />
+                </Link>
               </div>
 
-              <h1 className="text-5xl md:text-7xl font-black mb-6 text-white uppercase tracking-tight leading-none">
-                FPTI <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FFB800] to-yellow-600">Karanganyar</span>
-              </h1>
-              <p className="text-zinc-400 text-lg md:text-xl leading-relaxed max-w-2xl mx-auto font-light">
-                Wadah resmi pengembangan atlet panjat tebing di Kabupaten Karanganyar. 
-                Membentuk karakter <span className="text-white font-semibold">tangguh</span>, <span className="text-white font-semibold">disiplin</span>, dan <span className="text-[#FFB800] font-semibold">berprestasi</span>.
+              <div className="lg:col-span-8 space-y-5">
+                {milestones.map((item, idx) => (
+                  <motion.div
+                    key={item.year}
+                    initial={{ opacity: 0, x: 20 }}
+                    whileInView={{ opacity: 1, x: 0 }}
+                    viewport={{ once: true }}
+                    transition={{ delay: idx * 0.08, duration: 0.45 }}
+                    className="flex items-start gap-4 sm:gap-5"
+                  >
+                    <div className="flex flex-col items-center pt-1.5">
+                      <span className="w-3 h-3 rounded-full bg-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.8)] flex-shrink-0" />
+                      {idx < milestones.length - 1 && (
+                        <span className="w-px h-10 bg-amber-400/25 mt-2" />
+                      )}
+                    </div>
+                    <div className="flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-5 pb-2">
+                      <span className="text-xl font-heading font-black text-amber-400 tabular-nums w-16 flex-shrink-0">
+                        {item.year}
+                      </span>
+                      <p className="text-sm text-zinc-300 leading-relaxed">{item.text}</p>
+                    </div>
+                  </motion.div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Visi & Misi Banner Card */}
+        <section className="py-12 sm:py-16">
+          <div className="container mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="relative rounded-2xl border border-red-500/25 bg-[#171215] overflow-hidden shadow-2xl p-6 sm:p-8 lg:p-10">
+              <div
+                className="absolute inset-0 bg-cover bg-right opacity-35 pointer-events-none"
+                style={{ backgroundImage: "url('/content-bg.jpg')" }}
+              />
+              <div className="absolute inset-0 bg-gradient-to-r from-[#1A1013]/95 via-[#181215]/88 to-transparent pointer-events-none" />
+
+              <div className="relative z-10">
+                <div className="inline-flex items-center gap-2.5 mb-1.5">
+                  <span className="text-[#EF4444] font-black text-sm leading-none">/</span>
+                  <span className="text-[11px] font-bold tracking-[0.2em] text-zinc-300 uppercase">
+                    Visi &amp; Misi
+                  </span>
+                </div>
+                <h2 className="text-2xl sm:text-3xl font-heading font-extrabold text-white mb-6">
+                  Visi &amp; Misi
+                </h2>
+
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-10">
+                  <div className="md:col-span-5 md:border-r md:border-white/10 md:pr-8">
+                    <div className="flex items-center gap-2.5 text-amber-400 font-heading font-bold text-base mb-2.5">
+                      <Eye size={18} />
+                      <span className="text-white">Visi</span>
+                    </div>
+                    <p className="text-zinc-300 text-sm leading-relaxed">
+                      Menjadi pusat pembinaan panjat tebing yang unggul, berprestasi, dan berdaya
+                      saing.
+                    </p>
+                  </div>
+
+                  <div className="md:col-span-7">
+                    <div className="flex items-center gap-2.5 text-amber-400 font-heading font-bold text-base mb-2.5">
+                      <Flag size={18} />
+                      <span className="text-white">Misi</span>
+                    </div>
+                    <ul className="space-y-2">
+                      {missions.map((misi, idx) => (
+                        <li key={idx} className="flex items-start gap-2.5 text-sm text-zinc-300">
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mt-2 flex-shrink-0" />
+                          <span>{misi}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Unified Footer */}
+        <footer className="bg-[#0B0B0E] border-t border-white/10 py-6 text-zinc-400">
+          <div className="container mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-full bg-white p-1 ring-1 ring-amber-400/40 flex items-center justify-center overflow-hidden">
+                <img src="/logo.jpeg" alt="FPTI Karanganyar" className="w-full h-full object-contain" />
+              </div>
+              <div className="leading-tight">
+                <div className="text-xs font-extrabold text-white">FPTI Karanganyar</div>
+                <div className="text-[11px] text-zinc-400">Federasi Panjat Tebing Indonesia</div>
+              </div>
+            </div>
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2">
+                <Link
+                  to="/kontak"
+                  aria-label="Instagram"
+                  className="w-8 h-8 rounded-lg bg-[#16161B] border border-white/10 hover:border-amber-400/50 hover:text-amber-400 flex items-center justify-center transition-colors"
+                >
+                  <Instagram size={14} />
+                </Link>
+                <Link
+                  to="/berita"
+                  aria-label="YouTube"
+                  className="w-8 h-8 rounded-lg bg-[#16161B] border border-white/10 hover:border-amber-400/50 hover:text-amber-400 flex items-center justify-center transition-colors"
+                >
+                  <Youtube size={14} />
+                </Link>
+              </div>
+              <p className="text-xs text-zinc-500">
+                &copy; {new Date().getFullYear()} FPTI Karanganyar. All rights reserved.
               </p>
-            </motion.div>
-          </div>
-        </section>
-
-        {/* Stats Grid */}
-        <section className="py-12 -mt-10 relative z-20">
-          <div className="container mx-auto px-6">
-            <motion.div 
-              variants={containerVariants}
-              initial="hidden"
-              whileInView="visible"
-              viewport={{ once: true }}
-              className="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-5xl mx-auto"
-            >
-              {[
-                { icon: Users, count: "50+", label: "Atlet Aktif" },
-                { icon: Trophy, count: "20+", label: "Kejuaraan" },
-                { icon: Calendar, count: "10+", label: "Tahun Pengalaman" },
-                { icon: Target, count: "100+", label: "Total Medali" }
-              ].map((stat, idx) => (
-                <motion.div 
-                  key={idx}
-                  variants={itemVariants}
-                  className="bg-[#111111] p-6 rounded-sm border border-zinc-800 text-center hover:border-[#FFB800]/50 transition-colors duration-300 group"
-                >
-                  <stat.icon className="mx-auto mb-3 text-zinc-600 group-hover:text-[#FFB800] transition-colors" size={28} />
-                  <div className="text-3xl font-black text-white mb-1">{stat.count}</div>
-                  <div className="text-zinc-500 text-xs uppercase tracking-wider font-bold">{stat.label}</div>
-                </motion.div>
-              ))}
-            </motion.div>
-          </div>
-        </section>
-
-        {/* Visi Misi Section */}
-        <section className="py-20">
-          <div className="container mx-auto px-6">
-            <div className="max-w-5xl mx-auto">
-              <div className="grid md:grid-cols-2 gap-12 items-start">
-                
-                {/* Visi */}
-                <motion.div 
-                  initial={{ opacity: 0, x: -30 }}
-                  whileInView={{ opacity: 1, x: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ duration: 0.6 }}
-                  className="bg-[#111111] p-8 rounded-sm border border-zinc-800 relative overflow-hidden"
-                >
-                  <div className="absolute top-0 right-0 w-24 h-24 bg-[#FFB800] opacity-5 rounded-bl-full -mr-4 -mt-4"></div>
-                  <div className="flex items-center gap-3 mb-6">
-                    <Target className="text-[#FFB800]" size={28} />
-                    <h2 className="text-2xl font-black text-white uppercase tracking-wide">Visi Kami</h2>
-                  </div>
-                  <p className="text-zinc-400 leading-relaxed text-lg">
-                    Menjadi pusat pengembangan olahraga panjat tebing terdepan di Jawa Tengah, 
-                    menghasilkan atlet-atlet berprestasi nasional dan internasional, serta 
-                    membangun karakter sportivitas dan disiplin tinggi.
-                  </p>
-                </motion.div>
-
-                {/* Misi */}
-                <motion.div 
-                  initial={{ opacity: 0, x: 30 }}
-                  whileInView={{ opacity: 1, x: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ duration: 0.6 }}
-                >
-                  <div className="flex items-center gap-3 mb-6">
-                    <Trophy className="text-[#FFB800]" size={28} />
-                    <h2 className="text-2xl font-black text-white uppercase tracking-wide">Misi Kami</h2>
-                  </div>
-                  <ul className="space-y-4">
-                    {[
-                      "Mengembangkan bakat dan potensi atlet panjat tebing di Karanganyar",
-                      "Menyediakan fasilitas dan pelatihan profesional untuk atlet",
-                      "Mengadakan kompetisi berkualitas untuk meningkatkan prestasi",
-                      "Membangun jaringan dengan komunitas panjat tebing nasional",
-                      "Mempromosikan olahraga panjat tebing di masyarakat"
-                    ].map((misi, idx) => (
-                      <li key={idx} className="flex gap-4 items-start group">
-                        <CheckCircle2 className="text-zinc-700 group-hover:text-[#FFB800] transition-colors mt-1 flex-shrink-0" size={18} />
-                        <span className="text-zinc-400 group-hover:text-zinc-200 transition-colors">{misi}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </motion.div>
-
-              </div>
             </div>
-          </div>
-        </section>
-
-        {/* History Section */}
-        <section className="py-20 bg-[#111111] border-y border-zinc-800">
-          <div className="container mx-auto px-6">
-            <motion.div 
-              initial={{ opacity: 0, y: 30 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.6 }}
-              className="max-w-3xl mx-auto text-center"
-            >
-              <h2 className="text-3xl font-black text-white mb-8 uppercase tracking-wide">
-                Jejak <span className="text-[#FFB800]">Sejarah</span>
-              </h2>
-              <div className="space-y-6 text-zinc-400 leading-relaxed text-lg font-light">
-                <p>
-                  <strong className="text-white font-bold">FPTI Karanganyar</strong> didirikan dengan semangat untuk mengembangkan olahraga panjat tebing 
-                  di wilayah Karanganyar. Sejak awal, kami berkomitmen untuk memberikan pelatihan berkualitas 
-                  dan menyediakan fasilitas yang memadai bagi para atlet.
-                </p>
-                <div className="w-16 h-1 bg-[#FFB800] mx-auto opacity-30"></div>
-                <p>
-                  Melalui berbagai program dan kompetisi yang kami selenggarakan, kami telah berhasil 
-                  mencetak banyak atlet berprestasi yang mengharumkan nama Karanganyar di tingkat 
-                  provinsi, nasional, bahkan internasional.
-                </p>
-                <p>
-                  Hingga saat ini, kami terus berkembang dan menjadi salah satu komunitas 
-                  panjat tebing terdepan di Jawa Tengah, dengan fokus pada pengembangan atlet muda dan 
-                  peningkatan prestasi di berbagai kompetisi.
-                </p>
-              </div>
-            </motion.div>
-          </div>
-        </section>
-
-        {/* Footer */}
-        <footer className="py-12 bg-[#0a0a0a] text-center">
-          <div className="container mx-auto px-6">
-            <div className="flex items-center justify-center gap-2 mb-4 opacity-50 hover:opacity-100 transition-opacity duration-300">
-              <Medal className="text-[#FFB800]" size={24} />
-              <span className="text-xl font-bold text-white tracking-widest">FPTI KARANGANYAR</span>
-            </div>
-            <p className="text-zinc-600 text-sm">
-              &copy; {new Date().getFullYear()} Official Organization Profile. All rights reserved.
-            </p>
           </div>
         </footer>
-
       </div>
     </PublicLayout>
   )

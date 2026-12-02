@@ -275,11 +275,13 @@ function LandingPage() {
             <div className="lg:col-span-7 flex flex-col sm:flex-row items-center sm:items-start gap-6 sm:gap-8">
               <div className="flex flex-col items-center flex-shrink-0">
                 <div className="w-28 h-28 rounded-full p-1 bg-gradient-to-br from-amber-400 via-red-500 to-amber-500 shadow-[0_0_32px_rgba(245,158,11,0.22)]">
-                  <img
-                    src="/logo.jpeg"
-                    alt="FPTI Karanganyar"
-                    className="w-full h-full rounded-full object-cover bg-[#111114]"
-                  />
+                  <div className="w-full h-full rounded-full bg-white p-2.5 flex items-center justify-center overflow-hidden">
+                    <img
+                      src="/logo.jpeg"
+                      alt="FPTI Karanganyar"
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
                 </div>
                 <span className="mt-2.5 text-[10px] font-bold tracking-[0.2em] text-zinc-400 uppercase">
                   Karanganyar
@@ -651,11 +653,13 @@ function LandingPage() {
           <div className="flex flex-col sm:flex-row items-center justify-between gap-6 pb-6 border-b border-white/5">
             <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5 text-center sm:text-left">
               <div className="flex items-center gap-2.5">
-                <img
-                  src="/logo.jpeg"
-                  alt="FPTI Karanganyar"
-                  className="w-9 h-9 rounded-full object-cover ring-1 ring-amber-400/40"
-                />
+                <div className="w-9 h-9 rounded-full bg-white p-1 ring-1 ring-amber-400/40 flex items-center justify-center overflow-hidden">
+                  <img
+                    src="/logo.jpeg"
+                    alt="FPTI Karanganyar"
+                    className="w-full h-full object-contain"
+                  />
+                </div>
                 <div className="leading-tight">
                   <div className="font-heading font-extrabold text-sm text-white">FPTI</div>
                   <div className="text-[10px] font-bold text-amber-400 uppercase tracking-wider">Karanganyar</div>

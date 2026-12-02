@@ -120,7 +120,7 @@ function LiveScoreSelectorPage() {
 
   return (
     <PublicLayout>
-      <div className="min-h-screen bg-[#111114] text-[#F5F5F5] font-body pt-16 pb-16 overflow-x-hidden selection:bg-[#DC2626] selection:text-white">
+      <div className="min-h-screen bg-[#111114] text-[#F5F5F5] font-body pt-16 overflow-x-hidden selection:bg-[#DC2626] selection:text-white flex flex-col">
         {/* --- HERO BANNER --- */}
         <section className="relative border-b border-white/10 overflow-hidden">
           {/* Background climbing photo + dark editorial vignette */}
@@ -209,8 +209,17 @@ function LiveScoreSelectorPage() {
           </div>
         </section>
 
-        {/* --- FILTER & SEARCH STRIP --- */}
-        <main className="container mx-auto px-4 sm:px-6 lg:px-8 mt-7">
+        {/* --- FILTER & SEARCH STRIP + COMPETITIONS AREA (With Media 1 Background) --- */}
+        <div className="relative flex-1 pt-7 pb-16 overflow-hidden">
+          <div
+            className="absolute inset-0 bg-cover bg-center bg-no-repeat"
+            style={{ backgroundImage: "url('/content-bg.jpg')" }}
+          >
+            <div className="absolute inset-0 bg-[#0D0D11]/60" />
+            <div className="absolute inset-0 bg-gradient-to-b from-[#111114]/85 via-transparent to-[#0E0E12]/80" />
+          </div>
+
+          <main className="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
             {/* Category Filter Pills */}
             <div className="flex flex-wrap items-center gap-2">
@@ -354,7 +363,7 @@ function LiveScoreSelectorPage() {
                         ? handleSpeedClick(comp.id, comp.status)
                         : handleBoulderClick(comp.id)
                     }
-                    className="group relative rounded-2xl bg-[#18181D] hover:bg-[#1D1D24] border border-amber-500/20 hover:border-amber-400/55 p-5 overflow-hidden cursor-pointer transition-all duration-300 shadow-lg flex flex-col justify-between min-h-[152px]"
+                    className="group relative rounded-2xl bg-[#16161B]/85 backdrop-blur-md hover:bg-[#1C1C23]/92 border border-amber-500/20 hover:border-amber-400/55 p-5 overflow-hidden cursor-pointer transition-all duration-300 shadow-lg flex flex-col justify-between min-h-[152px]"
                   >
                     <CardMountainAccent />
 
@@ -398,7 +407,8 @@ function LiveScoreSelectorPage() {
               })}
             </div>
           )}
-        </main>
+          </main>
+        </div>
       </div>
     </PublicLayout>
   )

@@ -40,14 +40,16 @@ function Navbar() {
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 flex justify-between items-center gap-4">
         {/* Logo Branding */}
         <Link to="/" className="flex items-center gap-2.5 group flex-shrink-0">
-          <img
-            src="/logo.jpeg"
-            alt="FPTI Karanganyar"
-            className="w-9 h-9 rounded-full object-cover ring-2 ring-amber-400/50 group-hover:ring-amber-400 transition-all shadow-[0_0_16px_rgba(245,158,11,0.28)]"
-            onError={(e) => {
-              e.target.style.display = 'none'
-            }}
-          />
+          <div className="w-9 h-9 rounded-full bg-white p-1 ring-2 ring-amber-400/50 group-hover:ring-amber-400 transition-all shadow-[0_0_16px_rgba(245,158,11,0.28)] flex items-center justify-center overflow-hidden">
+            <img
+              src="/logo.jpeg"
+              alt="FPTI Karanganyar"
+              className="w-full h-full object-contain"
+              onError={(e) => {
+                e.target.style.display = 'none'
+              }}
+            />
+          </div>
           <div className="flex flex-col leading-tight">
             <span className="font-heading font-extrabold text-sm sm:text-base text-white tracking-tight">
               FPTI
