@@ -14,27 +14,6 @@ import {
 } from 'lucide-react'
 import PublicLayout from '../components/PublicLayout'
 
-function CardMountainAccent() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 240 110"
-      preserveAspectRatio="none"
-      className="pointer-events-none absolute right-0 bottom-0 h-24 w-44 text-amber-500/[0.11] group-hover:text-amber-400/[0.18] transition-colors"
-    >
-      <path
-        fill="currentColor"
-        d="M35 110 L92 48 L128 74 L178 18 L240 68 L240 110 Z"
-      />
-      <path
-        fill="currentColor"
-        opacity="0.6"
-        d="M85 110 L135 66 L168 88 L210 42 L240 76 L240 110 Z"
-      />
-    </svg>
-  )
-}
-
 function LiveScoreSelectorPage() {
   const [boulderCompetitions, setBoulderCompetitions] = useState([])
   const [speedCompetitions, setSpeedCompetitions] = useState([])
@@ -363,9 +342,17 @@ function LiveScoreSelectorPage() {
                         ? handleSpeedClick(comp.id, comp.status)
                         : handleBoulderClick(comp.id)
                     }
-                    className="group relative rounded-2xl bg-[#16161B]/85 backdrop-blur-md hover:bg-[#1C1C23]/92 border border-amber-500/20 hover:border-amber-400/55 p-5 overflow-hidden cursor-pointer transition-all duration-300 shadow-lg flex flex-col justify-between min-h-[152px]"
+                    className="group relative rounded-2xl bg-[#141419] border border-amber-500/20 hover:border-amber-400/55 p-5 overflow-hidden cursor-pointer transition-all duration-300 shadow-lg flex flex-col justify-between min-h-[152px]"
                   >
-                    <CardMountainAccent />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat transition-transform duration-500 group-hover:scale-105"
+                      style={{ backgroundImage: "url('/card-bg.jpg')" }}
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#111216]/85 via-[#111216]/50 to-transparent"
+                    />
 
                     <div className="relative z-10 flex items-start justify-between gap-3">
                       <div className="flex items-start gap-3.5 min-w-0">
