@@ -141,9 +141,14 @@ function sleepMs(ms) {
 }
 
 function createPgPoolAdapter() {
+  let effectivePgUrl = pgUrl;
+  if (process.env.VERCEL && /pooler\.supabase\.com:5432\b/i.test(effectivePgUrl)) {
+    effectivePgUrl = effectivePgUrl.replace(/:5432\b/, ':6543');
+    console.log('[DB-PG] Using Supabase Transaction Pooler (port 6543) for Vercel serverless');
+  }
   const poolConfig = {
-    connectionString: pgUrl,
-    ssl: /localhost|127\.0\.0\.1/i.test(pgUrl) ? false : { rejectUnauthorized: false },
+    connectionString: effectivePgUrl,
+    ssl: /localhost|127\.0\.0\.1/i.test(effectivePgUrl) ? false : { rejectUnauthorized: false },
     max: process.env.VERCEL ? 1 : 10,
     idleTimeoutMillis: process.env.VERCEL ? 400 : 20000,
     connectionTimeoutMillis: 15000,
