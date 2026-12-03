@@ -93,14 +93,15 @@
         }, pool);
 
     // Session configuration (scoped strictly to auth-sensitive routes so static/public GETs never exhaust DB pool)
+    const isPassenger = Boolean(process.env.PASSENGER_APP_ENV || process.env.IN_PASSENGER);
     const sessionMiddleware = session({
         secret: process.env.SESSION_SECRET || 'fpti-karanganyar-secret-key-change-in-production',
         store: sessionStore,
         resave: false,
         saveUninitialized: false,
-        proxy: IS_VERCEL,
+        proxy: IS_VERCEL || isPassenger,
         cookie: {
-            secure: IS_VERCEL ? true : (process.env.NODE_ENV === 'production' && process.env.HTTPS === 'true'),
+            secure: IS_VERCEL ? true : 'auto',
             maxAge: 2 * 60 * 60 * 1000, // 2 hours
             httpOnly: true,
             sameSite: 'lax'
@@ -7120,7 +7121,7 @@ app.get('/berita/:id', async (req, res, next) => {
         });
     });
 
-    const PORT = process.env.PORT || process.env.PASSENGER_APP_ENV || 3000;
+    const PORT = process.env.PORT || 3000;
     function getLocalIPAddress() {
         const interfaces = os.networkInterfaces();
         for (const name of Object.keys(interfaces)) {
@@ -7136,9 +7137,9 @@ app.get('/berita/:id', async (req, res, next) => {
 
     app.use(errorHandler);
 
-    if (require.main === module && !IS_VERCEL) {
+    if ((require.main === module || isPassenger) && !IS_VERCEL) {
         startBoulderTimerLoop();
-        server.listen(PORT, '0.0.0.0', () => {
+        const onListen = () => {
             console.log('='.repeat(50));
             console.log(`Climbing Timer System`);
             console.log('');
@@ -7163,7 +7164,12 @@ app.get('/berita/:id', async (req, res, next) => {
             console.log(`💡 Akses dari perangkat lain di WiFi yang sama:`);
             console.log(`   Gunakan alamat: http://${LOCAL_IP}:${PORT}`);
             console.log('='.repeat(50));
-        });
+        };
+        if (isPassenger) {
+            server.listen(PORT, onListen);
+        } else {
+            server.listen(PORT, '0.0.0.0', onListen);
+        }
     }
 
     module.exports = app;
