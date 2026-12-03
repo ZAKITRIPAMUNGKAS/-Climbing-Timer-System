@@ -348,7 +348,26 @@ function MasterStageOverlay() {
     const onPreviewMessage = (event) => {
       if (event.origin !== window.location.origin) return
       if (event.data?.type === 'broadcast-preview-patch' && event.data.patch) {
-        applyStageState(event.data.patch, false)
+        const patch = event.data.patch
+        if (patch._triggerStinger) {
+          if (pendingSwapTimerRef.current) {
+            clearTimeout(pendingSwapTimerRef.current)
+            pendingSwapTimerRef.current = null
+          }
+          pendingCommitRef.current = patch
+          const swapDelayMs = triggerStingerCurtain({
+            ...patch._triggerStinger,
+            ephemeralId: `pv-${Date.now()}`
+          })
+          pendingSwapTimerRef.current = setTimeout(() => {
+            pendingSwapTimerRef.current = null
+            const committed = pendingCommitRef.current
+            pendingCommitRef.current = null
+            if (committed) applyStageState(committed, true)
+          }, swapDelayMs)
+        } else {
+          applyStageState(patch, false)
+        }
       }
     }
     window.addEventListener('message', onPreviewMessage)
@@ -382,6 +401,16 @@ function MasterStageOverlay() {
       }
 
       if (hasNewExplicitStinger) {
+        const recentlyPlayedInPreview =
+          typeof window !== 'undefined' &&
+          window.self !== window.top &&
+          Date.now() - lastStingerFiredAtRef.current < 1200
+
+        lastStingerNonceRef.current = nextState.stinger.nonce
+        if (recentlyPlayedInPreview) {
+          applyStageState(nextState, false)
+          return
+        }
         if (pendingSwapTimerRef.current) {
           clearTimeout(pendingSwapTimerRef.current)
           pendingSwapTimerRef.current = null
@@ -391,7 +420,6 @@ function MasterStageOverlay() {
           replaySwapTimerRef.current = null
           replayCommitRef.current = null
         }
-        lastStingerNonceRef.current = nextState.stinger.nonce
         pendingCommitRef.current = nextState
         const swapDelayMs = triggerStingerCurtain(nextState.stinger)
         // Cover -> Commit -> Reveal: swap layout behind the opaque stinger curtain

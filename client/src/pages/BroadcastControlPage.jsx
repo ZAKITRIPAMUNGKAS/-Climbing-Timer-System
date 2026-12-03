@@ -655,7 +655,7 @@ function BroadcastControlPage() {
         }
       })
     }
-    if (patch && !patch._triggerStinger) {
+    if (patch) {
       postPreviewPatch(patch)
     }
     socketRef.current?.emit('broadcast:update', patch)
@@ -810,7 +810,7 @@ function BroadcastControlPage() {
       }
     }
 
-    // Optimistic UI + instant preview iframe update
+    // Optimistic UI update
     setStageState((prev) => ({
       ...prev,
       layoutMode: mode,
@@ -826,7 +826,6 @@ function BroadcastControlPage() {
         sponsorShowcase: { ...(prev.layers?.sponsorShowcase || {}), visible: false }
       }
     }))
-    postPreviewPatch(previewPatch)
 
     emitUpdate({
       ...previewPatch,
@@ -837,7 +836,7 @@ function BroadcastControlPage() {
               label: stingerLabelDraft || 'SOLO RAYA 2026',
               sublabel: stingerSublabelDraft,
               accent: stingerAccent || 'cobalt',
-              speed: stingerSpeed || 'normal',
+              speed: 'fast',
               mode: 'wipe'
             }
           }
@@ -1453,6 +1452,19 @@ function BroadcastControlPage() {
   }, [previewSceneId, studioScenes, stageState.branding?.eventSubtitle, activeClimberSample])
 
   const applySceneLive = async (sceneId, withTransition = false) => {
+    const stingerPayload = withTransition
+      ? {
+          _triggerStinger: {
+            style: stingerStyle || 'diagonal-wipe',
+            label: stingerLabelDraft || 'SOLO RAYA 2026',
+            sublabel: stingerSublabelDraft,
+            accent: stingerAccent || 'cobalt',
+            speed: 'fast',
+            mode: 'wipe'
+          }
+        }
+      : {}
+
     const applyOptimisticPatch = (patch) => {
       setStageState((prev) => {
         const mergedLayers = { ...prev.layers }
@@ -1467,11 +1479,7 @@ function BroadcastControlPage() {
           layers: mergedLayers
         }
       })
-      emitUpdate(patch)
-    }
-
-    if (withTransition) {
-      triggerStinger()
+      emitUpdate({ ...patch, ...stingerPayload })
     }
     if (sceneId === 'opening') {
       applyOptimisticPatch({
@@ -1552,7 +1560,7 @@ function BroadcastControlPage() {
         ? stageState.layoutMode
         : 'split-2'
       setSplitMapperOpen(true)
-      emitUpdate({
+      applyOptimisticPatch({
         layoutMode: splitTarget,
         layers: {
           splitHud: { visible: true },
@@ -1566,7 +1574,7 @@ function BroadcastControlPage() {
       return
     }
     // Default: frame-standings
-    emitUpdate({
+    applyOptimisticPatch({
       layoutMode: 'frame-leaderboard',
       layers: {
         headerBar: { visible: true },
@@ -1979,9 +1987,9 @@ function BroadcastControlPage() {
             const mapped = sceneId === 'split-2' || sceneId === 'split-4' ? 'split-screen' : sceneId
             setPreviewSceneId(mapped)
             if (sceneId === 'split-2' || sceneId === 'split-4') {
-              handleSelectLayout(sceneId, false)
+              handleSelectLayout(sceneId, true)
             } else {
-              applySceneLive(sceneId, false)
+              applySceneLive(sceneId, true)
             }
           }}
           stageState={stageState}
