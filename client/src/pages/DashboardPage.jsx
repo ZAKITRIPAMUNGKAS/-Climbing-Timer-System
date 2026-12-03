@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { Trophy, Users, Calendar, TrendingUp, Monitor, Radio, ArrowRight } from 'lucide-react'
+import { Trophy, Users, Calendar, TrendingUp, Monitor, Radio, ArrowRight, Server } from 'lucide-react'
 import ObsOverlayLinks from '../components/ObsOverlayLinks'
+import LocalServerModal from '../components/LocalServerModal'
 
 function DashboardPage() {
   const [stats, setStats] = useState({
@@ -11,6 +12,7 @@ function DashboardPage() {
     schedules: 0
   })
   const [loading, setLoading] = useState(true)
+  const [localServerOpen, setLocalServerOpen] = useState(false)
 
   useEffect(() => {
     const fetchStats = async () => {
@@ -150,8 +152,15 @@ function DashboardPage() {
 
       {/* Quick Actions */}
       <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/90">
-        <div className="flex items-center justify-between mb-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
           <h2 className="text-base sm:text-lg font-bold text-slate-900">Quick Actions</h2>
+          <button
+            type="button"
+            onClick={() => setLocalServerOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 text-xs font-bold text-[#2538EB] cursor-pointer transition-colors"
+          >
+            <Server size={14} /> Mode Server Lokal (Anti-Lag)
+          </button>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-3.5">
           {quickActions.map((action) => {
@@ -195,6 +204,8 @@ function DashboardPage() {
 
         <ObsOverlayLinks />
       </div>
+
+      <LocalServerModal open={localServerOpen} onClose={() => setLocalServerOpen(false)} />
     </div>
   )
 }

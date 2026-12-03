@@ -186,6 +186,39 @@ class SupabaseSocketAdapter {
       return this._fallbackSocket.emit(event, payload)
     }
 
+    // Direct low-latency Supabase Realtime broadcast before/alongside server persistence
+    if (this.channel && this.connected && this.namespace === '/') {
+      if (event === 'broadcast:update' && payload && typeof payload === 'object') {
+        this.channel.send({
+          type: 'broadcast',
+          event: 'broadcast:direct-patch',
+          payload
+        }).catch(() => {})
+      } else if (event === 'broadcast:toggle-layer' && payload?.layer && payload?.visible !== undefined) {
+        this.channel.send({
+          type: 'broadcast',
+          event: 'broadcast:direct-patch',
+          payload: { layers: { [payload.layer]: { visible: Boolean(payload.visible) } } }
+        }).catch(() => {})
+      } else if (event === 'broadcast:trigger-stinger' && payload) {
+        this.channel.send({
+          type: 'broadcast',
+          event: 'broadcast:stinger',
+          payload: {
+            ...payload,
+            ephemeral: true,
+            ephemeralId: payload.ephemeralId || `rt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+          }
+        }).catch(() => {})
+      } else if (event === 'broadcast:flash-event' && payload) {
+        this.channel.send({
+          type: 'broadcast',
+          event: 'broadcast:flash-event',
+          payload
+        }).catch(() => {})
+      }
+    }
+
     // Immediate durable server persistence + server-authorized broadcast when stateful
     const mappedEvent = this.namespace === '/boulder' ? `boulder:${event}` : event
     if (STATEFUL_SERVER_EVENTS.has(event) || this.namespace === '/boulder') {

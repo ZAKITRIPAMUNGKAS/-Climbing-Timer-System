@@ -1,5 +1,5 @@
 import React from 'react'
-import { ArrowLeft, Check, Copy, ExternalLink, Maximize2, Minimize2, Settings, SlidersHorizontal, Tv, User } from 'lucide-react'
+import { ArrowLeft, Check, Copy, ExternalLink, Maximize2, Minimize2, Server, Settings, SlidersHorizontal, Tv, User } from 'lucide-react'
 
 const mainViews = [
   ['studio', 'Studio'], ['graphics', 'Graphics'], ['assets', 'Assets'], ['playlist', 'Playlist'],
@@ -45,7 +45,7 @@ function ChoicePills({ label, options, value, onChange, lightTheme = false }) {
 }
 
 export function StudioHeaderBar({
-  operatorMode = 'simple', onChangeOperatorMode, onOpenSetupWizard, hideContextBar = false, lightTheme = false,
+  operatorMode = 'simple', onChangeOperatorMode, onOpenSetupWizard, onOpenLocalServer, hideContextBar = false, lightTheme = false,
   mainView, onChangeMainView, socketConnected, obsConnected, currentObsScene,
   fullStudioMode, onToggleFullStudio, onOpenSettings, onBackDashboard, userLabel,
   branding, activeCategory, onChangeCategory, competitions = [], competitionId,
@@ -118,6 +118,17 @@ export function StudioHeaderBar({
             <button type="button" onClick={onOpenSetupWizard} className={barBtn}>
               <SlidersHorizontal size={14} aria-hidden="true" />
               Setup Awal
+            </button>
+          )}
+          {onOpenLocalServer && (
+            <button
+              type="button"
+              onClick={onOpenLocalServer}
+              title="Jalankan atau hubungkan ke Server Lokal (Anti-Lag)"
+              className={barBtn}
+            >
+              <Server size={14} aria-hidden="true" />
+              Server Lokal
             </button>
           )}
 

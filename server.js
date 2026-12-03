@@ -5740,6 +5740,7 @@
     }
 
     app.get('/api/health', async (req, res) => {
+        res.setHeader('Access-Control-Allow-Origin', '*');
         try {
             await ensureInitialized();
             await pool.execute('SELECT 1 AS ok');

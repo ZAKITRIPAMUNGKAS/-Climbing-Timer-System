@@ -475,6 +475,38 @@ function MasterStageOverlay() {
       }
     })
 
+    socket.on('broadcast:direct-patch', (patch) => {
+      if (!patch || typeof patch !== 'object') return
+      if (patch._triggerStinger) {
+        const st = patch._triggerStinger
+        if (st.clientId) {
+          if (seenClientStingerIdsRef.current.has(st.clientId)) return
+          seenClientStingerIdsRef.current.add(st.clientId)
+          if (seenClientStingerIdsRef.current.size > 30) {
+            const firstKey = seenClientStingerIdsRef.current.values().next().value
+            seenClientStingerIdsRef.current.delete(firstKey)
+          }
+        }
+        if (pendingSwapTimerRef.current) {
+          clearTimeout(pendingSwapTimerRef.current)
+          pendingSwapTimerRef.current = null
+        }
+        pendingCommitRef.current = patch
+        const swapDelayMs = triggerStingerCurtain({
+          ...st,
+          ephemeralId: st.clientId || `dp-${Date.now()}`
+        })
+        pendingSwapTimerRef.current = setTimeout(() => {
+          pendingSwapTimerRef.current = null
+          const committed = pendingCommitRef.current
+          pendingCommitRef.current = null
+          if (committed) applyStageState(committed, true)
+        }, swapDelayMs)
+      } else {
+        applyStageState(patch, false)
+      }
+    })
+
     socket.on('broadcast:stinger', (stingerData) => {
       if (!stingerData) return
       if (stingerData.ephemeralId) {

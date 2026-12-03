@@ -54,6 +54,7 @@ import StudioPlaylistPanel from '../components/broadcast-studio/StudioPlaylistPa
 import StudioStatusFooter from '../components/broadcast-studio/StudioStatusFooter'
 import StudioSimpleMode from '../components/broadcast-studio/StudioSimpleMode'
 import StudioPreFlightSetup from '../components/broadcast-studio/StudioPreFlightSetup'
+import LocalServerModal from '../components/LocalServerModal'
 
 function LayoutThumbIcon({ id, active }) {
   const stroke = active ? 'rgba(255,255,255,0.9)' : '#64748B'
@@ -336,6 +337,7 @@ function BroadcastControlPage() {
   const [fullStudioMode, setFullStudioMode] = useState(false)
   const [pgmExpanded, setPgmExpanded] = useState(false)
   const [showGuideModal, setShowGuideModal] = useState(false)
+  const [localServerModalOpen, setLocalServerModalOpen] = useState(false)
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -662,24 +664,22 @@ function BroadcastControlPage() {
   }, [postPreviewPatch])
 
   const toggleLayer = useCallback((layerName, explicitVisible = undefined) => {
-    setStageState((prev) => {
-      const current = Boolean(prev.layers?.[layerName]?.visible)
-      const nextVisible = explicitVisible !== undefined ? Boolean(explicitVisible) : !current
-      const patch = { layers: { [layerName]: { visible: nextVisible } } }
-      postPreviewPatch(patch)
-      return {
-        ...prev,
-        layers: {
-          ...prev.layers,
-          [layerName]: { ...(prev.layers?.[layerName] || {}), visible: nextVisible }
-        }
+    const current = Boolean(stageState.layers?.[layerName]?.visible)
+    const nextVisible = explicitVisible !== undefined ? Boolean(explicitVisible) : !current
+    const patch = { layers: { [layerName]: { visible: nextVisible } } }
+    postPreviewPatch(patch)
+    setStageState((prev) => ({
+      ...prev,
+      layers: {
+        ...prev.layers,
+        [layerName]: { ...(prev.layers?.[layerName] || {}), visible: nextVisible }
       }
-    })
+    }))
     socketRef.current?.emit('broadcast:toggle-layer', {
       layer: layerName,
-      visible: explicitVisible
+      visible: nextVisible
     })
-  }, [postPreviewPatch])
+  }, [postPreviewPatch, stageState.layers])
 
   const triggerStinger = useCallback((override = {}) => {
     socketRef.current?.emit('broadcast:trigger-stinger', {
@@ -1887,6 +1887,7 @@ function BroadcastControlPage() {
           setOperatorMode('simple')
           setSetupPhase('setup')
         }}
+        onOpenLocalServer={() => setLocalServerModalOpen(true)}
         hideContextBar={isSetupView}
         lightTheme
         mainView={mainView}
@@ -3717,6 +3718,8 @@ function BroadcastControlPage() {
           onOpenGuide={() => setShowGuideModal(true)}
         />
       )}
+
+      <LocalServerModal open={localServerModalOpen} onClose={() => setLocalServerModalOpen(false)} />
 
       {/* Panduan Penggunaan Modal */}
       {showGuideModal && (
