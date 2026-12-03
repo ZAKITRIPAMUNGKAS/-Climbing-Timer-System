@@ -146,7 +146,7 @@ function SettingsPage() {
       />
 
       {/* Tabs */}
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+      <div className="admin-card rounded-xl overflow-hidden">
         <div className="border-b border-slate-200 bg-slate-50/60">
           <div className="flex overflow-x-auto" role="tablist" aria-label="Kategori pengaturan">
             {tabs.map((tab) => {

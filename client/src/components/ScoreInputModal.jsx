@@ -717,7 +717,7 @@ function ScoreInputModal({ isOpen, onClose, climber, competition, onSuccess, bou
               })()
             ) : (
               // Show all routes (original behavior)
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                 {Array.from({ length: competition.total_boulders || 4 }, (_, i) => {
                   const boulderNum = i + 1
                   const score = boulderScores[boulderNum] || {
@@ -727,80 +727,101 @@ function ScoreInputModal({ isOpen, onClose, climber, competition, onSuccess, bou
                     is_finalized: false,
                     is_disqualified: false
                   }
+                  const isLocked = Boolean(score.is_finalized || score.is_locked)
 
                   return (
-                    <div key={boulderNum} className="border border-gray-200 rounded-lg p-4">
-                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-0 mb-3">
-                        <h4 className="font-semibold text-gray-900">Boulder {boulderNum}</h4>
-                        {(score.is_finalized || score.is_locked) && (
-                          <span className="px-3 py-1.5 bg-red-100 text-red-700 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 w-fit">
-                            <Lock size={16} />
-                            <span>Terfinalisasi</span>
-                          </span>
-                        )}
-                      </div>
-                      <div className="space-y-2">
-                        <div className="text-sm text-gray-600">
-                          Attempts: <span className="font-semibold">{score.attempts}</span>
+                    <div
+                      key={boulderNum}
+                      className={`rounded-xl border p-4 flex flex-col justify-between transition-shadow shadow-sm ${
+                        isLocked
+                          ? 'border-slate-200 bg-slate-50/80'
+                          : 'border-slate-200 bg-white hover:shadow-md'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-3">
+                          <h4 className="font-bold text-sm text-slate-900 whitespace-nowrap">
+                            Boulder {boulderNum}
+                          </h4>
+                          {isLocked && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-50 text-red-700 border border-red-200 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0">
+                              <Lock size={11} />
+                              <span>Terfinalisasi</span>
+                            </span>
+                          )}
                         </div>
-                        {score.reached_zone && (
-                          <div className="text-xs text-blue-600">
-                            Zone: Attempt {score.zone_attempt}
+                        <div className="space-y-1.5 text-sm">
+                          <div className="flex items-center justify-between text-slate-600">
+                            <span>Attempts</span>
+                            <span className="font-bold text-slate-900 tabular-nums">{score.attempts}</span>
                           </div>
-                        )}
-                        {score.reached_top && (
-                          <div className="text-xs text-green-600">
-                            Top: Attempt {score.top_attempt}
-                          </div>
-                        )}
-                        {(score.is_finalized || score.is_locked) ? (
-                          <button
-                            onClick={() => handleUnlockScore('boulder_score', score.id)}
-                            disabled={unlocking || !score.id}
-                            className="w-full mt-3 px-4 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 font-semibold flex items-center justify-center gap-2 active:scale-95 shadow-sm"
-                          >
-                            <Unlock size={18} />
-                            {unlocking ? 'Membuka...' : 'Unlock untuk Revisi'}
-                          </button>
-                        ) : (
-                          <div className="flex flex-col gap-2 mt-3">
-                            <button
-                              onClick={() => handleBoulderActionDebounced(boulderNum, 'attempt')}
-                              disabled={loading}
-                              className="px-3 py-2 bg-gray-100 text-gray-700 rounded-lg text-sm hover:bg-gray-200 active:scale-95 transition-all disabled:opacity-50 font-medium shadow-sm"
-                            >
-                              + Attempt
-                            </button>
-                            {!score.reached_zone && (
-                              <button
-                                onClick={() => handleBoulderAction(boulderNum, 'zone')}
-                                disabled={loading || score.attempts === 0}
-                                className="px-3 py-2 bg-blue-100 text-blue-700 rounded-lg text-sm hover:bg-blue-200 active:scale-95 transition-all disabled:opacity-50 font-medium shadow-sm"
-                              >
-                                Zone
-                              </button>
-                            )}
-                            {!score.reached_top && (
-                              <button
-                                onClick={() => handleBoulderAction(boulderNum, 'top')}
-                                disabled={loading || score.attempts === 0}
-                                className="px-3 py-2 bg-green-100 text-green-700 rounded-lg text-sm hover:bg-green-200 active:scale-95 transition-all disabled:opacity-50 font-medium shadow-sm"
-                              >
-                                Top
-                              </button>
-                            )}
-                            {/* Finalize button - can finalize even with only attempts (no zone/top required) */}
-                            <button
-                              onClick={() => handleBoulderAction(boulderNum, 'finalize')}
-                              disabled={loading || score.attempts === 0}
-                              className="px-3 py-2 bg-orange-100 text-orange-700 rounded-lg text-sm hover:bg-orange-200 active:scale-95 transition-all disabled:opacity-50 font-medium shadow-sm"
-                              title={score.attempts === 0 ? 'Tambahkan attempt terlebih dahulu' : 'Finalize score (dapat digunakan meskipun hanya attempt, tanpa zone/top)'}
-                            >
-                              Finalize
-                            </button>
-                          </div>
-                        )}
+                          {score.reached_zone && (
+                            <div className="flex items-center justify-between text-xs font-medium text-blue-700 bg-blue-50/80 px-2 py-1 rounded-md">
+                              <span>Zone</span>
+                              <span className="tabular-nums">Attempt {score.zone_attempt}</span>
+                            </div>
+                          )}
+                          {score.reached_top && (
+                            <div className="flex items-center justify-between text-xs font-medium text-emerald-700 bg-emerald-50/80 px-2 py-1 rounded-md">
+                              <span>Top</span>
+                              <span className="tabular-nums">Attempt {score.top_attempt}</span>
+                            </div>
+                          )}
+                        </div>
                       </div>
+
+                      {isLocked ? (
+                        <button
+                          type="button"
+                          onClick={() => handleUnlockScore('boulder_score', score.id)}
+                          disabled={unlocking || !score.id}
+                          className="w-full mt-4 min-h-[40px] px-3 py-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white rounded-lg transition-colors disabled:opacity-50 text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shadow-sm cursor-pointer"
+                        >
+                          <Unlock size={14} className="shrink-0" />
+                          <span>{unlocking ? 'Membuka...' : 'Unlock untuk Revisi'}</span>
+                        </button>
+                      ) : (
+                        <div className="flex flex-col gap-2 mt-4">
+                          <button
+                            type="button"
+                            onClick={() => handleBoulderActionDebounced(boulderNum, 'attempt')}
+                            disabled={loading}
+                            className="w-full min-h-[38px] px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50 shadow-xs cursor-pointer"
+                          >
+                            + Attempt
+                          </button>
+                          {!score.reached_zone && (
+                            <button
+                              type="button"
+                              onClick={() => handleBoulderAction(boulderNum, 'zone')}
+                              disabled={loading || score.attempts === 0}
+                              className="w-full min-h-[38px] px-3 py-1.5 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+                            >
+                              Zone
+                            </button>
+                          )}
+                          {!score.reached_top && (
+                            <button
+                              type="button"
+                              onClick={() => handleBoulderAction(boulderNum, 'top')}
+                              disabled={loading || score.attempts === 0}
+                              className="w-full min-h-[38px] px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+                            >
+                              Top
+                            </button>
+                          )}
+                          {/* Finalize button - can finalize even with only attempts (no zone/top required) */}
+                          <button
+                            type="button"
+                            onClick={() => handleBoulderAction(boulderNum, 'finalize')}
+                            disabled={loading || score.attempts === 0}
+                            className="w-full min-h-[38px] px-3 py-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+                            title={score.attempts === 0 ? 'Tambahkan attempt terlebih dahulu' : 'Finalize score (dapat digunakan meskipun hanya attempt, tanpa zone/top)'}
+                          >
+                            Finalize
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )
                 })}

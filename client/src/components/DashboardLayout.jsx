@@ -177,7 +177,7 @@ function DashboardLayout({ children }) {
     <InsideDashboardLayoutContext.Provider value={true}>
       <div
         className={`min-h-screen ${
-          isBroadcastRoute ? 'bg-[#070B14] text-slate-100' : 'admin-shell bg-[#F8FAFC] text-slate-900'
+          isBroadcastRoute ? 'bg-[#070B14] text-slate-100' : 'admin-shell bg-[#F1F5F9] text-slate-900'
         }`}
       >
         {/* Sidebar */}
@@ -188,7 +188,7 @@ function DashboardLayout({ children }) {
             fixed top-0 left-0 h-full w-60 z-50 transition-all duration-200
             ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
             ${isBroadcastRoute ? '' : `lg:translate-x-0 ${collapsed ? 'lg:w-[72px]' : 'lg:w-60'}`}
-            bg-[#0F172A] text-slate-200 border-r border-slate-800 flex flex-col
+            bg-gradient-to-b from-[#0F172A] to-[#0B1120] text-slate-200 border-r border-slate-800/90 shadow-xl flex flex-col
           `}
         >
           {/* Brand Header */}
@@ -249,7 +249,7 @@ function DashboardLayout({ children }) {
                       collapsed ? 'lg:justify-center lg:px-2 px-3' : 'px-3'
                     } ${
                       isActive
-                        ? 'bg-[#1D4ED8] text-white font-semibold'
+                        ? 'bg-gradient-to-r from-[#1D4ED8] to-[#2563EB] text-white font-semibold shadow-sm shadow-blue-950/40'
                         : 'text-slate-300 hover:text-white hover:bg-slate-800/80 font-medium'
                     }`
 
@@ -322,7 +322,7 @@ function DashboardLayout({ children }) {
         >
           {/* Clean Topbar (hidden on Broadcast Studio because StudioHeaderBar serves as the studio bar) */}
           {!isBroadcastRoute && (
-            <header className="sticky top-0 z-30 h-14 bg-white border-b border-slate-200 text-slate-900">
+            <header className="sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-sm border-b border-slate-200/90 shadow-[0_1px_3px_rgba(15,23,42,0.04)] text-slate-900">
               <div className="h-full px-4 sm:px-6 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <button

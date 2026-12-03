@@ -155,7 +155,7 @@ function DashboardPage() {
             <Link
               key={card.title}
               to={card.link}
-              className="group bg-white rounded-xl p-5 border border-slate-200 hover:border-slate-300 transition-colors"
+              className="group admin-card rounded-xl p-5 hover:border-slate-300 hover:shadow-md transition-all"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -177,7 +177,7 @@ function DashboardPage() {
       </div>
 
       {/* Quick Actions */}
-      <section className="bg-white rounded-xl p-5 border border-slate-200">
+      <section className="admin-card rounded-xl p-5">
         <div className="mb-4">
           <h2 className="text-base font-semibold text-slate-900">Akses Cepat</h2>
           <p className="text-xs text-slate-600 mt-0.5">
@@ -191,10 +191,10 @@ function DashboardPage() {
               <Link
                 key={action.title}
                 to={action.to}
-                className={`group flex items-center justify-between gap-3 p-3.5 rounded-lg border transition-colors ${
+                className={`group flex items-center justify-between gap-3 p-3.5 rounded-xl border shadow-xs transition-all ${
                   action.primary
-                    ? 'border-blue-200 bg-blue-50/50 hover:bg-blue-50 hover:border-blue-300'
-                    : 'border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300'
+                    ? 'border-blue-200 bg-gradient-to-br from-blue-50/80 to-white hover:border-blue-300 hover:shadow-sm'
+                    : 'border-slate-200 bg-white hover:bg-slate-50/80 hover:border-slate-300 hover:shadow-sm'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -225,7 +225,7 @@ function DashboardPage() {
       </section>
 
       {/* OBS Overlay Links Section */}
-      <section className="bg-white rounded-xl p-5 border border-slate-200">
+      <section className="admin-card rounded-xl p-5">
         <div className="flex items-center gap-2.5 mb-1">
           <Monitor size={18} className="text-slate-600 shrink-0" />
           <h2 className="text-base font-semibold text-slate-900">Tautan OBS Overlay</h2>

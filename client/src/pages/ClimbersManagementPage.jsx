@@ -297,7 +297,7 @@ function ClimbersManagementPage() {
       />
 
       {/* Competition Selector */}
-      <div className="bg-white rounded-xl p-4 border border-slate-200">
+      <div className="admin-card rounded-xl p-4">
         <label htmlFor="climbers-competition-select" className="block text-sm font-semibold text-slate-800 mb-2">
           Pilih Kompetisi
         </label>
@@ -329,7 +329,7 @@ function ClimbersManagementPage() {
       )}
 
       {selectedCompetition && (
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div className="admin-card rounded-xl overflow-hidden">
           {/* Unified Competition Info + Search Toolbar */}
           <div className="p-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-50/70">
             <div className="flex flex-wrap items-center gap-2 min-w-0">

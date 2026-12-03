@@ -139,8 +139,8 @@ function SchedulesManagementPage() {
           description="Tambahkan jadwal perlombaan untuk menampilkan lini masa kejuaraan."
         />
       ) : (
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="admin-card rounded-xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
             <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
               <Calendar size={18} className="text-slate-600" />
               <span>Daftar Jadwal Kejuaraan</span>

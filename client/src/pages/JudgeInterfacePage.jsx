@@ -579,7 +579,7 @@ function JudgeInterfacePage() {
       <div className={isFullscreen ? 'p-4 sm:p-6' : ''}>
 
       {/* Competition Selection */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5">
+      <div className="admin-card rounded-xl p-4 sm:p-5">
         <label htmlFor="judge-competition-select" className="block text-sm font-semibold text-slate-800 mb-2">
           Pilih Kompetisi
         </label>

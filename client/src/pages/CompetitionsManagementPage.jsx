@@ -305,7 +305,7 @@ function CompetitionsManagementPage() {
               setFormData({ name: '', total_boulders: 4, status: 'active', type: 'boulder', location: '', event_date: '', round: 'qualification' })
               setShowModal(true)
             }}
-            className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white rounded-lg transition-colors text-sm font-semibold cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white rounded-lg shadow-sm transition-all text-sm font-semibold cursor-pointer"
           >
             <Plus size={17} />
             <span>Tambah Kompetisi</span>
@@ -314,8 +314,8 @@ function CompetitionsManagementPage() {
       />
 
       {/* Boulder Competitions */}
-      <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+      <section className="admin-card rounded-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between gap-3">
           <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
             <Trophy size={18} className="text-slate-600" />
             <span>Kompetisi Boulder</span>
@@ -421,8 +421,8 @@ function CompetitionsManagementPage() {
       </section>
 
       {/* Speed Competitions */}
-      <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+      <section className="admin-card rounded-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between gap-3">
           <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
             <Calendar size={18} className="text-slate-600" />
             <span>Kompetisi Speed</span>
