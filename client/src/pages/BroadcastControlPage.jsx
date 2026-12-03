@@ -1870,15 +1870,12 @@ function BroadcastControlPage() {
   }, [])
 
   const isSetupView = operatorMode === 'simple' && setupPhase === 'setup'
-  const isCleanLightMode = operatorMode === 'simple'
 
   return (
     <div
-      className={
-        fullStudioMode
-          ? `fixed inset-0 z-50 overflow-y-auto p-3 sm:p-4 space-y-3 ${isCleanLightMode ? 'bg-[#EEF2F9] text-slate-900' : 'bg-[#070B14] text-slate-100'}`
-          : `min-h-screen px-3 sm:px-4 py-3 space-y-3 ${isCleanLightMode ? 'bg-[#EEF2F9] text-slate-900' : 'bg-[#070B14] text-slate-100'}`
-      }
+      className={`space-y-3 bg-[#EEF2F9] text-slate-900 ${
+        fullStudioMode ? 'fixed inset-0 z-50 overflow-y-auto p-3 sm:p-4' : 'min-h-screen px-3 sm:px-4 py-3'
+      }`}
     >
       <StudioHeaderBar
         operatorMode={operatorMode}
@@ -1891,7 +1888,7 @@ function BroadcastControlPage() {
           setSetupPhase('setup')
         }}
         hideContextBar={isSetupView}
-        lightTheme={isCleanLightMode}
+        lightTheme
         mainView={mainView}
         onChangeMainView={setMainView}
         socketConnected={socketConnected}
@@ -2018,7 +2015,7 @@ function BroadcastControlPage() {
         />
       )}
 
-      {/* VIEW 1: ADVANCE BROADCAST STUDIO (DARK SWITCHER DESK) */}
+      {/* VIEW 1: ADVANCE BROADCAST STUDIO */}
       {operatorMode === 'advance' && mainView === 'studio' && (
         <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_285px] 2xl:grid-cols-[minmax(0,1fr)_305px] gap-3.5 items-start">
           <div className="min-w-0 space-y-3.5">
@@ -2049,6 +2046,8 @@ function BroadcastControlPage() {
             />
 
             <StudioSwitcherDeck
+              stageState={stageState}
+              onUpdateStage={emitUpdate}
               scenes={studioScenes}
               programSceneId={programSceneId}
               previewSceneId={previewSceneId}
@@ -2069,16 +2068,16 @@ function BroadcastControlPage() {
 
             {/* Contextual Layout & Split Screen Camera Mapper */}
             {(splitMapperOpen || ['split-2', 'split-3', 'split-4', 'pip-leaderboard', 'observation'].includes(stageState.layoutMode)) && (
-              <div className="rounded-xl border border-white/[0.08] bg-[#0F172A] p-3.5 space-y-3">
+              <div className="rounded-2xl bg-white border border-slate-200/80 shadow-[0_8px_28px_rgba(15,23,42,0.05)] p-3.5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-bold text-white">
-                    <Columns2 size={15} className="text-[#38BDF8]" />
+                  <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
+                    <Columns2 size={15} className="text-[#2538EB]" />
                     <span>Pemetaan Layout & Split Kamera</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setSplitMapperOpen(false)}
-                    className="rounded-md border border-white/10 bg-[#101828] px-2 py-1 text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer"
+                    className="rounded-md border border-slate-200 bg-[#F4F6FA] px-2 py-1 text-[11px] font-semibold text-slate-600 hover:text-[#2538EB] cursor-pointer"
                   >
                     Tutup Mapper
                   </button>
@@ -2102,8 +2101,8 @@ function BroadcastControlPage() {
                         onClick={() => handleSelectLayout(preset.id)}
                         className={`p-2 rounded-lg border text-left transition-all cursor-pointer flex items-center gap-2 ${
                           active
-                            ? 'border-[#167BFF]/60 bg-[#162747] text-white'
-                            : 'border-white/[0.08] bg-[#101828] text-slate-300 hover:border-white/20 hover:text-white'
+                            ? 'border-[#2538EB] bg-[#2538EB] text-white'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-[#2538EB]/40 hover:text-[#2538EB]'
                         }`}
                       >
                         <LayoutThumbIcon id={preset.id} active={active} />
@@ -2115,11 +2114,11 @@ function BroadcastControlPage() {
 
                 {stageState.activeCategory === 'boulder' &&
                   (stageState.layoutMode === 'split-2' || stageState.layoutMode === 'split-3' || stageState.layoutMode === 'split-4') && (
-                    <div className="pt-2.5 border-t border-white/[0.08] flex flex-wrap items-end gap-3">
+                    <div className="pt-2.5 border-t border-slate-200 flex flex-wrap items-end gap-3">
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 flex-1">
                         {[0, 1, ...(stageState.layoutMode === 'split-3' ? [2] : stageState.layoutMode === 'split-4' ? [2, 3] : [])].map((slotIdx) => (
                           <label key={slotIdx} className="text-xs">
-                            <span className="block text-slate-400 mb-1 text-[11px]">Slot Kamera {slotIdx + 1}</span>
+                            <span className="block text-slate-500 mb-1 text-[11px]">Slot Kamera {slotIdx + 1}</span>
                             <select
                               value={(stageState.splitRoutes || [1, 2, 3, 4])[slotIdx] || slotIdx + 1}
                               onChange={(e) => {
@@ -2127,7 +2126,7 @@ function BroadcastControlPage() {
                                 updated[slotIdx] = parseInt(e.target.value, 10)
                                 emitUpdate({ splitRoutes: updated })
                               }}
-                              className="w-full px-2.5 py-1.5 rounded-md border border-white/15 bg-[#070B14] text-slate-100 text-xs font-semibold"
+                              className="w-full px-2.5 py-1.5 rounded-md border border-slate-200 bg-[#F4F6FA] text-slate-900 text-xs font-semibold"
                             >
                               {Array.from({ length: totalBoulders }, (_, i) => i + 1).map((r) => (
                                 <option key={r} value={r}>
@@ -2138,14 +2137,14 @@ function BroadcastControlPage() {
                           </label>
                         ))}
                       </div>
-                      <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[#101828] border border-white/10 cursor-pointer text-xs text-slate-200">
+                      <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[#F4F6FA] border border-slate-200 cursor-pointer text-xs text-slate-700">
                         <input
                           type="checkbox"
                           checked={stageState.layers?.splitHud?.maskEmptySlots !== false}
                           onChange={(e) =>
                             emitUpdate({ layers: { splitHud: { maskEmptySlots: e.target.checked } } })
                           }
-                          className="accent-[#167BFF]"
+                          className="accent-[#2538EB]"
                         />
                         <span>Standby Card Slot Kosong</span>
                       </label>
@@ -2215,10 +2214,10 @@ function BroadcastControlPage() {
 
       {/* SECONDARY STUDIO WORKSPACES (GRAPHICS / ASSETS / PLAYLIST & OBS) */}
       {operatorMode === 'advance' && mainView !== 'studio' && (
-        <div className="studio-dark-panels space-y-4">
+        <div className="space-y-4">
           {mainView === 'graphics' && (
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
-              <div className="rounded-xl bg-[#0F172A] border border-white/[0.08] p-4 space-y-4">
+              <div className="rounded-2xl bg-white border border-slate-200/80 shadow-[0_8px_28px_rgba(15,23,42,0.05)] p-4 space-y-4">
                 {/* Boulder Focus Control */}
                 {stageState.activeCategory === 'boulder' ? (
                   <div className="space-y-4">
@@ -2246,7 +2245,7 @@ function BroadcastControlPage() {
                             onClick={() => emitUpdate({ boulderFocusMode: m.id })}
                             className={`py-2 px-3 rounded-xl text-xs font-bold cursor-pointer transition-all ${
                               stageState.boulderFocusMode === m.id
-                                ? 'bg-[#167BFF] text-white shadow-sm shadow-blue-500/20'
+                                ? 'bg-[#2538EB] text-white shadow-sm shadow-[#2538EB]/20'
                                 : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200'
                             }`}
                           >
@@ -2261,7 +2260,7 @@ function BroadcastControlPage() {
                           <select
                             value={stageState.boulderFocusRoute || 1}
                             onChange={(e) => emitUpdate({ boulderFocusRoute: parseInt(e.target.value, 10) })}
-                            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-[#F4F6FA] text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#2538EB]/30 text-slate-900"
                           >
                             {Array.from({ length: totalBoulders }, (_, i) => i + 1).map((r) => (
                               <option key={r} value={r}>
@@ -2276,7 +2275,7 @@ function BroadcastControlPage() {
                           <select
                             value={stageState.layers?.timer?.position || 'top-right'}
                             onChange={(e) => emitUpdate({ layers: { timer: { position: e.target.value } } })}
-                            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-[#F4F6FA] text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#2538EB]/30 text-slate-900"
                           >
                             <option value="top-right">Top Right</option>
                             <option value="top-left">Top Left</option>
@@ -2294,7 +2293,7 @@ function BroadcastControlPage() {
                               boulderFocusClimberId: e.target.value ? parseInt(e.target.value, 10) : null
                             })
                           }
-                          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800"
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-[#F4F6FA] text-xs font-semibold text-slate-900"
                         >
                           <option value="">Pilih Atlet...</option>
                           {boulderClimbers.map((c) => (
@@ -2315,7 +2314,7 @@ function BroadcastControlPage() {
                         <button
                           type="button"
                           onClick={handleNextRotationRoute}
-                          className="px-3 py-1 rounded-lg bg-[#167BFF] hover:bg-blue-700 text-white text-[11px] font-bold cursor-pointer transition-colors"
+                          className="px-3 py-1 rounded-lg bg-[#2538EB] hover:bg-[#1D2DC4] text-white text-[11px] font-bold cursor-pointer transition-colors"
                         >
                           Rotasi B{stageState.boulderFocusRoute || 1} → B{((stageState.boulderFocusRoute || 1) % totalBoulders) + 1}
                         </button>
@@ -2337,7 +2336,7 @@ function BroadcastControlPage() {
                               onClick={() => emitUpdate({ boulderRotation: { roundPhase: ph.id } })}
                               className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer transition-all ${
                                 activePhase
-                                  ? 'bg-[#0D9488] text-white shadow-sm'
+                                  ? 'bg-[#2538EB] text-white shadow-sm'
                                   : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200'
                               }`}
                             >
@@ -2376,7 +2375,7 @@ function BroadcastControlPage() {
                         <button
                           type="button"
                           onClick={() => handleTimerPreset({ action: 'start' })}
-                          className="inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#059669] hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer transition-colors"
+                          className="inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer transition-colors"
                         >
                           <Play size={13} /> Start
                         </button>
@@ -2390,15 +2389,15 @@ function BroadcastControlPage() {
                         <button
                           type="button"
                           onClick={() => handleTimerPreset({ action: 'reset' })}
-                          className="inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#1E293B] hover:bg-slate-800 text-white text-xs font-bold cursor-pointer transition-colors"
+                          className="inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#F4F6FA] hover:bg-slate-100 border border-slate-200 text-slate-900 text-xs font-bold cursor-pointer transition-colors"
                         >
                           <RotateCcw size={13} /> Reset
                         </button>
                       </div>
 
                       {/* On-Mat Athlete Assignment per Route (Collapsed for simpler daily operation) */}
-                      <details className="rounded-xl border border-white/10 bg-[#0B111E] p-3">
-                        <summary className="cursor-pointer text-xs font-semibold text-slate-300 select-none">
+                      <details className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                        <summary className="cursor-pointer text-xs font-semibold text-slate-600 select-none">
                           Pengaturan Jalur On-Mat (B1–B4) &amp; Lanjutan
                         </summary>
                         <div className="mt-2.5 space-y-2">
@@ -2416,7 +2415,7 @@ function BroadcastControlPage() {
                                     }
                                   })
                                 }
-                                className="px-2.5 py-2 rounded-xl border border-white/15 bg-[#070B14] text-xs font-semibold text-slate-200"
+                                className="px-2.5 py-2 rounded-xl border border-slate-200 bg-[#F4F6FA] text-xs font-semibold text-slate-900"
                               >
                                 <option value="">B{r}: Auto ({stageState.boulderFormat === 'concurrent' ? 'Serentak' : Number(stageState.boulderFocusRoute || 1) === r ? 'Aktif' : 'Waiting'})</option>
                                 {boulderClimbers.map((c) => (
@@ -2470,14 +2469,14 @@ function BroadcastControlPage() {
                     value={tickerDraft}
                     onChange={(e) => setTickerDraft(e.target.value)}
                     placeholder="Tulis pengumuman atau info jadwal..."
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50/70 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:bg-white"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-[#F4F6FA] focus:outline-none focus:ring-2 focus:ring-[#2538EB]/30 text-slate-900"
                   />
                   <button
                     type="button"
                     onClick={() =>
                       emitUpdate({ layers: { ticker: { text: tickerDraft, visible: true } } })
                     }
-                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#0B2249] hover:bg-[#12336B] text-white text-xs font-bold cursor-pointer transition-colors"
+                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#2538EB] hover:bg-[#1D2DC4] text-white text-xs font-bold cursor-pointer transition-colors"
                   >
                     <RotateCcw size={13} />
                     <span>Update & Tampilkan Ticker</span>
@@ -2515,14 +2514,14 @@ function BroadcastControlPage() {
                       value={bumperTitleDraft}
                       onChange={(e) => setBumperTitleDraft(e.target.value)}
                       placeholder="Judul Layar Jeda (mis. BABAK FINAL)"
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-[#F4F6FA] text-slate-900"
                     />
                     <input
                       type="text"
                       value={bumperSubtitleDraft}
                       onChange={(e) => setBumperSubtitleDraft(e.target.value)}
                       placeholder="Subjudul (mis. Istirahat Persiapan Jalur)"
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-[#F4F6FA] text-slate-900"
                     />
                     <div className="grid grid-cols-4 gap-1.5 pt-1">
                       {[3, 5, 10, 15].map((mins) => (
@@ -2530,7 +2529,7 @@ function BroadcastControlPage() {
                           key={mins}
                           type="button"
                           onClick={() => startBumperCountdown(mins)}
-                          className="py-1.5 px-2 rounded-lg bg-[#167BFF] hover:bg-blue-700 text-white text-xs font-bold cursor-pointer transition-colors"
+                          className="py-1.5 px-2 rounded-lg bg-[#2538EB] hover:bg-[#1D2DC4] text-white text-xs font-bold cursor-pointer transition-colors"
                         >
                           +{mins} Menit
                         </button>
@@ -2572,7 +2571,7 @@ function BroadcastControlPage() {
                           setStingerAutoOnLayout(e.target.checked)
                           emitUpdate({ stinger: { autoOnLayout: e.target.checked } })
                         }}
-                        className="rounded border-slate-300 text-[#167BFF]"
+                        className="rounded border-slate-300 text-[#2538EB]"
                       />
                       <span>Putar stinger otomatis saat ganti layout</span>
                     </label>
@@ -2584,7 +2583,7 @@ function BroadcastControlPage() {
                           setStingerStyle(e.target.value)
                           emitUpdate({ stinger: { style: e.target.value } })
                         }}
-                        className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-slate-700"
+                        className="px-2.5 py-2 rounded-xl border border-slate-200 bg-[#F4F6FA] font-semibold text-slate-900"
                       >
                         <option value="diagonal-wipe">Style: Diagonal Wipe</option>
                         <option value="replay-wipe">Style: Instant Replay Kinetic Wipe</option>
@@ -2599,7 +2598,7 @@ function BroadcastControlPage() {
                             setStingerSpeed(e.target.value)
                             emitUpdate({ stinger: { speed: e.target.value } })
                           }}
-                          className="px-2 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-slate-700"
+                          className="px-2 py-2 rounded-xl border border-slate-200 bg-[#F4F6FA] font-semibold text-slate-900"
                         >
                           <option value="fast">Fast 0.55s</option>
                           <option value="normal">Normal</option>
@@ -2611,7 +2610,7 @@ function BroadcastControlPage() {
                             setStingerAccent(e.target.value)
                             emitUpdate({ stinger: { accent: e.target.value } })
                           }}
-                          className="px-2 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-slate-700"
+                          className="px-2 py-2 rounded-xl border border-slate-200 bg-[#F4F6FA] font-semibold text-slate-900"
                         >
                           <option value="cobalt">Cobalt</option>
                           <option value="crimson">Crimson</option>
@@ -2627,14 +2626,14 @@ function BroadcastControlPage() {
                         value={stingerLabelDraft}
                         onChange={(e) => setStingerLabelDraft(e.target.value)}
                         placeholder="Judul Transisi (mis. SOLO RAYA 2026)"
-                        className="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                        className="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-[#F4F6FA] text-slate-900"
                       />
                       <input
                         type="text"
                         value={stingerSublabelDraft}
                         onChange={(e) => setStingerSublabelDraft(e.target.value)}
                         placeholder="Sublabel Badge (mis. LIVE BROADCAST)"
-                        className="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                        className="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-[#F4F6FA] text-slate-900"
                       />
                     </div>
 
@@ -2642,7 +2641,7 @@ function BroadcastControlPage() {
                       <button
                         type="button"
                         onClick={() => triggerStinger()}
-                        className="flex-1 py-2.5 px-3 rounded-xl bg-[#0A2472] hover:bg-[#06184D] text-white text-xs font-bold cursor-pointer transition-colors"
+                        className="flex-1 py-2.5 px-3 rounded-xl bg-[#2538EB] hover:bg-[#1D2DC4] text-white text-xs font-bold cursor-pointer transition-colors"
                       >
                         Putar Transisi Sekarang
                       </button>
@@ -2668,10 +2667,10 @@ function BroadcastControlPage() {
                 </details>
               </div>
 
-              <div className="rounded-xl bg-[#0F172A] border border-white/[0.08] p-4 space-y-4">
+              <div className="rounded-2xl bg-white border border-slate-200/80 shadow-[0_8px_28px_rgba(15,23,42,0.05)] p-4 space-y-4">
               <div className="space-y-4">
                 {/* Generator Video Intro Animasi */}
-                <div className="p-4 rounded-xl bg-blue-50/70 border border-blue-200 space-y-3">
+                <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-[#0A2472] uppercase tracking-wider flex items-center gap-1.5">
                       <Clapperboard size={15} />
@@ -2696,7 +2695,7 @@ function BroadcastControlPage() {
                       <select
                         value={introDraft.theme || 'cobalt-rush'}
                         onChange={(e) => setIntroDraft((p) => ({ ...p, theme: e.target.value }))}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white font-semibold"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] font-semibold text-slate-900"
                       >
                         <option value="cobalt-rush">Cobalt Rush (Solo Raya)</option>
                         <option value="championship-gold">Championship Gold</option>
@@ -2710,7 +2709,7 @@ function BroadcastControlPage() {
                         type="text"
                         value={introDraft.eyebrow || ''}
                         onChange={(e) => setIntroDraft((p) => ({ ...p, eyebrow: e.target.value }))}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                       />
                     </label>
                     <label className="col-span-2">
@@ -2719,7 +2718,7 @@ function BroadcastControlPage() {
                         type="text"
                         value={introDraft.headline || ''}
                         onChange={(e) => setIntroDraft((p) => ({ ...p, headline: e.target.value }))}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white font-bold"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] font-bold text-slate-900"
                       />
                     </label>
                     <label className="col-span-2">
@@ -2728,7 +2727,7 @@ function BroadcastControlPage() {
                         type="text"
                         value={introDraft.subheadline || ''}
                         onChange={(e) => setIntroDraft((p) => ({ ...p, subheadline: e.target.value }))}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                       />
                     </label>
                     <label>
@@ -2737,7 +2736,7 @@ function BroadcastControlPage() {
                         type="text"
                         value={introDraft.venue || ''}
                         onChange={(e) => setIntroDraft((p) => ({ ...p, venue: e.target.value }))}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                       />
                     </label>
                     <label>
@@ -2746,7 +2745,7 @@ function BroadcastControlPage() {
                         type="text"
                         value={introDraft.dateLabel || ''}
                         onChange={(e) => setIntroDraft((p) => ({ ...p, dateLabel: e.target.value }))}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                       />
                     </label>
                     <label className="col-span-2">
@@ -2755,7 +2754,7 @@ function BroadcastControlPage() {
                         type="text"
                         value={introDraft.ctaBadge || ''}
                         onChange={(e) => setIntroDraft((p) => ({ ...p, ctaBadge: e.target.value }))}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                       />
                     </label>
                   </div>
@@ -2785,7 +2784,7 @@ function BroadcastControlPage() {
                     <button
                       type="button"
                       onClick={() => handleSaveIntro(true)}
-                      className="flex-1 py-2 px-3 rounded-lg bg-[#0A2472] hover:bg-[#06184D] text-white text-xs font-black uppercase cursor-pointer"
+                      className="flex-1 py-2 px-3 rounded-lg bg-[#2538EB] hover:bg-[#1D2DC4] text-white text-xs font-black uppercase cursor-pointer"
                     >
                       Terapkan & Tayangkan Intro
                     </button>
@@ -2802,10 +2801,10 @@ function BroadcastControlPage() {
                 </div>
 
                 {/* Generator Sponsor Board Custom */}
-                <div className="p-4 rounded-xl bg-[#101828] border border-white/10 space-y-3">
+                <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-slate-100 uppercase tracking-wider flex items-center gap-1.5">
-                      <Sparkles size={15} className="text-amber-400" />
+                    <span className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                      <Sparkles size={15} className="text-amber-600" />
                       Layar Sponsor (Sponsor Board)
                     </span>
                     <button
@@ -2814,7 +2813,7 @@ function BroadcastControlPage() {
                       className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer ${
                         stageState.layers?.sponsorShowcase?.visible
                           ? 'bg-red-600 text-white'
-                          : 'bg-[#0B111E] text-slate-200 border border-white/15'
+                          : 'bg-[#F4F6FA] text-slate-700 border border-slate-200'
                       }`}
                     >
                       {stageState.layers?.sponsorShowcase?.visible ? 'ON AIR' : 'MATI'}
@@ -2823,11 +2822,11 @@ function BroadcastControlPage() {
 
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <label>
-                      <span className="block font-semibold text-slate-300 mb-1">Mode Tampilan</span>
+                      <span className="block font-semibold text-slate-600 mb-1">Mode Tampilan</span>
                       <select
                         value={sponsorShowcaseDraft.mode || 'slate'}
                         onChange={(e) => setSponsorShowcaseDraft((p) => ({ ...p, mode: e.target.value }))}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100 font-semibold"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900 font-semibold"
                       >
                         <option value="slate">Layar Penuh Sponsor</option>
                         <option value="strip">Strip Bawah Kamera</option>
@@ -2835,12 +2834,12 @@ function BroadcastControlPage() {
                       </select>
                     </label>
                     <label>
-                      <span className="block font-semibold text-slate-300 mb-1">Kolom &amp; Warna</span>
+                      <span className="block font-semibold text-slate-600 mb-1">Kolom &amp; Warna</span>
                       <div className="grid grid-cols-2 gap-1.5">
                         <select
                           value={sponsorShowcaseDraft.columns || 3}
                           onChange={(e) => setSponsorShowcaseDraft((p) => ({ ...p, columns: parseInt(e.target.value, 10) }))}
-                          className="px-2 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100 font-semibold"
+                          className="px-2 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900 font-semibold"
                         >
                           <option value={2}>2 Kolom</option>
                           <option value={3}>3 Kolom</option>
@@ -2849,7 +2848,7 @@ function BroadcastControlPage() {
                         <select
                           value={sponsorShowcaseDraft.accent || 'cobalt'}
                           onChange={(e) => setSponsorShowcaseDraft((p) => ({ ...p, accent: e.target.value }))}
-                          className="px-2 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100 font-semibold"
+                          className="px-2 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900 font-semibold"
                         >
                           <option value="cobalt">Biru</option>
                           <option value="dark">Gelap</option>
@@ -2857,49 +2856,49 @@ function BroadcastControlPage() {
                       </div>
                     </label>
                     <label className="col-span-2">
-                      <span className="block font-semibold text-slate-300 mb-1">Judul Sponsor Board</span>
+                      <span className="block font-semibold text-slate-600 mb-1">Judul Sponsor Board</span>
                       <input
                         type="text"
                         value={sponsorShowcaseDraft.heading || ''}
                         onChange={(e) => setSponsorShowcaseDraft((p) => ({ ...p, heading: e.target.value }))}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                       />
                     </label>
                   </div>
 
-                  <details className="rounded-lg border border-white/10 bg-[#0B111E] p-2.5 text-xs">
-                    <summary className="cursor-pointer font-semibold text-slate-300 select-none">
+                  <details className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs">
+                    <summary className="cursor-pointer font-semibold text-slate-600 select-none">
                       Opsi Tambahan (Subjudul, IG &amp; Rotasi)
                     </summary>
                     <div className="mt-2.5 grid grid-cols-2 gap-2">
                       <label className="col-span-2">
-                        <span className="block font-semibold text-slate-300 mb-1">Subjudul / Pesan Sponsor</span>
+                        <span className="block font-semibold text-slate-600 mb-1">Subjudul / Pesan Sponsor</span>
                         <input
                           type="text"
                           value={sponsorShowcaseDraft.subheading || ''}
                           onChange={(e) => setSponsorShowcaseDraft((p) => ({ ...p, subheading: e.target.value }))}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                         />
                       </label>
                       <label>
-                        <span className="block font-semibold text-slate-300 mb-1">Catatan Promo / Instagram</span>
+                        <span className="block font-semibold text-slate-600 mb-1">Catatan Promo / Instagram</span>
                         <input
                           type="text"
                           value={sponsorShowcaseDraft.showQrNote || ''}
                           onChange={(e) => setSponsorShowcaseDraft((p) => ({ ...p, showQrNote: e.target.value }))}
                           placeholder="mis. @fptikaranganyar"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                         />
                       </label>
                       <label>
-                        <span className="block font-semibold text-slate-300 mb-1">Durasi Rotasi (detik)</span>
+                        <span className="block font-semibold text-slate-600 mb-1">Durasi Rotasi (detik)</span>
                         <input
                           type="number"
                           min="3"
                           max="60"
                           value={sponsorShowcaseDraft.rotateSeconds || 8}
                           onChange={(e) => setSponsorShowcaseDraft((p) => ({ ...p, rotateSeconds: parseInt(e.target.value, 10) || 8 }))}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                         />
                       </label>
                     </div>
@@ -2909,7 +2908,7 @@ function BroadcastControlPage() {
                     <button
                       type="button"
                       onClick={() => handleSaveSponsorShowcase(true)}
-                      className="flex-1 py-2 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-black uppercase cursor-pointer"
+                      className="flex-1 py-2 px-3 rounded-lg bg-[#2538EB] hover:bg-[#1D2DC4] text-white text-xs font-black uppercase cursor-pointer"
                     >
                       Terapkan & Tayangkan Sponsor
                     </button>
@@ -2931,85 +2930,85 @@ function BroadcastControlPage() {
 
           {mainView === 'assets' && (
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
-              <div className="rounded-xl bg-[#0F172A] border border-white/[0.08] p-4 space-y-4">
+              <div className="rounded-2xl bg-white border border-slate-200/80 shadow-[0_8px_28px_rgba(15,23,42,0.05)] p-4 space-y-4">
               <form onSubmit={handleSaveBranding} className="space-y-4">
-                <div className="p-4 rounded-xl bg-blue-50/70 border border-blue-200 space-y-3">
+                <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-[#0A2472] uppercase tracking-wider flex items-center gap-1.5">
                       <Palette size={15} />
                       Header & Identitas Kejuaraan
                     </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#0A2472] text-white">
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#2538EB] text-white">
                       Solo Raya Theme
                     </span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                     <label>
-                      <span className="block font-semibold text-slate-200 mb-1">Judul Kejuaraan</span>
+                      <span className="block font-semibold text-slate-700 mb-1">Judul Kejuaraan</span>
                       <input
                         type="text"
                         value={brandingDraft.eventTitle || ''}
                         onChange={(e) => setBrandingDraft((prev) => ({ ...prev, eventTitle: e.target.value }))}
                         placeholder="Panjat Tebing"
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                       />
                     </label>
                     <label>
-                      <span className="block font-semibold text-slate-200 mb-1">Subjudul / Tahun</span>
+                      <span className="block font-semibold text-slate-700 mb-1">Subjudul / Tahun</span>
                       <input
                         type="text"
                         value={brandingDraft.eventSubtitle || ''}
                         onChange={(e) => setBrandingDraft((prev) => ({ ...prev, eventSubtitle: e.target.value }))}
                         placeholder="Solo Raya 2026"
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                       />
                     </label>
                   </div>
 
-                  <details className="rounded-lg border border-white/10 bg-[#0B111E] p-2.5 text-xs">
-                    <summary className="cursor-pointer font-semibold text-slate-300 select-none">
+                  <details className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs">
+                    <summary className="cursor-pointer font-semibold text-slate-600 select-none">
                       Pengaturan Teks Tambahan (Opsional)
                     </summary>
                     <div className="mt-2.5 grid grid-cols-2 gap-2.5">
                       <label>
-                        <span className="block font-semibold text-slate-300 mb-1">Kicker Atas</span>
+                        <span className="block font-semibold text-slate-600 mb-1">Kicker Atas</span>
                         <input
                           type="text"
                           value={brandingDraft.kicker || ''}
                           onChange={(e) => setBrandingDraft((prev) => ({ ...prev, kicker: e.target.value }))}
                           placeholder="Sirkuit"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                         />
                       </label>
                       <label>
-                        <span className="block font-semibold text-slate-300 mb-1">Nama Channel Live</span>
+                        <span className="block font-semibold text-slate-600 mb-1">Nama Channel Live</span>
                         <input
                           type="text"
                           value={brandingDraft.channelName || ''}
                           onChange={(e) => setBrandingDraft((prev) => ({ ...prev, channelName: e.target.value }))}
                           placeholder="Solo Raya Climbing"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                         />
                       </label>
                       <label>
-                        <span className="block font-semibold text-slate-300 mb-1">Label Kategori Kustom</span>
+                        <span className="block font-semibold text-slate-600 mb-1">Label Kategori Kustom</span>
                         <input
                           type="text"
                           value={brandingDraft.categoryBanner || ''}
                           onChange={(e) => setBrandingDraft((prev) => ({ ...prev, categoryBanner: e.target.value }))}
                           placeholder="Otomatis dari event"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                         />
                       </label>
                       <label>
-                        <span className="block font-semibold text-slate-300 mb-1">Label Babak Kustom</span>
+                        <span className="block font-semibold text-slate-600 mb-1">Label Babak Kustom</span>
                         <input
                           type="text"
                           value={brandingDraft.roundBadge || ''}
                           onChange={(e) => setBrandingDraft((prev) => ({ ...prev, roundBadge: e.target.value }))}
                           placeholder="Otomatis (FINAL / QUAL)"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                         />
                       </label>
                     </div>
@@ -3029,19 +3028,19 @@ function BroadcastControlPage() {
 
                   <button
                     type="submit"
-                    className="w-full py-2 px-3 rounded-lg bg-[#0A2472] hover:bg-[#06184D] text-white text-xs font-black uppercase tracking-wider cursor-pointer"
+                    className="w-full py-2 px-3 rounded-lg bg-[#2538EB] hover:bg-[#1D2DC4] text-white text-xs font-black uppercase tracking-wider cursor-pointer"
                   >
                     Simpan & Terapkan Branding
                   </button>
                 </div>
 
                 {/* 4 Header Logo Slots */}
-                <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 space-y-3">
+                <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-gray-800 uppercase tracking-wider">
                       Logo Header Kanan Atas (Maks. 4)
                     </span>
-                    <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0A2472] hover:bg-[#06184D] text-white text-[11px] font-bold cursor-pointer">
+                    <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#2538EB] hover:bg-[#1D2DC4] text-white text-[11px] font-bold cursor-pointer">
                       <Upload size={12} />
                       <span>{uploadingLogo ? 'Mengunggah...' : 'Tambah Logo'}</span>
                       <input
@@ -3083,18 +3082,18 @@ function BroadcastControlPage() {
               </form>
               </div>
 
-              <div className="rounded-xl bg-[#0F172A] border border-white/[0.08] p-4 space-y-4">
+              <div className="rounded-2xl bg-white border border-slate-200/80 shadow-[0_8px_28px_rgba(15,23,42,0.05)] p-4 space-y-4">
               <div className="space-y-4">
                 {/* Bug Position & Rotation Interval */}
-                <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 grid grid-cols-2 gap-2.5">
+                <div className="p-3.5 rounded-xl bg-white border border-slate-200 grid grid-cols-2 gap-2.5">
                   <label className="text-xs">
-                    <span className="block font-semibold text-amber-900 mb-1">Posisi Corner Bug</span>
+                    <span className="block font-semibold text-slate-700 mb-1">Posisi Corner Bug</span>
                     <select
                       value={stageState.layers?.sponsorBug?.position || 'top-left'}
                       onChange={(e) =>
                         emitUpdate({ layers: { sponsorBug: { position: e.target.value } } })
                       }
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-xs font-semibold"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-xs font-semibold text-slate-900"
                     >
                       <option value="top-left">Top Left</option>
                       <option value="top-right">Top Right</option>
@@ -3104,7 +3103,7 @@ function BroadcastControlPage() {
                   </label>
 
                   <label className="text-xs">
-                    <span className="block font-semibold text-amber-900 mb-1">Rotasi (detik)</span>
+                    <span className="block font-semibold text-slate-700 mb-1">Rotasi (detik)</span>
                     <input
                       type="number"
                       min="5"
@@ -3117,13 +3116,13 @@ function BroadcastControlPage() {
                           }
                         })
                       }
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-xs font-semibold"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-xs font-semibold text-slate-900"
                     />
                   </label>
                 </div>
 
                 {/* Add/Edit Sponsor Form */}
-                <form onSubmit={handleSaveSponsor} className="p-4 rounded-xl bg-gray-50 border border-gray-200 space-y-2.5">
+                <form onSubmit={handleSaveSponsor} className="p-4 rounded-xl bg-white border border-slate-200 space-y-2.5">
                   <div className="text-xs font-bold text-gray-800 uppercase tracking-wider">
                     {sponsorForm.id ? 'Edit Sponsor' : 'Tambah Sponsor Baru'}
                   </div>
@@ -3134,21 +3133,21 @@ function BroadcastControlPage() {
                     value={sponsorForm.name}
                     onChange={(e) => setSponsorForm({ ...sponsorForm, name: e.target.value })}
                     placeholder="Nama Sponsor (mis. Eiger Adventure)"
-                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-300 bg-white"
+                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                   />
                   <input
                     type="text"
                     value={sponsorForm.tagline}
                     onChange={(e) => setSponsorForm({ ...sponsorForm, tagline: e.target.value })}
                     placeholder="Tagline singkat (opsional)"
-                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-300 bg-white"
+                    className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                   />
 
                   <div className="grid grid-cols-2 gap-2">
                     <select
                       value={sponsorForm.tier}
                       onChange={(e) => setSponsorForm({ ...sponsorForm, tier: e.target.value })}
-                      className="px-2.5 py-1.5 text-xs rounded-lg border border-gray-300 bg-white font-medium"
+                      className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-[#F4F6FA] font-medium text-slate-900"
                     >
                       <option value="title">Title Sponsor</option>
                       <option value="official">Official Partner</option>
@@ -3157,7 +3156,7 @@ function BroadcastControlPage() {
                     <select
                       value={sponsorForm.placement}
                       onChange={(e) => setSponsorForm({ ...sponsorForm, placement: e.target.value })}
-                      className="px-2.5 py-1.5 text-xs rounded-lg border border-gray-300 bg-white font-medium"
+                      className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-[#F4F6FA] font-medium text-slate-900"
                     >
                       <option value="all">Semua Slot</option>
                       <option value="bug">Corner Bug saja</option>
@@ -3181,7 +3180,7 @@ function BroadcastControlPage() {
                       value={sponsorForm.logo_url}
                       onChange={(e) => setSponsorForm({ ...sponsorForm, logo_url: e.target.value })}
                       placeholder="Atau tempel URL logo (/logo.jpeg atau https://...)"
-                      className="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-300 bg-white"
+                      className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                     />
                   </div>
 
@@ -3199,7 +3198,7 @@ function BroadcastControlPage() {
                     <button
                       type="submit"
                       disabled={savingSponsor}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#2538EB] hover:bg-[#1D2DC4] text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
                     >
                       <Upload size={14} />
                       <span>{savingSponsor ? 'Menyimpan...' : sponsorForm.id ? 'Simpan Perubahan' : 'Tambah Sponsor'}</span>
@@ -3313,36 +3312,36 @@ function BroadcastControlPage() {
                   onRemoveCue={handleRemovePlaylistCue}
                 />
               </div>
-              <div className="xl:col-span-7 rounded-xl bg-[#0F172A] border border-white/[0.08] p-4 space-y-4">
+              <div className="xl:col-span-7 rounded-2xl bg-white border border-slate-200/80 shadow-[0_8px_28px_rgba(15,23,42,0.05)] p-4 space-y-4">
               <div className="space-y-4">
-                <form onSubmit={handleConnectObs} className="p-4 rounded-xl bg-slate-950 text-white space-y-2.5">
+                <form onSubmit={handleConnectObs} className="p-4 rounded-xl bg-white border border-slate-200 space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase tracking-wider text-cyan-300">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-900">
                       Koneksi OBS WebSocket v5
                     </span>
-                    <span className="text-[11px] text-slate-400">Port default: 4455</span>
+                    <span className="text-[11px] text-slate-500">Port default: 4455</span>
                   </div>
                   <input
                     type="text"
                     value={obsUrl}
                     onChange={(e) => setObsUrl(e.target.value)}
                     placeholder="ws://127.0.0.1:4455"
-                    className="w-full px-3 py-1.5 text-xs rounded-lg bg-slate-900 border border-slate-700 text-white font-mono"
+                    className="w-full px-3 py-1.5 text-xs rounded-lg bg-[#F4F6FA] border border-slate-200 text-slate-900 font-mono"
                   />
                   <input
                     type="password"
                     value={obsPassword}
                     onChange={(e) => setObsPassword(e.target.value)}
                     placeholder="Password OBS WebSocket (kosongkan jika nonaktif)"
-                    className="w-full px-3 py-1.5 text-xs rounded-lg bg-slate-900 border border-slate-700 text-white"
+                    className="w-full px-3 py-1.5 text-xs rounded-lg bg-[#F4F6FA] border border-slate-200 text-slate-900"
                   />
                   {obsError && (
-                    <div className="text-xs text-red-300 bg-red-950/60 border border-red-800 px-2.5 py-1.5 rounded">
+                    <div className="text-xs text-red-800 bg-red-50 border border-red-200 px-2.5 py-1.5 rounded">
                       {obsError}
                     </div>
                   )}
                   {obsFeedback && (
-                    <div className="text-xs text-emerald-300 bg-emerald-950/60 border border-emerald-800 px-2.5 py-1.5 rounded">
+                    <div className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded">
                       {obsFeedback}
                     </div>
                   )}
@@ -3351,7 +3350,7 @@ function BroadcastControlPage() {
                       <button
                         type="submit"
                         disabled={obsConnecting}
-                        className="flex-1 py-2 px-3 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                        className="flex-1 py-2 px-3 rounded-lg bg-[#2538EB] hover:bg-[#1D2DC4] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                       >
                         {obsConnecting ? 'Menghubungkan...' : 'Hubungkan ke OBS Studio'}
                       </button>
@@ -3359,7 +3358,7 @@ function BroadcastControlPage() {
                       <button
                         type="button"
                         onClick={handleDisconnectObs}
-                        className="flex-1 py-2 px-3 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold cursor-pointer"
+                        className="flex-1 py-2 px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer"
                       >
                         Putuskan OBS
                       </button>
@@ -3369,7 +3368,7 @@ function BroadcastControlPage() {
 
                 {/* OBS Scene Switcher (when connected) */}
                 {obsConnected && obsScenes.length > 0 && (
-                  <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 space-y-2">
+                  <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-2">
                     <div className="text-xs font-bold text-gray-800 uppercase tracking-wider">
                       Ganti Scene OBS Langsung
                     </div>
@@ -3399,15 +3398,15 @@ function BroadcastControlPage() {
                   </div>
                 )}
 
-                {/* Instant Replay Automation (Clean Dark Studio Card) */}
-                <div className="p-4 rounded-xl bg-[#101828] border border-white/10 space-y-3 text-slate-100">
+                {/* Instant Replay Automation */}
+                <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <span className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
-                        <Film size={15} className="text-amber-400" />
+                      <span className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                        <Film size={15} className="text-amber-600" />
                         Siaran Ulang Cepat (Replay &amp; Highlight)
                       </span>
-                      <p className="text-[11px] text-slate-400 mt-0.5">
+                      <p className="text-[11px] text-slate-500 mt-0.5">
                         Simpan momen penting lalu putar langsung di layar siaran.
                       </p>
                     </div>
@@ -3415,8 +3414,8 @@ function BroadcastControlPage() {
                       <span
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                           replayBufferActive
-                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                            : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                            : 'bg-amber-50 text-amber-800 border border-amber-200'
                         }`}
                       >
                         {replayBufferActive ? 'Buffer Aktif' : 'Buffer Mati'}
@@ -3425,7 +3424,7 @@ function BroadcastControlPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="text-slate-300 font-medium">Label Layar:</span>
+                    <span className="text-slate-600 font-medium">Label Layar:</span>
                     {[
                       { id: 'replay', label: 'REPLAY' },
                       { id: 'highlight', label: 'HIGHLIGHT' }
@@ -3444,8 +3443,8 @@ function BroadcastControlPage() {
                           }
                           className={`px-3 py-1 rounded-md font-black cursor-pointer transition-colors ${
                             activeMode
-                              ? 'bg-[#167BFF] text-white'
-                              : 'bg-[#070B14] text-slate-300 border border-white/15 hover:text-white'
+                              ? 'bg-[#2538EB] text-white'
+                              : 'bg-[#F4F6FA] text-slate-700 border border-slate-200 hover:text-[#2538EB]'
                           }`}
                         >
                           {m.label}
@@ -3460,7 +3459,7 @@ function BroadcastControlPage() {
                       value={manualClipTag}
                       onChange={(e) => setManualClipTag(e.target.value)}
                       placeholder="Catatan momen opsional (mis. DYNO KEREN)"
-                      className="flex-1 px-2.5 py-2 text-xs rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                      className="flex-1 px-2.5 py-2 text-xs rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                     />
                   </div>
 
@@ -3469,7 +3468,7 @@ function BroadcastControlPage() {
                       <button
                         type="button"
                         onClick={handleStartReplayBuffer}
-                        className="col-span-2 py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                        className="col-span-2 py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer"
                       >
                         Aktifkan Replay Buffer OBS
                       </button>
@@ -3478,7 +3477,7 @@ function BroadcastControlPage() {
                     <button
                       type="button"
                       onClick={handleSaveReplayClip}
-                      className="py-2.5 px-3 rounded-lg bg-[#070B14] hover:bg-[#162747] border border-white/15 text-white text-xs font-bold cursor-pointer"
+                      className="py-2.5 px-3 rounded-lg bg-[#F4F6FA] hover:bg-slate-100 border border-slate-200 text-slate-900 text-xs font-bold cursor-pointer"
                     >
                       Simpan Klip Terakhir
                     </button>
@@ -3487,7 +3486,7 @@ function BroadcastControlPage() {
                       <button
                         type="button"
                         onClick={handleOneClickInstantReplay}
-                        className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-[#E11D23] hover:bg-red-500 text-white text-xs font-black cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-black cursor-pointer"
                       >
                         <Play size={13} />
                         <span>Putar Replay</span>
@@ -3504,49 +3503,49 @@ function BroadcastControlPage() {
                     )}
                   </div>
 
-                  <details className="rounded-lg border border-white/10 bg-[#0B111E] p-3 text-xs">
-                    <summary className="cursor-pointer font-semibold text-slate-300 select-none">
+                  <details className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+                    <summary className="cursor-pointer font-semibold text-slate-600 select-none">
                       Pengaturan Teknis OBS &amp; Auto-Clip (Lanjutan)
                     </summary>
                     <div className="mt-3 space-y-3">
                       <div className="grid grid-cols-2 gap-2">
                         <label>
-                          <span className="block text-slate-300 font-medium mb-1">Scene Live OBS</span>
+                          <span className="block text-slate-600 font-medium mb-1">Scene Live OBS</span>
                           <input
                             type="text"
                             value={stageState.obsSettings?.liveScene || 'Live'}
                             onChange={(e) => emitUpdate({ obsSettings: { liveScene: e.target.value } })}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                           />
                         </label>
                         <label>
-                          <span className="block text-slate-300 font-medium mb-1">Scene Replay OBS</span>
+                          <span className="block text-slate-600 font-medium mb-1">Scene Replay OBS</span>
                           <input
                             type="text"
                             value={stageState.obsSettings?.replayScene || 'Instant Replay'}
                             onChange={(e) => emitUpdate({ obsSettings: { replayScene: e.target.value } })}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                           />
                         </label>
                         <label className="col-span-2">
-                          <span className="block text-slate-300 font-medium mb-1">Nama Media Source OBS</span>
+                          <span className="block text-slate-600 font-medium mb-1">Nama Media Source OBS</span>
                           <input
                             type="text"
                             value={stageState.obsSettings?.replayInputName || 'Replay Media'}
                             onChange={(e) => emitUpdate({ obsSettings: { replayInputName: e.target.value } })}
                             placeholder="mis. Replay Media"
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-white/15 bg-[#070B14] text-slate-100"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
                           />
                         </label>
                       </div>
 
-                      <div className="flex flex-wrap gap-3 text-xs text-slate-200 font-semibold">
+                      <div className="flex flex-wrap gap-3 text-xs text-slate-700 font-semibold">
                         <label className="inline-flex items-center gap-1.5 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={Boolean(stageState.obsSettings?.autoClipOnTop)}
                             onChange={(e) => emitUpdate({ obsSettings: { autoClipOnTop: e.target.checked } })}
-                            className="accent-[#167BFF]"
+                            className="accent-[#2538EB]"
                           />
                           <span>Auto-Clip saat TOP! (+1.8s)</span>
                         </label>
@@ -3555,14 +3554,14 @@ function BroadcastControlPage() {
                             type="checkbox"
                             checked={Boolean(stageState.obsSettings?.autoClipOnSpeedFinish)}
                             onChange={(e) => emitUpdate({ obsSettings: { autoClipOnSpeedFinish: e.target.checked } })}
-                            className="accent-[#167BFF]"
+                            className="accent-[#2538EB]"
                           />
                           <span>Auto-Clip Speed Finish / PB</span>
                         </label>
                       </div>
 
                       <label className="block text-xs">
-                        <span className="text-slate-300 font-medium">
+                        <span className="text-slate-600 font-medium">
                           Durasi Auto-Return ke Live: <strong>{replayDurationSec} detik</strong>
                         </span>
                         <input
@@ -3571,7 +3570,7 @@ function BroadcastControlPage() {
                           max="30"
                           value={replayDurationSec}
                           onChange={(e) => setReplayDurationSec(parseInt(e.target.value, 10))}
-                          className="w-full mt-1 accent-[#167BFF]"
+                          className="w-full mt-1 accent-[#2538EB]"
                         />
                       </label>
                     </div>
@@ -3579,7 +3578,7 @@ function BroadcastControlPage() {
                 </div>
 
                 {/* Persistent Highlight Bank & Sequential Rekap Reel */}
-                <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 space-y-3">
+                <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div>
                       <div className="text-xs font-black text-gray-900 uppercase tracking-wider">
@@ -3595,7 +3594,7 @@ function BroadcastControlPage() {
                         type="button"
                         onClick={handleStartRecapReel}
                         disabled={highlights.length === 0}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0A2472] hover:bg-[#06184D] disabled:opacity-40 text-white text-xs font-black cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2538EB] hover:bg-[#1D2DC4] disabled:opacity-40 text-white text-xs font-black cursor-pointer"
                       >
                         <Play size={12} />
                         <span>Play Rekap</span>
@@ -3623,7 +3622,7 @@ function BroadcastControlPage() {
                         onClick={() => setHighlightFilter(f.id)}
                         className={`px-2.5 py-1 rounded font-bold cursor-pointer ${
                           highlightFilter === f.id
-                            ? 'bg-slate-900 text-white'
+                            ? 'bg-[#2538EB] text-white'
                             : 'bg-white text-gray-600 border border-gray-200'
                         }`}
                       >
@@ -3669,7 +3668,7 @@ function BroadcastControlPage() {
                                   {[clip.route_or_lane, clip.athlete_name].filter(Boolean).join(' • ') || 'Clip'}
                                 </span>
                               </div>
-                              <div className="text-[10px] font-mono text-gray-400 truncate mt-0.5">
+                              <div className="text-[10px] font-mono text-slate-600 truncate mt-0.5">
                                 {clip.clip_path}
                               </div>
                             </div>
@@ -3679,7 +3678,7 @@ function BroadcastControlPage() {
                             <button
                               type="button"
                               onClick={() => handlePlayHighlightClip(clip)}
-                              className="px-2 py-1 rounded bg-[#0A2472] hover:bg-[#06184D] text-white text-[11px] font-bold cursor-pointer"
+                              className="px-2 py-1 rounded bg-[#2538EB] hover:bg-[#1D2DC4] text-white text-[11px] font-bold cursor-pointer"
                             >
                               Play
                             </button>
@@ -3714,7 +3713,7 @@ function BroadcastControlPage() {
           obsConnected={obsConnected}
           liveClock={liveClock}
           streamActive={streamActive}
-          lightTheme={isCleanLightMode}
+          lightTheme
           onOpenGuide={() => setShowGuideModal(true)}
         />
       )}
@@ -3722,19 +3721,19 @@ function BroadcastControlPage() {
       {/* Panduan Penggunaan Modal */}
       {showGuideModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="broadcast-guide-title"
           onClick={() => setShowGuideModal(false)}
         >
           <div
-            className="w-full max-w-lg rounded-2xl bg-[#0F172A] border border-white/15 shadow-2xl overflow-hidden text-slate-200"
+            className="w-full max-w-lg max-h-full overflow-y-auto rounded-2xl bg-white border border-slate-200/80 shadow-2xl text-slate-900"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 bg-[#0B111E] border-b border-white/[0.08] text-white flex items-center justify-between">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <BookOpen size={16} className="text-[#38BDF8]" />
+                <BookOpen size={16} className="text-[#2538EB]" />
                 <h4 id="broadcast-guide-title" className="text-sm font-extrabold uppercase tracking-wide">
                   Panduan Cepat Broadcast Studio
                 </h4>
@@ -3742,31 +3741,31 @@ function BroadcastControlPage() {
               <button
                 type="button"
                 onClick={() => setShowGuideModal(false)}
-                className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
+                className="p-1 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
                 aria-label="Tutup panduan"
               >
                 <X size={16} />
               </button>
             </div>
-            <div className="p-5 space-y-3 text-xs text-slate-300 leading-relaxed">
-              <div className="p-3 rounded-xl bg-[#101828] border border-white/[0.08]">
-                <div className="font-bold text-white mb-1">1. Hubungkan ke OBS Studio</div>
+            <div className="p-5 space-y-3 text-xs text-slate-700 leading-relaxed">
+              <div className="p-3 rounded-xl bg-[#F4F6FA] border border-slate-200">
+                <div className="font-bold text-slate-900 mb-1">1. Hubungkan ke OBS Studio</div>
                 <p>Klik <strong>Copy Stage URL</strong> lalu tambahkan sebagai <em>Browser Source</em> di OBS dengan resolusi <strong>1920×1080</strong>. Aktifkan opsi <strong>Chroma</strong> jika membutuhkan latar belakang hijau.</p>
               </div>
-              <div className="p-3 rounded-xl bg-[#101828] border border-white/[0.08]">
-                <div className="font-bold text-white mb-1">2. Studio Mode: Preview ke Program</div>
+              <div className="p-3 rounded-xl bg-[#F4F6FA] border border-slate-200">
+                <div className="font-bold text-slate-900 mb-1">2. Studio Mode: Preview ke Program</div>
                 <p>Pilih scene di panel <strong>Scenes</strong> untuk menaruhnya ke layar <strong>PREVIEW</strong> (hijau), lalu klik <strong>Take</strong> (dengan transisi) atau <strong>Cut</strong> untuk menayangkannya ke <strong>PROGRAM</strong>.</p>
               </div>
-              <div className="p-3 rounded-xl bg-[#101828] border border-white/[0.08]">
-                <div className="font-bold text-white mb-1">3. Graphics, Assets & OBS Setup</div>
+              <div className="p-3 rounded-xl bg-[#F4F6FA] border border-slate-200">
+                <div className="font-bold text-slate-900 mb-1">3. Graphics, Assets & OBS Setup</div>
                 <p>Gunakan tab <strong>Graphics</strong>, <strong>Assets</strong>, dan <strong>Playlist</strong> di bar atas untuk mengatur Fokus Atlet, Branding Logo Header, Sponsor, dan OBS WebSocket v5.</p>
               </div>
             </div>
-            <div className="px-5 py-3 bg-[#0B111E] border-t border-white/[0.08] flex justify-end">
+            <div className="px-5 py-3 border-t border-slate-200 flex justify-end">
               <button
                 type="button"
                 onClick={() => setShowGuideModal(false)}
-                className="px-4 py-2 rounded-xl bg-[#167BFF] hover:bg-blue-600 text-white text-xs font-bold cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#2538EB] hover:bg-[#1D2DC4] text-white text-xs font-bold cursor-pointer"
               >
                 Mengerti
               </button>

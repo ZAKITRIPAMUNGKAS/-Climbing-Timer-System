@@ -1,8 +1,9 @@
 import React, { useId } from 'react';
 import {
   Copy,
-  LayoutGrid,
   Grid2X2,
+  LayoutGrid,
+  Link2,
   Monitor,
   Radio,
   Settings,
@@ -12,22 +13,43 @@ import {
 } from 'lucide-react';
 
 const FOCUS_RING =
-  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#167BFF]';
+  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2538EB]';
 
-const CARD = 'rounded-xl bg-[#0F172A] border border-white/[0.08] p-3.5';
+const CARD = 'rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_8px_28px_rgba(15,23,42,0.05)]';
 
 const DESTINATIONS = [
-  { id: 'youtube', label: 'YouTube', className: 'bg-[#E11D23]/10 text-red-300 border-[#E11D23]/30' },
-  { id: 'twitch', label: 'Twitch', className: 'bg-purple-500/10 text-purple-300 border-purple-400/30' },
-  { id: 'rtmp', label: 'RTMP', className: 'bg-[#167BFF]/10 text-blue-300 border-[#167BFF]/30' },
+  { id: 'youtube', label: 'YouTube', className: 'bg-red-50 text-red-600 border-red-200' },
+  { id: 'twitch', label: 'Twitch', className: 'bg-purple-50 text-purple-600 border-purple-200' },
+  { id: 'rtmp', label: 'RTMP', className: 'bg-[#2538EB]/5 text-[#2538EB] border-[#2538EB]/20' },
 ];
+
+const OBS_REQUIRED_HINT = 'Hubungkan OBS terlebih dahulu untuk mengaktifkan kontrol ini';
 
 function KeyValue({ label, children }) {
   return (
     <>
       <dt className="text-slate-500">{label}</dt>
-      <dd className="text-right font-mono tabular-nums text-slate-200">{children}</dd>
+      <dd className="text-right font-mono font-semibold tabular-nums text-slate-900">{children}</dd>
     </>
+  );
+}
+
+function CardHeader({ id, icon: Icon, title, subtitle, right }) {
+  return (
+    <header className="flex items-start justify-between gap-2">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#2538EB]/10 text-[#2538EB]">
+          <Icon className="h-4 w-4" />
+        </span>
+        <div className="min-w-0">
+          <h3 id={id} className="truncate text-sm font-bold text-slate-900">
+            {title}
+          </h3>
+          {subtitle && <p className="truncate text-[11px] text-slate-500">{subtitle}</p>}
+        </div>
+      </div>
+      {right}
+    </header>
   );
 }
 
@@ -49,46 +71,79 @@ export function StudioRightSidebar({
   copyStatus = '',
   onCopyStageUrl,
   onOpenObsSettings,
+  onOpenObsConfig,
 }) {
   const volumeId = useId();
   const studioLabelId = useId();
   const resolution = resolutionLabel || '1920 × 1080';
   const volume = Math.min(100, Math.max(0, Number(monitorAudioVolume) || 0));
+  const openObs = onOpenObsConfig || onOpenObsSettings;
+  // Stop actions stay available even if OBS drops, so an active output can always be ended.
+  const streamDisabled = !obsConnected && !streamActive;
+  const recordDisabled = !obsConnected && !recordActive;
 
   return (
-    <aside className="space-y-3" aria-label="Kontrol siaran">
-      {/* 1. Live Streaming */}
-      <section className={`${CARD} space-y-3`} aria-labelledby={`${studioLabelId}-live`}>
-        <header className="flex items-center justify-between">
-          <h3 id={`${studioLabelId}-live`} className="flex items-center gap-1.5 text-sm font-semibold text-white">
-            <span aria-hidden="true" className="font-black italic text-[#E11D23]">/</span>
-            Live Streaming
-          </h3>
-          <span
-            className={`inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide ${
-              obsConnected ? 'text-[#10B981]' : 'text-slate-500'
-            }`}
-            title={obsConnected ? 'OBS WebSocket terhubung' : 'OBS WebSocket tidak terhubung'}
-          >
-            <span
-              aria-hidden="true"
-              className={`h-1.5 w-1.5 rounded-full ${obsConnected ? 'bg-[#10B981] shadow-[0_0_6px_#10B981]' : 'bg-slate-600'}`}
-            />
-            OBS
-          </span>
-        </header>
+    <aside className="space-y-3.5" aria-label="Kontrol siaran">
+      {/* 1. OBS & Live Output */}
+      <section className={`${CARD} space-y-3.5`} aria-labelledby={`${studioLabelId}-live`}>
+        <CardHeader
+          id={`${studioLabelId}-live`}
+          icon={Radio}
+          title="OBS & Live Output"
+          subtitle="Streaming dan rekaman via OBS"
+        />
 
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
+        {/* Connection status */}
+        {obsConnected ? (
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5">
+            <span className="inline-flex items-center gap-2 text-xs font-bold text-emerald-700">
+              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.18)]" />
+              OBS Terhubung
+            </span>
+            {openObs && (
+              <button
+                type="button"
+                onClick={openObs}
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 ${FOCUS_RING}`}
+              >
+                <Settings className="h-3 w-3" aria-hidden="true" />
+                Atur
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5">
+            <div className="flex items-start gap-2">
+              <span aria-hidden="true" className="mt-1 h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-amber-800">Belum Terhubung</p>
+                <p className="text-[11px] leading-snug text-amber-700">Kontrol OBS nonaktif sampai OBS WebSocket terhubung.</p>
+              </div>
+            </div>
+            {openObs && (
+              <button
+                type="button"
+                onClick={openObs}
+                className={`flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#2538EB] px-3 py-2 text-xs font-bold text-white shadow-[0_6px_16px_rgba(37,56,235,0.22)] transition-colors hover:bg-[#1D2FC7] ${FOCUS_RING}`}
+              >
+                <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Hubungkan OBS
+              </button>
+            )}
+          </div>
+        )}
+
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 rounded-xl border border-slate-200/80 bg-[#F8FAFC] px-3 py-2.5 text-xs">
           <dt className="text-slate-500">Status</dt>
           <dd className="text-right">
             {streamActive ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#10B981]/40 bg-[#10B981]/15 px-2 py-0.5 text-[11px] font-semibold text-[#34D399]">
-                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#10B981] animate-pulse" />
+              <span className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-600">
+                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-red-500 motion-safe:animate-pulse" />
                 Live (RTMP)
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
-                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+              <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-600">
+                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-slate-400" />
                 Stand-by
               </span>
             )}
@@ -98,144 +153,123 @@ export function StudioRightSidebar({
           <KeyValue label="Resolusi">{resolution}</KeyValue>
         </dl>
 
-        <button
-          type="button"
-          onClick={onToggleStream}
-          aria-pressed={streamActive}
-          className={`flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold text-white transition-colors ${FOCUS_RING} ${
-            streamActive
-              ? 'bg-[#E11D23] hover:bg-[#C8161B] shadow-[0_0_16px_rgba(225,29,35,0.35)]'
-              : 'bg-[#10B981] hover:bg-[#0E9F6E]'
-          }`}
-        >
-          {streamActive ? (
-            <Square className="h-4 w-4 fill-current" aria-hidden="true" />
-          ) : (
-            <Radio className="h-4 w-4" aria-hidden="true" />
-          )}
-          {streamActive ? 'Stop Streaming' : 'Start Streaming'}
-        </button>
-
-        <button
-          type="button"
-          onClick={onToggleRecord}
-          aria-pressed={recordActive}
-          className={`flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${FOCUS_RING} ${
-            recordActive
-              ? 'border-[#E11D23]/50 bg-[#E11D23]/10 text-red-300 hover:bg-[#E11D23]/20'
-              : 'border-white/10 bg-[#161F33] text-slate-200 hover:bg-[#1E2A45]'
-          }`}
-        >
-          {recordActive ? (
-            <Square className="h-3.5 w-3.5 fill-current text-[#E11D23]" aria-hidden="true" />
-          ) : (
-            <Video className="h-4 w-4" aria-hidden="true" />
-          )}
-          {recordActive ? 'Stop Recording' : 'Start Recording'}
-        </button>
-
-        <div className="space-y-2 pt-0.5">
-          <ul className="flex items-center justify-center gap-1.5" aria-label="Tujuan streaming">
-            {DESTINATIONS.map((d) => (
-              <li
-                key={d.id}
-                className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${d.className}`}
-              >
-                {d.label}
-              </li>
-            ))}
-          </ul>
-          <div className="text-center">
-            <button
-              type="button"
-              onClick={onOpenObsSettings}
-              className={`inline-flex items-center gap-1 rounded text-[11px] text-slate-400 underline-offset-2 hover:text-blue-300 hover:underline ${FOCUS_RING}`}
-            >
-              <Settings className="h-3 w-3" aria-hidden="true" />
-              Konfigurasi OBS WebSocket
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* 2. Output */}
-      <section className={`${CARD} space-y-2`} aria-labelledby={`${studioLabelId}-out`}>
-        <header className="flex items-center justify-between">
-          <h3 id={`${studioLabelId}-out`} className="flex items-center gap-1.5 text-sm font-semibold text-white">
-            <Monitor className="h-4 w-4 text-slate-400" aria-hidden="true" />
-            Output
-          </h3>
+        <div className="space-y-2">
           <button
             type="button"
-            onClick={onCopyStageUrl}
-            aria-label="Salin URL stage overlay"
-            className={`inline-flex items-center gap-1 rounded-md border border-white/10 bg-[#161F33] px-2 py-1 text-[11px] text-slate-300 transition-colors hover:bg-[#1E2A45] hover:text-white ${FOCUS_RING}`}
+            onClick={onToggleStream}
+            aria-pressed={streamActive}
+            disabled={streamDisabled}
+            title={streamDisabled ? OBS_REQUIRED_HINT : streamActive ? 'Hentikan streaming' : 'Mulai streaming'}
+            className={`flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold text-white transition-colors disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none ${FOCUS_RING} ${
+              streamActive
+                ? 'bg-red-600 hover:bg-red-700 shadow-[0_6px_16px_rgba(225,29,35,0.25)]'
+                : 'bg-emerald-600 hover:bg-emerald-700 shadow-[0_6px_16px_rgba(16,185,129,0.22)]'
+            }`}
           >
-            <Copy className="h-3 w-3" aria-hidden="true" />
-            {copyStatus || 'Copy Stage URL'}
+            {streamActive ? (
+              <Square className="h-4 w-4 fill-current" aria-hidden="true" />
+            ) : (
+              <Radio className="h-4 w-4" aria-hidden="true" />
+            )}
+            {streamActive ? 'Stop Streaming' : 'Start Streaming'}
           </button>
-        </header>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
+
+          <button
+            type="button"
+            onClick={onToggleRecord}
+            aria-pressed={recordActive}
+            disabled={recordDisabled}
+            title={recordDisabled ? OBS_REQUIRED_HINT : recordActive ? 'Hentikan rekaman' : 'Mulai rekaman'}
+            className={`flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400 ${FOCUS_RING} ${
+              recordActive
+                ? 'border-red-200 bg-red-50 text-red-600 hover:bg-red-100'
+                : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-[#F4F6FA]'
+            }`}
+          >
+            {recordActive ? (
+              <Square className="h-3.5 w-3.5 fill-current text-red-600" aria-hidden="true" />
+            ) : (
+              <Video className="h-4 w-4" aria-hidden="true" />
+            )}
+            {recordActive ? 'Stop Recording' : 'Start Recording'}
+          </button>
+          {!obsConnected && (
+            <p className="text-center text-[11px] text-slate-400">Tombol aktif setelah OBS terhubung.</p>
+          )}
+        </div>
+
+        <ul className="flex items-center justify-center gap-1.5" aria-label="Tujuan streaming">
+          {DESTINATIONS.map((d) => (
+            <li
+              key={d.id}
+              className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${d.className}`}
+            >
+              {d.label}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {/* 2. Output & Mode */}
+      <section className={`${CARD} space-y-3.5`} aria-labelledby={`${studioLabelId}-out`}>
+        <CardHeader
+          id={`${studioLabelId}-out`}
+          icon={Monitor}
+          title="Output & Mode"
+          subtitle="Resolusi keluaran dan tata letak studio"
+          right={
+            <button
+              type="button"
+              onClick={onCopyStageUrl}
+              aria-label="Salin URL stage overlay"
+              className={`inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-[#F4F6FA] px-2 py-1 text-[11px] font-semibold text-slate-600 transition-colors hover:bg-white hover:text-[#2538EB] ${FOCUS_RING}`}
+            >
+              <Copy className="h-3 w-3" aria-hidden="true" />
+              {copyStatus || 'Copy URL'}
+            </button>
+          }
+        />
+
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 rounded-xl border border-slate-200/80 bg-[#F8FAFC] px-3 py-2.5 text-xs">
           <dt className="flex items-center gap-1.5 text-slate-500">
-            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${streamActive ? 'bg-[#E11D23]' : 'bg-slate-600'}`} />
+            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${streamActive ? 'bg-red-500' : 'bg-slate-300'}`} />
             PGM (Live)
           </dt>
-          <dd className="text-right font-mono tabular-nums text-slate-200">{resolution}</dd>
+          <dd className="text-right font-mono font-semibold tabular-nums text-slate-900">{resolution}</dd>
           <dt className="flex items-center gap-1.5 text-slate-500">
-            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${recordActive ? 'bg-[#E11D23]' : 'bg-slate-600'}`} />
+            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${recordActive ? 'bg-red-500' : 'bg-slate-300'}`} />
             REC (Local)
           </dt>
-          <dd className="text-right font-mono tabular-nums text-slate-200">{resolution}</dd>
+          <dd className="text-right font-mono font-semibold tabular-nums text-slate-900">{resolution}</dd>
         </dl>
         <p className="sr-only" aria-live="polite">
           {copyStatus}
         </p>
-      </section>
 
-      {/* 3. Controls */}
-      <section className={`${CARD} space-y-3`} aria-label="Kontrol monitoring">
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs">
-            <label htmlFor={volumeId} className="flex items-center gap-1.5 font-medium text-slate-200">
-              <Volume2 className="h-4 w-4 text-slate-400" aria-hidden="true" />
-              Audio Monitoring
-            </label>
-            <span className="font-mono tabular-nums text-slate-400">{volume}%</span>
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 px-3 py-2.5">
+          <div className="min-w-0">
+            <span id={`${studioLabelId}-sm`} className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+              <LayoutGrid className="h-4 w-4 text-slate-400" aria-hidden="true" />
+              Studio Mode (PVW/PGM)
+            </span>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              {studioMode ? 'Siapkan di Preview, lalu Take ke Program' : 'Perubahan langsung tayang ke Program'}
+            </p>
           </div>
-          <input
-            id={volumeId}
-            type="range"
-            min={0}
-            max={100}
-            step={1}
-            value={volume}
-            onChange={(e) => onChangeMonitorAudioVolume?.(Number(e.target.value))}
-            className={`h-1.5 w-full cursor-pointer appearance-none rounded-full accent-[#167BFF] ${FOCUS_RING}`}
-            style={{
-              background: `linear-gradient(to right, #167BFF 0%, #167BFF ${volume}%, #1E293B ${volume}%, #1E293B 100%)`,
-            }}
-          />
-        </div>
-
-        <div className="flex items-center justify-between">
-          <span id={`${studioLabelId}-sm`} className="flex items-center gap-1.5 text-xs font-medium text-slate-200">
-            <LayoutGrid className="h-4 w-4 text-slate-400" aria-hidden="true" />
-            Studio Mode
-          </span>
           <button
             type="button"
             role="switch"
             aria-checked={studioMode}
             aria-labelledby={`${studioLabelId}-sm`}
             onClick={() => onToggleStudioMode?.(!studioMode)}
-            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${FOCUS_RING} ${
-              studioMode ? 'border-[#167BFF] bg-[#167BFF]' : 'border-white/15 bg-slate-700'
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${FOCUS_RING} ${
+              studioMode ? 'bg-[#2538EB]' : 'bg-slate-300'
             }`}
           >
             <span
               aria-hidden="true"
-              className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
-                studioMode ? 'translate-x-[18px]' : 'translate-x-[2px]'
+              className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                studioMode ? 'translate-x-[22px]' : 'translate-x-[2px]'
               }`}
             />
           </button>
@@ -245,15 +279,39 @@ export function StudioRightSidebar({
           type="button"
           onClick={onToggleMultiView}
           aria-pressed={multiViewActive}
-          className={`flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${FOCUS_RING} ${
+          className={`flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors ${FOCUS_RING} ${
             multiViewActive
-              ? 'border-[#167BFF]/60 bg-[#167BFF]/20 text-white'
-              : 'border-white/10 bg-[#161F33] text-slate-200 hover:bg-[#1E2A45]'
+              ? 'border-[#2538EB] bg-[#2538EB] text-white shadow-[0_6px_16px_rgba(37,56,235,0.22)]'
+              : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-[#F4F6FA]'
           }`}
         >
           <Grid2X2 className="h-4 w-4" aria-hidden="true" />
-          Multi-View
+          {multiViewActive ? 'Tutup Multi-View' : 'Multi-View'}
         </button>
+      </section>
+
+      {/* 3. Audio monitoring */}
+      <section className={`${CARD} space-y-2.5`} aria-label="Kontrol monitoring">
+        <div className="flex items-center justify-between text-xs">
+          <label htmlFor={volumeId} className="flex items-center gap-1.5 font-bold text-slate-900">
+            <Volume2 className="h-4 w-4 text-slate-400" aria-hidden="true" />
+            Audio Monitoring
+          </label>
+          <span className="rounded-md bg-[#F4F6FA] px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-slate-600">{volume}%</span>
+        </div>
+        <input
+          id={volumeId}
+          type="range"
+          min={0}
+          max={100}
+          step={1}
+          value={volume}
+          onChange={(e) => onChangeMonitorAudioVolume?.(Number(e.target.value))}
+          className={`h-1.5 w-full cursor-pointer appearance-none rounded-full accent-[#2538EB] ${FOCUS_RING}`}
+          style={{
+            background: `linear-gradient(to right, #2538EB 0%, #2538EB ${volume}%, #E2E8F0 ${volume}%, #E2E8F0 100%)`,
+          }}
+        />
       </section>
     </aside>
   );

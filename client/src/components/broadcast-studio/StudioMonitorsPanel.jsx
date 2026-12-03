@@ -1,5 +1,5 @@
-import React, { useId, useRef, useState } from 'react'
-import { Camera, ChevronDown, Eye, Maximize2, Minimize2, Monitor, Radio, RotateCcw, Scissors, Square, Zap } from 'lucide-react'
+import React from 'react'
+import { Camera, Clock, Eraser, Eye, Maximize2, Minimize2, Monitor, Radio, RotateCcw, Route, Scissors, Square, Trophy, Zap } from 'lucide-react'
 
 const backgrounds = [
   ['dark', 'Dark', 'bg-[#070B14]'],
@@ -7,18 +7,18 @@ const backgrounds = [
   ['chroma', 'Chroma', 'bg-[#00FF00]'],
 ]
 const quickActions = [
-  ['clear-overlays', 'Bersihkan Overlay'],
-  ['flash-event', 'Flash Event (TOP/PB)'],
-  ['next-route', 'Rotasi Jalur Berikutnya'],
-  ['start-break', 'Mulai Break 5 Menit'],
-  ['show-podium', 'Tampilkan Podium'],
-  ['reset-timer', 'Reset Timer'],
+  ['clear-overlays', 'Bersihkan', Eraser, 'Bersihkan semua overlay yang sedang tayang'],
+  ['flash-event', 'Flash TOP/PB', Zap, 'Tampilkan flash event TOP / PB'],
+  ['next-route', 'Rute Berikut', Route, 'Rotasi ke jalur / rute berikutnya'],
+  ['start-break', 'Jeda 5 Menit', Clock, 'Mulai layar jeda 5 menit'],
+  ['show-podium', 'Podium', Trophy, 'Tampilkan podium juara'],
+  ['reset-timer', 'Reset Timer', RotateCcw, 'Reset timer lomba'],
 ]
-const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#167BFF]'
-const button = `inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg border px-2 text-xs font-semibold transition-colors hover:bg-[#162747] hover:text-white ${focusRing}`
-const neutral = 'border-white/10 bg-[#101828] text-slate-200'
-const activeButton = 'border-[#167BFF]/60 bg-[#162747] text-white'
-const tally = 'inline-flex shrink-0 items-center gap-1.5 rounded border px-1.5 py-1 text-[10px] font-bold tracking-[0.15em]'
+const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2538EB]'
+const card = 'min-w-0 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-[0_8px_28px_rgba(15,23,42,0.05)]'
+const chip = `inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${focusRing}`
+const chipNeutral = 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-[#F4F6FA] hover:text-slate-900'
+const pill = 'inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold tracking-wider'
 const corner = 'absolute size-[clamp(8px,3%,24px)] border-white/35'
 
 function SafeArea() {
@@ -39,7 +39,7 @@ function StagedGraphic({ scene }) {
   )
 
   return (
-    <div className="relative isolate aspect-video overflow-hidden rounded-lg border border-white/10 bg-[#070B14] [container-type:inline-size]">
+    <div className="relative isolate aspect-video overflow-hidden rounded-xl bg-[#070B14] [container-type:inline-size]">
       <div aria-hidden="true" className="absolute inset-0 bg-[url(/about-mountain.jpg)] bg-cover bg-center opacity-25" />
       <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-br from-[#101828]/90 via-[#070B14]/45 to-[#070B14]" />
       <div aria-hidden="true" className="absolute -bottom-[30%] -right-[8%] top-[5%] w-[44%] -skew-x-[27deg] border-l border-[#167BFF]/55 bg-[#12315D]/50" />
@@ -84,76 +84,73 @@ export function StudioMonitorsPanel({
   onQuickAction, streamActive, onToggleStream, recordActive, onToggleRecord, onSaveSnapshotClip,
   studioMode = true,
 }) {
-  const [quickOpen, setQuickOpen] = useState(false)
-  const quickId = useId()
-  const quickButtonRef = useRef(null)
   const ExpandIcon = pgmExpanded ? Minimize2 : Maximize2
-  const expandLabel = pgmExpanded ? 'Tutup Multi/Theater' : 'Perbesar Program'
+  const expandLabel = pgmExpanded ? 'Tutup Theater' : 'Perbesar Program'
   const selectedBg = monitorBg === 'wall' ? 'studio' : monitorBg
   const background = backgrounds.find(([id]) => id === selectedBg)?.[2] || backgrounds[0][2]
   const pairedMonitor = pgmExpanded ? '' : 'lg:row-span-2 lg:grid lg:grid-rows-subgrid lg:gap-y-0'
 
-  function selectQuickAction(id) {
-    setQuickOpen(false)
-    quickButtonRef.current?.focus()
+  function runQuickAction(id) {
     if (id === 'clear-overlays') {
-      onClearOverlays()
+      onClearOverlays?.()
     } else {
-      onQuickAction(id)
+      onQuickAction?.(id)
     }
   }
 
   return (
-    <section aria-label="Monitor siaran" className="space-y-3 text-slate-100">
+    <section aria-label="Monitor siaran" className="space-y-3.5 text-slate-900">
       <div className={`grid grid-cols-1 items-start gap-3.5 ${pgmExpanded ? '' : 'lg:grid-cols-2'}`}>
         {!pgmExpanded && (
-          <section aria-label="Preview" className={`min-w-0 rounded-xl border-2 border-emerald-500/80 bg-[#070B14] p-2.5 shadow-[0_0_24px_rgba(16,185,129,0.12)] ${pairedMonitor}`}>
-            <div className="mb-2 flex min-h-8 flex-wrap items-center gap-2">
-              <h2 className={`${tally} border-emerald-500/45 bg-emerald-500/[0.12] text-emerald-300`}>
+          <section aria-label="Preview" className={`${card} ${pairedMonitor}`}>
+            <div className="mb-2.5 flex min-h-8 flex-wrap items-center gap-2">
+              <h2 className={`${pill} border-emerald-200 bg-emerald-50 text-emerald-700`}>
                 <Eye size={13} aria-hidden="true" /> PREVIEW
               </h2>
-              <span className="min-w-0 truncate rounded border border-white/[0.08] bg-[#101828] px-1.5 py-1 text-[11px] font-semibold">{stagedScene?.label || 'Next Scene'}</span>
-              {stagedScene && <span className="ml-auto text-[11px] text-slate-400">Staged</span>}
+              <span className="min-w-0 truncate rounded-lg border border-slate-200 bg-[#F4F6FA] px-2 py-1 text-[11px] font-semibold text-slate-700" title={stagedScene?.label || 'Next Scene'}>
+                {stagedScene?.label || 'Next Scene'}
+              </span>
+              {stagedScene && <span className="ml-auto text-[11px] font-medium text-slate-400">Siap di-Take</span>}
             </div>
-            <StagedGraphic scene={stagedScene} />
+            <div className="overflow-hidden rounded-xl bg-[#070B14]">
+              <StagedGraphic scene={stagedScene} />
+            </div>
           </section>
         )}
 
-        <section aria-label="Program" className={`min-w-0 rounded-xl border-2 border-[#E11D23]/85 bg-[#070B14] p-2.5 shadow-[0_0_24px_rgba(239,68,68,0.15)] ${pairedMonitor}`}>
-          <div className="mb-2 flex min-h-8 flex-wrap items-center justify-between gap-2">
+        <section aria-label="Program" className={`${card} ${pairedMonitor}`}>
+          <div className="mb-2.5 flex min-h-8 flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h2 className={`${tally} border-red-500/55 bg-red-500/15 text-red-300`}>
-                <Radio size={13} aria-hidden="true" /> PROGRAM
+              <h2 className={`${pill} border-red-200 bg-red-50 text-red-600`}>
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-red-500 motion-safe:animate-pulse" />
+                PROGRAM · LIVE
               </h2>
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[11px] font-bold text-red-300">
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-[#E11D23]" />
-                LIVE <span className="font-mono tabular-nums text-slate-100">{liveClock}</span>
-              </span>
+              <span className="font-mono text-xs font-semibold tabular-nums text-slate-600">{liveClock}</span>
               {activeBlockingLabel && (
-                <span className="inline-flex max-w-full items-center gap-1.5 rounded border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-[11px] text-amber-300">
+                <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 py-0.5 pl-2 pr-0.5 text-[11px] font-semibold text-amber-800">
                   <span className="truncate" title={activeBlockingLabel}>Tayang: {activeBlockingLabel}</span>
-                  <button type="button" aria-label="Tutup overlay yang sedang tayang" onClick={onClearOverlays} className={`rounded px-1 py-1 font-bold hover:bg-amber-400/20 ${focusRing}`}>Tutup</button>
+                  <button type="button" aria-label="Tutup overlay yang sedang tayang" onClick={onClearOverlays} className={`rounded-md bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-amber-700 ${focusRing}`}>Tutup</button>
                 </span>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              <div role="group" aria-label="Latar monitor Program" className="flex rounded-lg border border-white/10 bg-[#101828] p-0.5">
+              <div role="group" aria-label="Latar monitor Program" className="flex rounded-lg border border-slate-200 bg-[#F4F6FA] p-0.5">
                 {backgrounds.map(([id, label]) => (
-                  <button key={id} type="button" aria-pressed={selectedBg === id} onClick={() => onChangeMonitorBg(id)} className={`min-h-6 rounded-md border px-1.5 text-[10px] font-semibold ${focusRing} ${selectedBg === id ? activeButton : 'border-transparent text-slate-400 hover:bg-white/5 hover:text-white'}`}>
+                  <button key={id} type="button" aria-pressed={selectedBg === id} onClick={() => onChangeMonitorBg?.(id)} className={`min-h-6 rounded-md px-2 text-[11px] font-semibold transition-colors ${focusRing} ${selectedBg === id ? 'bg-white text-[#2538EB] shadow-sm ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-900'}`}>
                     {label}
                   </button>
                 ))}
               </div>
-              <button type="button" aria-label="Muat ulang Program" title="Muat ulang Program" onClick={onReloadPreview} className={`${button} ${neutral} min-w-8`}>
+              <button type="button" aria-label="Muat ulang Program" title="Muat ulang Program" onClick={onReloadPreview} className={`${chip} ${chipNeutral} min-w-8 px-2`}>
                 <RotateCcw size={14} aria-hidden="true" />
               </button>
-              <button type="button" aria-label={expandLabel} title={expandLabel} aria-pressed={pgmExpanded} onClick={onTogglePgmExpanded} className={`${button} min-w-8 ${pgmExpanded ? 'border-[#167BFF] bg-[#167BFF]/25 text-white' : neutral}`}>
+              <button type="button" aria-label={expandLabel} title={expandLabel} aria-pressed={pgmExpanded} onClick={onTogglePgmExpanded} className={`${chip} min-w-8 px-2 ${pgmExpanded ? 'border-[#2538EB] bg-[#2538EB] text-white hover:bg-[#1D2FC7]' : chipNeutral}`}>
                 <ExpandIcon size={14} aria-hidden="true" />
                 {pgmExpanded && expandLabel}
               </button>
             </div>
           </div>
-          <div ref={monitorContainerRef} aria-busy={previewLoading} className={`relative aspect-video w-full overflow-hidden rounded-lg ring-1 ring-inset ring-white/10 ${background}`}>
+          <div ref={monitorContainerRef} aria-busy={previewLoading} className={`relative aspect-video w-full overflow-hidden rounded-xl ring-1 ring-inset ring-slate-900/10 ${background}`}>
             {previewStageUrl && (
               <iframe
                 title="Program siaran langsung"
@@ -177,50 +174,50 @@ export function StudioMonitorsPanel({
         </section>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#0F172A] px-3 py-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div
-            className="relative"
-            onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) setQuickOpen(false)
-            }}
-            onKeyDown={(event) => {
-              if (event.key !== 'Escape' || !quickOpen) return
-              event.stopPropagation()
-              setQuickOpen(false)
-              quickButtonRef.current?.focus()
-            }}
-          >
-            <button ref={quickButtonRef} type="button" aria-expanded={quickOpen} aria-controls={quickId} onClick={() => setQuickOpen((open) => !open)} className={`${button} ${neutral}`}>
-              <Zap size={14} aria-hidden="true" /> Quick Action <ChevronDown size={12} aria-hidden="true" />
+      <div className={`${card} flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between`}>
+        <div className="min-w-0 space-y-2">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Aksi Cepat</p>
+          <div role="toolbar" aria-label="Aksi cepat siaran" className="flex flex-wrap items-center gap-1.5">
+            {quickActions.map(([id, label, Icon, hint]) => (
+              <button key={id} type="button" title={hint} onClick={() => runQuickAction(id)} className={`${chip} ${id === 'clear-overlays' ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100' : chipNeutral}`}>
+                <Icon size={13} aria-hidden="true" /> {label}
+              </button>
+            ))}
+            <span aria-hidden="true" className="mx-1 hidden h-5 w-px bg-slate-200 sm:block" />
+            <button type="button" aria-pressed={Boolean(recordActive)} title={recordActive ? 'Hentikan rekaman' : 'Mulai rekaman'} onClick={onToggleRecord} className={`${chip} ${recordActive ? 'border-red-200 bg-red-50 text-red-600 hover:bg-red-100' : chipNeutral}`}>
+              {recordActive ? <Square size={11} fill="currentColor" aria-hidden="true" /> : <span aria-hidden="true" className="size-2.5 rounded-full bg-red-500" />}
+              {recordActive ? 'Stop Rekam' : 'Rekam'}
             </button>
-            <div id={quickId} hidden={!quickOpen} className="absolute bottom-full left-0 z-30 mb-2 w-56 max-w-[75vw] space-y-0.5 rounded-lg border border-white/15 bg-[#101828] p-1.5 shadow-xl shadow-black/50">
-              {quickActions.map(([id, label]) => (
-                <button key={id} type="button" onClick={() => selectQuickAction(id)} className={`block w-full rounded-md px-2 py-1.5 text-left text-xs text-slate-200 hover:bg-[#162747] hover:text-white ${focusRing}`}>
-                  {label}
-                </button>
-              ))}
-            </div>
+            <button type="button" title="Simpan snapshot / clip replay" onClick={onSaveSnapshotClip} className={`${chip} ${chipNeutral}`}>
+              <Camera size={13} aria-hidden="true" /> Snapshot
+            </button>
+            <button type="button" aria-pressed={Boolean(streamActive)} title={streamActive ? 'Hentikan stream' : 'Mulai stream'} onClick={onToggleStream} className={`${chip} ${streamActive ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : chipNeutral}`}>
+              <Radio size={13} aria-hidden="true" /> {streamActive ? 'Stop Stream' : 'Stream'}
+            </button>
+            <button type="button" aria-pressed={Boolean(pgmExpanded)} title={pgmExpanded ? expandLabel : 'Buka mode Theater'} onClick={onTogglePgmExpanded} className={`${chip} ${pgmExpanded ? 'border-[#2538EB]/30 bg-[#2538EB]/10 text-[#2538EB]' : chipNeutral}`}>
+              <Monitor size={13} aria-hidden="true" /> Theater
+            </button>
           </div>
-          <button type="button" aria-label="Record" aria-pressed={recordActive} title={recordActive ? 'Hentikan rekaman' : 'Mulai rekaman'} onClick={onToggleRecord} className={`${button} size-8 ${recordActive ? 'border-red-500/60 bg-red-500/20 text-red-300' : neutral}`}>
-            {recordActive ? <Square size={12} fill="currentColor" aria-hidden="true" /> : <span aria-hidden="true" className="size-2.5 rounded-full bg-[#E11D23]" />}
-          </button>
-          <button type="button" aria-label="Snapshot / Simpan clip" title="Snapshot / Simpan clip" onClick={onSaveSnapshotClip} className={`${button} ${neutral} size-8`}>
-            <Camera size={15} aria-hidden="true" />
-          </button>
-          <button type="button" aria-label="Stream" aria-pressed={streamActive} title={streamActive ? 'Hentikan stream' : 'Mulai stream'} onClick={onToggleStream} className={`${button} size-8 ${streamActive ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300' : neutral}`}>
-            <Radio size={15} aria-hidden="true" />
-          </button>
-          <button type="button" aria-label="Mode Theater" aria-pressed={pgmExpanded} title={pgmExpanded ? expandLabel : 'Buka mode Theater'} onClick={onTogglePgmExpanded} className={`${button} size-8 ${pgmExpanded ? activeButton : neutral}`}>
-            <Monitor size={15} aria-hidden="true" />
-          </button>
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <button type="button" onClick={onTake} disabled={!studioMode} className={`inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#1E293B] px-7 py-2 text-sm font-bold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[#1E293B] ${focusRing}`}>
-            Take
+        <div className="flex shrink-0 items-stretch gap-2">
+          <button
+            type="button"
+            onClick={onTake}
+            disabled={!studioMode}
+            title={studioMode ? 'Kirim Preview ke Program dengan transisi' : 'Aktifkan Studio Mode untuk memakai Take'}
+            className={`flex flex-1 flex-col items-center justify-center rounded-xl bg-[#2538EB] px-6 py-2 text-white shadow-[0_6px_16px_rgba(37,56,235,0.25)] transition-colors hover:bg-[#1D2FC7] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none xl:flex-none ${focusRing}`}
+          >
+            <span className="text-sm font-bold leading-tight">Take</span>
+            <span className="text-[10px] font-semibold opacity-80">Transisi</span>
           </button>
-          <button type="button" onClick={onCut} className={`inline-flex items-center gap-2 rounded-lg bg-[#E11D23] px-7 py-2 text-sm font-bold text-white shadow-lg shadow-red-600/25 hover:bg-[#F43F5E] ${focusRing}`}>
-            <Scissors size={14} aria-hidden="true" /> Cut
+          <button
+            type="button"
+            onClick={onCut}
+            title="Potong langsung ke Program tanpa transisi"
+            className={`flex flex-1 flex-col items-center justify-center rounded-xl bg-red-600 px-6 py-2 text-white shadow-[0_6px_16px_rgba(225,29,35,0.25)] transition-colors hover:bg-red-700 xl:flex-none ${focusRing}`}
+          >
+            <span className="inline-flex items-center gap-1.5 text-sm font-bold leading-tight"><Scissors size={13} aria-hidden="true" /> Cut</span>
+            <span className="text-[10px] font-semibold opacity-80">Langsung</span>
           </button>
         </div>
       </div>

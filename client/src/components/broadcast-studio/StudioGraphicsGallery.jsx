@@ -2,7 +2,7 @@ import React, { useId, useMemo } from 'react';
 import { Check, Clock, Pause, Play, Search, Sparkles } from 'lucide-react';
 
 const FOCUS_RING =
-  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#167BFF]';
+  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2538EB]';
 
 export const GRAPHICS_TABS = [
   { id: 'lower-third', label: 'Lower Third' },
@@ -55,7 +55,7 @@ function abbreviateClub(club) {
 function PreviewCanvas({ children, className = '' }) {
   return (
     <div
-      className={`relative aspect-video w-full overflow-hidden rounded-md bg-[radial-gradient(ellipse_at_30%_20%,#1E293B_0%,#0B111E_70%)] ${className}`}
+      className={`relative aspect-video w-full overflow-hidden rounded-lg bg-[radial-gradient(ellipse_at_30%_20%,#1E293B_0%,#0B111E_70%)] ${className}`}
     >
       {children}
     </div>
@@ -354,18 +354,18 @@ function TemplatePreview({ id, sample }) {
 function Pill({ active, onClick, children, label, tone = 'blue' }) {
   const activeClass =
     tone === 'emerald'
-      ? 'bg-[#10B981] text-white'
+      ? 'bg-emerald-600 text-white shadow-sm'
       : tone === 'red'
-        ? 'bg-[#E11D23] text-white'
-        : 'bg-[#167BFF] text-white';
+        ? 'bg-[#E11D23] text-white shadow-sm'
+        : 'bg-[#2538EB] text-white shadow-sm';
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={label}
       aria-pressed={active === undefined ? undefined : active}
-      className={`inline-flex h-6 min-w-[1.75rem] items-center justify-center gap-1 rounded-md px-1.5 text-[11px] font-semibold tabular-nums transition-colors ${FOCUS_RING} ${
-        active ? activeClass : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
+      className={`inline-flex h-7 min-w-[2rem] items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-bold tabular-nums transition-colors ${FOCUS_RING} ${
+        active ? activeClass : tone === 'emerald' ? 'text-emerald-700 hover:bg-emerald-50' : 'text-slate-600 hover:bg-white hover:text-slate-900'
       }`}
     >
       {children}
@@ -389,7 +389,7 @@ function FocusPillBar({
     <div
       role="toolbar"
       aria-label={activeCategory === 'boulder' ? 'Fokus rute boulder' : 'Kontrol timer'}
-      className="flex flex-wrap items-center gap-0.5 rounded-lg border border-white/[0.08] bg-[#0B111E] p-0.5"
+      className="flex flex-wrap items-center gap-0.5 rounded-xl border border-slate-200/80 bg-[#F4F6FA] p-1"
     >
       {activeCategory === 'boulder' ? (
         <>
@@ -407,7 +407,7 @@ function FocusPillBar({
           >
             Atlet
           </Pill>
-          <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-white/10" />
+          <span aria-hidden="true" className="mx-1 h-4 w-px bg-slate-300" />
           {routes.map((r) => (
             <Pill
               key={r}
@@ -425,11 +425,11 @@ function FocusPillBar({
       ) : (
         <>
           <Pill onClick={() => onTimerPreset?.({ action: 'start' })} label="Mulai timer">
-            <Play className="h-3 w-3 fill-current text-[#10B981]" aria-hidden="true" />
+            <Play className="h-3 w-3 fill-current text-emerald-600" aria-hidden="true" />
             Start
           </Pill>
           <Pill onClick={() => onTimerPreset?.({ action: 'pause' })} label="Jeda timer">
-            <Pause className="h-3 w-3 text-amber-400" aria-hidden="true" />
+            <Pause className="h-3 w-3 text-amber-600" aria-hidden="true" />
             Pause
           </Pill>
           <Pill onClick={() => onTimerPreset?.({ action: 'reset' })} label="Reset timer">
@@ -489,14 +489,21 @@ export function StudioGraphicsGallery({
 
   return (
     <section
-      className="rounded-xl bg-[#0F172A] border border-white/[0.08] p-3.5 space-y-3"
+      className="rounded-2xl border border-slate-200/80 bg-white p-4 space-y-3.5 shadow-[0_8px_28px_rgba(15,23,42,0.05)]"
       aria-labelledby={`${baseId}-title`}
     >
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id={`${baseId}-title`} className="flex items-center gap-1.5 text-sm font-semibold text-white">
-          <Sparkles className="h-4 w-4 text-[#167BFF]" aria-hidden="true" />
-          Graphics &amp; Overlays
-        </h3>
+        <div className="flex items-center gap-2.5">
+          <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-xl bg-[#2538EB]/10 text-[#2538EB]">
+            <Sparkles className="h-4 w-4" />
+          </span>
+          <div>
+            <h3 id={`${baseId}-title`} className="text-sm font-bold text-slate-900">
+              Grafis &amp; Overlay
+            </h3>
+            <p className="text-[11px] text-slate-500">Pilih template untuk ditampilkan di layar</p>
+          </div>
+        </div>
         <FocusPillBar
           activeCategory={activeCategory}
           boulderFocusMode={boulderFocusMode}
@@ -510,7 +517,7 @@ export function StudioGraphicsGallery({
       </header>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="tablist" aria-label="Kategori grafis" className="flex flex-wrap gap-1">
+        <div role="tablist" aria-label="Kategori grafis" className="flex flex-wrap gap-0.5 rounded-xl border border-slate-200/80 bg-[#F4F6FA] p-1">
           {GRAPHICS_TABS.map((tab) => {
             const active = !query && tab.id === activeCategoryTab;
             return (
@@ -523,10 +530,10 @@ export function StudioGraphicsGallery({
                   if (query) onChangeSearchQuery?.('');
                   onChangeCategoryTab?.(tab.id);
                 }}
-                className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${FOCUS_RING} ${
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${FOCUS_RING} ${
                   active
-                    ? 'bg-[#167BFF] text-white shadow-[0_0_10px_rgba(22,123,255,0.35)]'
-                    : 'text-slate-400 hover:bg-white/[0.06] hover:text-white'
+                    ? 'bg-white text-[#2538EB] shadow-sm ring-1 ring-slate-200'
+                    : 'text-slate-500 hover:bg-white/70 hover:text-slate-900'
                 }`}
               >
                 {tab.label}
@@ -534,8 +541,8 @@ export function StudioGraphicsGallery({
             );
           })}
         </div>
-        <div className="relative w-full sm:w-44">
-          <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+        <div className="relative w-full sm:w-48">
+          <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
           <label htmlFor={`${baseId}-search`} className="sr-only">
             Cari template
           </label>
@@ -545,17 +552,17 @@ export function StudioGraphicsGallery({
             value={searchQuery}
             onChange={(e) => onChangeSearchQuery?.(e.target.value)}
             placeholder="Cari template..."
-            className="w-full rounded-md border border-white/10 bg-[#0B111E] py-1.5 pl-7 pr-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#167BFF] focus:outline-none focus-visible:ring-1 focus-visible:ring-[#167BFF]"
+            className="w-full rounded-xl border border-slate-200/80 bg-[#F4F6FA] py-2 pl-7 pr-2 text-xs font-medium text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#2538EB] focus:bg-white focus:outline-none"
           />
         </div>
       </div>
 
       {visibleTemplates.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-white/10 px-3 py-8 text-center text-xs text-slate-500" role="status">
+        <p className="rounded-xl border border-dashed border-slate-300 bg-[#F8FAFC] px-3 py-8 text-center text-xs text-slate-500" role="status">
           Tidak ada template yang cocok dengan “{searchQuery}”.
         </p>
       ) : (
-        <ul className="grid grid-cols-2 gap-2.5" aria-label="Template grafis">
+        <ul className="grid grid-cols-2 gap-3" aria-label="Template grafis">
           {visibleTemplates.map((tpl) => {
             const selected = tpl.id === selectedTemplateId;
             return (
@@ -564,29 +571,29 @@ export function StudioGraphicsGallery({
                   type="button"
                   onClick={() => onSelectTemplate?.(tpl)}
                   aria-pressed={selected}
-                  className={`group w-full rounded-lg border p-1.5 text-left transition-colors ${FOCUS_RING} ${
+                  className={`group w-full rounded-xl border p-1.5 text-left transition-all ${FOCUS_RING} ${
                     selected
-                      ? 'border-[#167BFF] bg-[#167BFF]/10 ring-1 ring-[#167BFF]'
-                      : 'border-white/[0.06] bg-[#101828] hover:border-white/20 hover:bg-[#141D30]'
+                      ? 'border-[#2538EB] bg-[#2538EB]/[0.06] ring-2 ring-[#2538EB]/25'
+                      : 'border-slate-200/80 bg-[#F8FAFC] hover:border-slate-300 hover:bg-white hover:shadow-sm'
                   }`}
                 >
                   <div className="relative">
                     <TemplatePreview id={tpl.id} sample={sample} />
                     {selected && (
-                      <span className="absolute left-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#167BFF] text-white shadow">
+                      <span className="absolute left-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#2538EB] text-white shadow">
                         <Check className="h-3 w-3" strokeWidth={3} aria-hidden="true" />
                       </span>
                     )}
                   </div>
                   <span
                     className={`mt-1.5 block truncate px-0.5 text-[11px] font-medium ${
-                      selected ? 'text-white' : 'text-slate-300 group-hover:text-white'
+                      selected ? 'font-bold text-[#2538EB]' : 'text-slate-700 group-hover:text-slate-900'
                     }`}
                   >
                     {tpl.title}
                   </span>
                   {query && (
-                    <span className="block px-0.5 text-[10px] text-slate-500">{TAB_LABEL[tpl.category]}</span>
+                    <span className="block px-0.5 text-[10px] text-slate-400">{TAB_LABEL[tpl.category]}</span>
                   )}
                 </button>
               </li>
