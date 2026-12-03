@@ -130,6 +130,7 @@ function isTransientPoolError(err) {
   return (
     msg.includes('emaxconnsession') ||
     msg.includes('max clients reached') ||
+    msg.includes('too many clients') ||
     msg.includes('connection terminated unexpectedly') ||
     err?.code === 'ECONNRESET'
   );
@@ -144,7 +145,7 @@ function createPgPoolAdapter() {
     connectionString: pgUrl,
     ssl: /localhost|127\.0\.0\.1/i.test(pgUrl) ? false : { rejectUnauthorized: false },
     max: process.env.VERCEL ? 1 : 10,
-    idleTimeoutMillis: process.env.VERCEL ? 1200 : 20000,
+    idleTimeoutMillis: process.env.VERCEL ? 400 : 20000,
     connectionTimeoutMillis: 15000,
     allowExitOnIdle: Boolean(process.env.VERCEL)
   };
@@ -159,14 +160,14 @@ function createPgPoolAdapter() {
 
   async function execOn(target, rawSql, params = [], allowRetry = true) {
     const pgSql = translateMysqlToPostgres(rawSql);
-    const maxAttempts = allowRetry && target === pool ? 3 : 1;
+    const maxAttempts = allowRetry && target === pool ? 5 : 1;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
         const res = await target.query(pgSql, Array.isArray(params) ? params : []);
         return normalizePgResult(pgSql, res);
       } catch (err) {
         if (attempt < maxAttempts && isTransientPoolError(err)) {
-          await sleepMs(120 * attempt + Math.floor(Math.random() * 80));
+          await sleepMs(140 * attempt + Math.floor(Math.random() * 120));
           continue;
         }
         throw mapPgError(err);
@@ -182,13 +183,13 @@ function createPgPoolAdapter() {
     on: (ev, cb) => pool.on(ev, cb),
     async getConnection() {
       let client;
-      for (let attempt = 1; attempt <= 3; attempt++) {
+      for (let attempt = 1; attempt <= 5; attempt++) {
         try {
           client = await pool.connect();
           break;
         } catch (err) {
-          if (attempt < 3 && isTransientPoolError(err)) {
-            await sleepMs(120 * attempt + Math.floor(Math.random() * 80));
+          if (attempt < 5 && isTransientPoolError(err)) {
+            await sleepMs(140 * attempt + Math.floor(Math.random() * 120));
             continue;
           }
           throw mapPgError(err);
