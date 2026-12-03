@@ -201,7 +201,7 @@ export function StudioPreFlightSetup({
     <div className="mx-auto w-full max-w-5xl py-1">
       <div className="flex flex-col md:flex-row gap-5 items-start">
         {/* LEFT RAIL: Clean Vertical Stepper (matches reference) */}
-        <aside className="w-full md:w-68 shrink-0 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_14px_38px_rgba(15,23,42,0.06)] flex flex-col justify-between">
+        <aside className="w-full md:w-64 shrink-0 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_14px_38px_rgba(15,23,42,0.06)] flex flex-col justify-between">
           <div>
             <div className="mb-6 flex items-center gap-3">
               <div className="grid size-9 place-content-center rounded-xl bg-[#2538EB] text-white shadow-sm">
