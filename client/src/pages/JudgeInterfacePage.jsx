@@ -9,6 +9,8 @@ import SpeedBracketView from '../components/SpeedBracketView'
 import { socketManager } from '../utils/socketManager'
 import { SOCKET_EVENTS, LEGACY_EVENTS } from '../constants/socketEvents'
 import { useAuth } from '../hooks/useAuth'
+import PageHeader from '../components/admin/PageHeader'
+import StatusBadge from '../components/admin/StatusBadge'
 
 function JudgeInterfacePage() {
   const navigate = useNavigate()
@@ -521,33 +523,33 @@ function JudgeInterfacePage() {
     <div className={isFullscreen ? "min-h-screen bg-slate-50" : "space-y-6"}>
       {/* Fullscreen Header */}
       {isFullscreen && (
-        <div className="bg-white border-b border-gray-200 sticky top-0 z-20 shadow-sm">
-          <div className="px-4 sm:px-6 py-3 sm:py-4">
+        <div className="bg-white border-b border-slate-200 sticky top-0 z-20">
+          <div className="px-4 sm:px-6 py-3">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-0">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4">
-                <h2 className="text-xl sm:text-2xl font-bold text-gray-900 flex items-center gap-2">
-                  <Gavel size={24} className="text-blue-600 sm:w-7 sm:h-7" />
-                  <span>Judge Interface</span>
-                </h2>
-                <span className="px-2 sm:px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-semibold">
-                  Fullscreen Mode
-                </span>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+                  <Gavel size={22} className="text-slate-700" />
+                  <span>Panel Penjurian</span>
+                </h1>
+                <StatusBadge tone="accent">Mode Layar Penuh</StatusBadge>
               </div>
-              <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto">
+              <div className="flex items-center gap-2 w-full sm:w-auto">
                 <button
+                  type="button"
                   onClick={toggleFullscreen}
-                  className="flex-1 sm:flex-none px-3 sm:px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors flex items-center justify-center gap-2 text-sm"
-                  title="Exit Fullscreen"
+                  className="flex-1 sm:flex-none min-h-[40px] px-3.5 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors flex items-center justify-center gap-2 text-sm font-medium cursor-pointer"
+                  title="Keluar Mode Layar Penuh"
                 >
-                  <Minimize2 size={18} />
-                  <span className="hidden sm:inline">Exit Fullscreen</span>
+                  <Minimize2 size={16} />
+                  <span>Keluar Layar Penuh</span>
                 </button>
                 <button
+                  type="button"
                   onClick={handleLogout}
-                  className="flex-1 sm:flex-none px-3 sm:px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors flex items-center justify-center gap-2 text-sm"
+                  className="flex-1 sm:flex-none min-h-[40px] px-3.5 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors flex items-center justify-center gap-2 text-sm font-medium cursor-pointer"
                 >
-                  <LogOut size={18} />
-                  <span className="hidden sm:inline">Logout</span>
+                  <LogOut size={16} />
+                  <span>Keluar</span>
                 </button>
               </div>
             </div>
@@ -557,35 +559,32 @@ function JudgeInterfacePage() {
 
       {/* Regular Header (if not fullscreen) */}
       {!isFullscreen && (
-        <div>
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div>
-              <h2 className="text-xl sm:text-2xl font-bold text-gray-900 flex items-center gap-2">
-                <Gavel size={24} className="text-blue-600 sm:w-7 sm:h-7" />
-                Judge Interface
-              </h2>
-              <p className="text-sm sm:text-base text-gray-600 mt-1">Input scores for competitions</p>
-            </div>
+        <PageHeader
+          title="Panel Penjurian"
+          description="Pilih kompetisi Boulder atau Speed untuk memasukkan dan memantau skor juri."
+          actions={
             <button
+              type="button"
               onClick={toggleFullscreen}
-              className="w-full sm:w-auto px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center justify-center gap-2 text-sm sm:text-base"
-              title="Enter Fullscreen Mode"
+              className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white rounded-lg transition-colors text-sm font-semibold cursor-pointer"
+              title="Masuk Mode Layar Penuh"
             >
-              <Maximize2 size={18} />
-              <span className="hidden sm:inline">Fullscreen</span>
+              <Maximize2 size={16} />
+              <span>Mode Layar Penuh</span>
             </button>
-          </div>
-        </div>
+          }
+        />
       )}
 
-      <div className={isFullscreen ? "p-3 sm:p-4 lg:p-6" : ""}>
+      <div className={isFullscreen ? 'p-4 sm:p-6' : ''}>
 
       {/* Competition Selection */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 sm:p-6">
-        <label className="block text-sm font-medium text-gray-700 mb-2">
-          Select Competition
+      <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5">
+        <label htmlFor="judge-competition-select" className="block text-sm font-semibold text-slate-800 mb-2">
+          Pilih Kompetisi
         </label>
         <select
+          id="judge-competition-select"
           value={selectedCompetition ? `${selectedCompetition.type}-${selectedCompetition.id}` : ''}
           onChange={(e) => {
             const value = e.target.value
@@ -601,9 +600,9 @@ function JudgeInterfacePage() {
               setActiveTab('qualification')
             }
           }}
-          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className="w-full min-h-[44px] px-3.5 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#1D4ED8]"
         >
-          <option value="">-- Select Competition --</option>
+          <option value="">-- Pilih kompetisi untuk memulai penilaian --</option>
           {competitions.map((comp) => (
             <option key={`${comp.type}-${comp.id}`} value={`${comp.type}-${comp.id}`}>
               {comp.name} ({comp.type === 'boulder' ? 'Boulder' : 'Speed'})

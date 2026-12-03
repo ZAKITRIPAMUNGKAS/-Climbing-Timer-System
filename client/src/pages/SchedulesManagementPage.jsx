@@ -1,5 +1,8 @@
 import { useState, useEffect } from 'react'
 import { Calendar, Plus, Edit, Trash2, MapPin, Clock } from 'lucide-react'
+import PageHeader from '../components/admin/PageHeader'
+import StatusBadge from '../components/admin/StatusBadge'
+import EmptyState from '../components/admin/EmptyState'
 
 function SchedulesManagementPage() {
   const [schedules, setSchedules] = useState([])
@@ -109,98 +112,106 @@ function SchedulesManagementPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-2xl font-bold text-gray-900">Manage Schedules</h2>
-          <p className="text-gray-600 mt-1">Create and manage competition schedules</p>
-        </div>
-        <button
-          onClick={() => {
-            setEditingSchedule(null)
-            setFormData({ date: '', title: '', location: '', time: '', status: 'upcoming', category: '', description: '' })
-            setShowModal(true)
-          }}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-        >
-          <Plus size={20} />
-          Add Schedule
-        </button>
-      </div>
+      <PageHeader
+        title="Kelola Jadwal"
+        description="Atur jadwal babak kualifikasi, semifinal, dan final kejuaraan."
+        actions={
+          <button
+            type="button"
+            onClick={() => {
+              setEditingSchedule(null)
+              setFormData({ date: '', title: '', location: '', time: '', status: 'upcoming', category: '', description: '' })
+              setShowModal(true)
+            }}
+            className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white rounded-lg transition-colors text-sm font-semibold cursor-pointer"
+          >
+            <Plus size={17} />
+            <span>Tambah Jadwal</span>
+          </button>
+        }
+      />
 
       {/* Schedules List */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200">
-        <div className="p-6 border-b border-gray-200">
-          <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-            <Calendar size={20} className="text-blue-600" />
-            Competition Schedules
-          </h3>
-        </div>
-        <div className="p-6">
-          {schedules.length === 0 ? (
-            <div className="text-center py-12">
-              <Calendar className="mx-auto mb-4 text-gray-400" size={48} />
-              <p className="text-gray-500">No schedules found</p>
-              <p className="text-sm text-gray-400 mt-2">Add schedules to manage competition timeline</p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {schedules.map((schedule) => (
-                <div key={schedule.id} className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow">
-                  <div className="flex items-start justify-between mb-3">
-                    <div className="flex-1">
-                      <h4 className="font-semibold text-gray-900 mb-1">{schedule.title}</h4>
-                      <div className="flex items-center gap-2 text-sm text-gray-600 mb-1">
-                        <Calendar size={14} />
-                        <span>{schedule.date}</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-sm text-gray-600 mb-1">
-                        <Clock size={14} />
-                        <span>{schedule.time}</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-sm text-gray-600">
-                        <MapPin size={14} />
-                        <span>{schedule.location}</span>
-                      </div>
-                    </div>
-                    <div className={`px-2 py-1 rounded-full text-xs font-semibold ${
-                      schedule.status === 'upcoming' 
-                        ? 'bg-green-100 text-green-700' 
-                        : 'bg-gray-100 text-gray-600'
-                    }`}>
-                      {schedule.status}
-                    </div>
+      {schedules.length === 0 ? (
+        <EmptyState
+          icon={Calendar}
+          title="Belum ada jadwal"
+          description="Tambahkan jadwal perlombaan untuk menampilkan lini masa kejuaraan."
+        />
+      ) : (
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+            <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
+              <Calendar size={18} className="text-slate-600" />
+              <span>Daftar Jadwal Kejuaraan</span>
+            </h2>
+            <span className="text-xs font-medium text-slate-500 admin-num">{schedules.length} jadwal</span>
+          </div>
+
+          <div className="divide-y divide-slate-200">
+            {schedules.map((schedule) => (
+              <div
+                key={schedule.id}
+                className="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors"
+              >
+                <div className="min-w-0 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-semibold text-slate-900">{schedule.title}</h3>
+                    <StatusBadge tone={schedule.status === 'upcoming' ? 'success' : 'neutral'}>
+                      {schedule.status === 'upcoming' ? 'Akan datang' : 'Lewat'}
+                    </StatusBadge>
+                    {schedule.category && (
+                      <StatusBadge tone="accent">{schedule.category}</StatusBadge>
+                    )}
                   </div>
-                  <div className="mb-3">
-                    <span className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs font-semibold">
-                      {schedule.category}
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 admin-num">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Calendar size={13} className="text-slate-400" />
+                      {schedule.date}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Clock size={13} className="text-slate-400" />
+                      {schedule.time}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <MapPin size={13} className="text-slate-400" />
+                      {schedule.location}
                     </span>
                   </div>
+
                   {schedule.description && (
-                    <p className="text-sm text-gray-600 mb-3 line-clamp-2">{schedule.description}</p>
+                    <p className="text-xs text-slate-600 line-clamp-1 max-w-3xl">
+                      {schedule.description}
+                    </p>
                   )}
-                  <div className="flex items-center gap-2 mt-4">
-                    <button
-                      onClick={() => handleEdit(schedule)}
-                      className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-blue-50 text-blue-600 rounded hover:bg-blue-100 transition-colors"
-                    >
-                      <Edit size={16} />
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => handleDelete(schedule.id)}
-                      className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-red-50 text-red-600 rounded hover:bg-red-100 transition-colors"
-                    >
-                      <Trash2 size={16} />
-                      Delete
-                    </button>
-                  </div>
                 </div>
-              ))}
-            </div>
-          )}
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleEdit(schedule)}
+                    aria-label={`Edit jadwal ${schedule.title}`}
+                    className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-medium rounded-lg transition-colors cursor-pointer"
+                  >
+                    <Edit size={14} />
+                    <span>Edit</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(schedule.id)}
+                    aria-label={`Hapus jadwal ${schedule.title}`}
+                    className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 bg-white hover:bg-red-50 border border-red-200 text-red-700 text-xs font-medium rounded-lg transition-colors cursor-pointer"
+                  >
+                    <Trash2 size={14} />
+                    <span>Hapus</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Modal */}
       {showModal && (

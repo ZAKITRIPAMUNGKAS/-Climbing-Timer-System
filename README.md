@@ -183,6 +183,84 @@ Semua event dicatat di console server:
 - Check koneksi socket.io (indikator di halaman)
 - Refresh halaman display
 
+## 🚀 Publish / Update ke cPanel (Production)
+
+Panduan update aplikasi di server cPanel (`~/public_html/nodeapp`) tanpa menimpa `.env`, foto di `public/uploads/`, maupun data produksi di `data/`.
+
+> **Catatan:** Folder `public/react-build/` ada di `.gitignore`, sehingga `git pull` / `git reset` hanya memperbarui backend (`server.js`, `server/`, dll.) dan source `client/src/`. Hasil build React tetap harus di-upload atau di-build terpisah.
+
+### 1. Di Lokal (Windows)
+Push kode terbaru ke GitHub dan bungkus `public/react-build/` menjadi zip yang kompatibel dengan Linux (pakai forward slash `/`, jangan pakai `Compress-Archive` PowerShell karena memakai backslash `\`):
+
+```powershell
+# 1. Push perubahan kode ke GitHub
+git add .
+git commit -m "chore: update production"
+git push origin main
+
+# 2. Build React terbaru
+npm run build
+
+# 3. Buat react-build-cpanel.zip (kompatibel Linux unzip)
+python -c "
+import os, zipfile
+src = r'public\react-build'
+dst = r'react-build-cpanel.zip'
+with zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED) as zf:
+    for root, dirs, files in os.walk(src):
+        dirs[:] = [d for d in dirs if d != 'uploads']
+        for f in files:
+            if f == 'react-build.zip': continue
+            full = os.path.join(root, f)
+            rel = os.path.relpath(full, os.path.dirname(src)).replace(os.sep, '/')
+            zf.write(full, 'public/' + rel)
+print('Siap:', dst)
+"
+```
+
+### 2. Update Backend di Server cPanel (SSH)
+```bash
+cd ~/public_html/nodeapp
+
+# 1. Backup data produksi & pastikan .env ada
+cp -r data ~/backup-data-$(date +%F)
+ls -la .env
+
+# 2. Abaikan perbedaan permission file di Linux & samakan kode dengan origin/main
+git config core.fileMode false
+git fetch origin
+git reset --hard origin/main
+
+# 3. Kembalikan data produksi dari backup
+cp -r ~/backup-data-$(date +%F)/* data/
+
+# 4. Aktifkan Node.js environment cPanel & install dependency backend
+source ~/nodevenv/public_html/nodeapp/*/bin/activate
+npm install --omit=dev
+```
+
+> **Catatan:** Abaikan warning `EBADENGINE` dari `@supabase/supabase-js` jika server memakai Node.js 20. Selama `DATABASE_URL` dan `SUPABASE_URL` tidak diisi di `.env` cPanel, backend otomatis memakai **MySQL** dan **Socket.IO** lokal cPanel.
+
+### 3. Update Frontend (`public/react-build/`)
+1. Upload `react-build-cpanel.zip` ke `~/public_html/nodeapp` melalui **cPanel → File Manager**.
+2. Ekstrak via SSH:
+```bash
+cd ~/public_html/nodeapp
+rm -rf public/react-build
+unzip -o react-build-cpanel.zip
+rm -f react-build-cpanel.zip
+ls -la public/react-build/index.html
+```
+
+### 4. Restart & Verifikasi
+```bash
+cd ~/public_html/nodeapp
+mkdir -p tmp && touch tmp/restart.txt
+tail -n 30 stderr.log
+```
+1. Klik **Restart** di **cPanel → Setup Node.js App**.
+2. Buka website (`https://fptikaranganyar.my.id`) dengan **Hard Refresh (`Ctrl + Shift + R`)** atau tab **Incognito**.
+
 ## 📄 License
 
 ISC

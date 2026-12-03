@@ -1,9 +1,13 @@
-import { useState, useEffect } from 'react'
-import { UserCog, Plus, Edit, Trash2, Shield, User } from 'lucide-react'
+import { useState, useEffect, useCallback } from 'react'
+import { UserCog, Plus, Edit, Trash2, Shield, User, RefreshCw } from 'lucide-react'
+import PageHeader from '../components/admin/PageHeader'
+import StatusBadge from '../components/admin/StatusBadge'
+import EmptyState from '../components/admin/EmptyState'
 
 function UsersManagementPage() {
   const [users, setUsers] = useState([])
   const [loading, setLoading] = useState(true)
+  const [fetchError, setFetchError] = useState('')
   const [showModal, setShowModal] = useState(false)
   const [editingUser, setEditingUser] = useState(null)
   const [formData, setFormData] = useState({
@@ -12,27 +16,30 @@ function UsersManagementPage() {
     role: 'judge'
   })
 
-  useEffect(() => {
-    fetchUsers()
-  }, [])
-
-  const fetchUsers = async () => {
+  const fetchUsers = useCallback(async () => {
+    setLoading(true)
+    setFetchError('')
     try {
       const response = await fetch('/api/users', {
         credentials: 'include'
       })
       if (response.ok) {
         const data = await response.json()
-        setUsers(data)
+        setUsers(Array.isArray(data) ? data : [])
       } else {
-        console.error('Failed to fetch users')
+        setFetchError('Gagal memuat daftar pengguna. Pastikan akun memiliki izin administrator.')
       }
     } catch (error) {
       console.error('Error fetching users:', error)
+      setFetchError('Tidak dapat terhubung ke server saat memuat pengguna.')
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    fetchUsers()
+  }, [fetchUsers])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -90,89 +97,125 @@ function UsersManagementPage() {
     }
   }
 
+  const roleLabelMap = {
+    admin: 'Admin',
+    judge: 'Juri',
+    timer: 'Timer'
+  }
+
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>
+      <div className="space-y-6">
+        <PageHeader
+          title="Manajemen Pengguna"
+          description="Kelola akun operator timer, juri lapangan, dan administrator."
+        />
+        <div className="flex items-center justify-center h-64 rounded-xl border border-slate-200 bg-white">
+          <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-[#1D4ED8]" />
+        </div>
       </div>
     )
   }
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-2xl font-bold text-gray-900">User Management</h2>
-          <p className="text-gray-600 mt-1">Manage judge and timer accounts</p>
-        </div>
-        <button
-          onClick={() => {
-            setEditingUser(null)
-            setFormData({ username: '', password: '', role: 'judge' })
-            setShowModal(true)
-          }}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-        >
-          <Plus size={20} />
-          Add User
-        </button>
-      </div>
+      <PageHeader
+        title="Manajemen Pengguna"
+        description="Kelola akun operator timer, juri lapangan, dan administrator."
+        actions={
+          <button
+            type="button"
+            onClick={() => {
+              setEditingUser(null)
+              setFormData({ username: '', password: '', role: 'judge' })
+              setShowModal(true)
+            }}
+            className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white rounded-lg transition-colors text-sm font-semibold cursor-pointer"
+          >
+            <Plus size={17} />
+            <span>Tambah Pengguna</span>
+          </button>
+        }
+      />
 
-      {/* Users List */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200">
-        <div className="p-6 border-b border-gray-200">
-          <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-            <UserCog size={20} className="text-blue-600" />
-            System Users
-          </h3>
-        </div>
-        <div className="p-6">
-          {users.length === 0 ? (
-            <div className="text-center py-12">
-              <UserCog className="mx-auto mb-4 text-gray-400" size={48} />
-              <p className="text-gray-500">No users found</p>
-              <p className="text-sm text-gray-400 mt-2">Add users to manage judge and timer accounts</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {users.map((user) => (
-                <div key={user.id} className="flex items-center justify-between p-4 border border-gray-200 rounded-lg hover:shadow-md transition-shadow">
-                  <div className="flex items-center gap-4">
-                    <div className={`p-3 rounded-lg ${
-                      user.role === 'admin' ? 'bg-red-100 text-red-600' : 'bg-blue-100 text-blue-600'
-                    }`}>
-                      {user.role === 'admin' ? <Shield size={20} /> : <User size={20} />}
-                    </div>
-                    <div>
-                      <h4 className="font-semibold text-gray-900">{user.username}</h4>
-                      <p className="text-sm text-gray-600 capitalize">{user.role}</p>
-                    </div>
+      {fetchError ? (
+        <EmptyState
+          tone="danger"
+          icon={UserCog}
+          title="Gagal memuat pengguna"
+          description={fetchError}
+          action={
+            <button
+              type="button"
+              onClick={fetchUsers}
+              className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-lg border border-red-300 bg-white text-sm font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
+            >
+              <RefreshCw size={15} />
+              <span>Coba lagi</span>
+            </button>
+          }
+        />
+      ) : users.length === 0 ? (
+        <EmptyState
+          icon={UserCog}
+          title="Belum ada pengguna"
+          description="Tambahkan akun juri, operator timer, atau administrator untuk mengelola sistem."
+        />
+      ) : (
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+            <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
+              <UserCog size={18} className="text-slate-600" />
+              <span>Daftar Akun Sistem</span>
+            </h2>
+            <span className="text-xs font-medium text-slate-500 admin-num">{users.length} akun</span>
+          </div>
+          <div className="divide-y divide-slate-200">
+            {users.map((user) => (
+              <div
+                key={user.id}
+                className="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                    {user.role === 'admin' ? <Shield size={17} /> : <User size={17} />}
                   </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => {
-                        setEditingUser(user)
-                        setFormData({ username: user.username, password: '', role: user.role })
-                        setShowModal(true)
-                      }}
-                      className="px-3 py-2 bg-blue-50 text-blue-600 rounded hover:bg-blue-100 transition-colors"
-                    >
-                      <Edit size={16} />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(user.id)}
-                      className="px-3 py-2 bg-red-50 text-red-600 rounded hover:bg-red-100 transition-colors"
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                  <div className="min-w-0 flex items-center gap-2.5">
+                    <span className="text-sm font-semibold text-slate-900 truncate">{user.username}</span>
+                    <StatusBadge tone={user.role === 'admin' ? 'accent' : 'neutral'}>
+                      {roleLabelMap[user.role] || user.role}
+                    </StatusBadge>
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingUser(user)
+                      setFormData({ username: user.username, password: '', role: user.role })
+                      setShowModal(true)
+                    }}
+                    aria-label={`Edit pengguna ${user.username}`}
+                    className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-medium rounded-lg transition-colors cursor-pointer"
+                  >
+                    <Edit size={14} />
+                    <span>Edit</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(user.id)}
+                    aria-label={`Hapus pengguna ${user.username}`}
+                    className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 bg-white hover:bg-red-50 border border-red-200 text-red-700 text-xs font-medium rounded-lg transition-colors cursor-pointer"
+                  >
+                    <Trash2 size={14} />
+                    <span>Hapus</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Modal */}
       {showModal && (

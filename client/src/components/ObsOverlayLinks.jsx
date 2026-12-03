@@ -1,6 +1,6 @@
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { Monitor, Copy, Check, Sparkles, Radio } from 'lucide-react'
+import { Copy, Check, Radio, ChevronDown, Monitor } from 'lucide-react'
 import ModalDialog from './ModalDialog'
 
 /**
@@ -69,96 +69,86 @@ function ObsOverlayLinks({ lockedEvent = null }) {
   }
 
   return (
-    <div className="space-y-4">
-      {/* Top Bar: Active Event Badge (when locked) + Chroma Key Toggle */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-gray-50 rounded-lg border border-gray-200">
-        {lockedEvent ? (
-          <div className="flex items-center gap-2 text-sm text-gray-700">
-            <Sparkles size={16} className="text-indigo-600 flex-shrink-0" />
-            <span>
-              Event aktif:{' '}
-              <strong className="text-gray-900">{lockedEvent.competition.name}</strong>{' '}
-              <span className="text-xs text-gray-500">(ID #{lockedEvent.competition.id})</span>
-            </span>
+    <div className="space-y-3">
+      {/* URL Row */}
+      <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="text-xs font-medium text-slate-700">
+            {lockedEvent ? (
+              <span>
+                Event aktif: <strong className="text-slate-900">{lockedEvent.competition.name}</strong>{' '}
+                <span className="text-slate-500 admin-num">(ID #{lockedEvent.competition.id})</span>
+              </span>
+            ) : (
+              <span>Master Stage Overlay (Speed, Boulder, Sponsor, Replay &amp; Stinger)</span>
+            )}
           </div>
-        ) : (
-          <div className="flex items-center gap-2 text-xs sm:text-sm text-gray-600">
-            <Sparkles size={16} className="text-indigo-600 flex-shrink-0" />
-            <span>Semua overlay Speed &amp; Boulder kini terpusat di <strong>Master Stage Overlay</strong>.</span>
-          </div>
-        )}
 
-        {/* Chroma Key Toggle */}
-        <label className="inline-flex items-center gap-2 cursor-pointer select-none text-xs font-medium text-gray-700 bg-white px-3 py-2 rounded-lg border border-gray-200 self-start sm:self-auto">
-          <input
-            type="checkbox"
-            checked={chromaKey}
-            onChange={(e) => setChromaKey(e.target.checked)}
-            className="rounded border-gray-300 text-green-600 focus:ring-green-500"
-          />
-          <span>Green Screen (</span>
-          <code className="bg-green-100 text-green-800 px-1 rounded">?chroma=true</code>
-          <span>)</span>
-        </label>
-      </div>
-
-      {/* Master Stage All-in-One Overlay */}
-      <div className="p-4 rounded-xl bg-slate-950 text-white border border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="space-y-1 flex-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-black uppercase tracking-wider">
-              <Radio size={11} />
-              ALL-IN-ONE STAGE
-            </span>
-            <h3 className="text-sm font-bold text-white">
-              Master Stage Overlay (Split-Screen + Sponsor + Replay + Stinger)
-            </h3>
-          </div>
-          <p className="text-xs text-slate-300">
-            Cukup 1 URL di OBS Browser Source, lalu atur event aktif, tampil/sembunyi, split screen, sponsor, dan replay dari Broadcast Control Desk.
-          </p>
+          <label className="inline-flex items-center gap-2 cursor-pointer select-none text-xs font-medium text-slate-700">
+            <input
+              type="checkbox"
+              checked={chromaKey}
+              onChange={(e) => setChromaKey(e.target.checked)}
+              className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+            />
+            <span>Green screen</span>
+            <code className="bg-white border border-slate-200 text-slate-700 px-1.5 py-0.5 rounded text-[11px]">
+              ?chroma=true
+            </code>
+          </label>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 lg:w-[540px]">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
           <input
             type="text"
             readOnly
             value={masterStageUrl}
             aria-label="URL Master Stage Overlay"
             onClick={(e) => e.target.select()}
-            className="flex-1 min-w-0 px-3 py-2 text-xs bg-slate-900 border border-slate-700 rounded-md font-mono text-cyan-300"
+            className="flex-1 min-w-0 min-h-[40px] px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg font-mono text-slate-800"
           />
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleCopyStage}
-              className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 text-white text-xs font-bold rounded-md transition-colors cursor-pointer ${
-                stageCopied ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-cyan-600 hover:bg-cyan-500'
+              className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                stageCopied
+                  ? 'bg-emerald-700 text-white'
+                  : 'bg-[#1D4ED8] hover:bg-[#1E40AF] text-white'
               }`}
             >
               {stageCopied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-              <span>{stageCopied ? 'Copied' : 'Copy Stage'}</span>
+              <span>{stageCopied ? 'Tersalin' : 'Salin URL'}</span>
             </button>
             <Link
               to="/dashboard/broadcast-control"
-              className="px-3 py-2 bg-red-600 hover:bg-red-500 text-white text-xs font-bold rounded-md transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap"
             >
-              Buka Control Desk
+              <Radio size={14} aria-hidden="true" />
+              <span>Buka Studio</span>
             </Link>
           </div>
         </div>
       </div>
 
-      {/* OBS Usage Instructions */}
-      <div className="p-4 bg-gray-50 rounded-lg border border-gray-200">
-        <h3 className="font-semibold text-gray-900 mb-2 text-sm">Cara Pakai di OBS Studio:</h3>
-        <ol className="text-xs text-gray-600 space-y-1 list-decimal list-inside">
-          <li>Buka OBS Studio lalu tambahkan source baru: <strong>Browser Source</strong></li>
-          <li>Klik <strong>Copy Stage</strong> pada link Master Stage Overlay di atas lalu tempel ke kolom URL</li>
-          <li>Atur Width: <code className="bg-gray-200 px-1 rounded">1920</code>, Height: <code className="bg-gray-200 px-1 rounded">1080</code></li>
-          <li>Centang <em>Shutdown source when not visible</em> dan <em>Refresh browser when scene becomes active</em></li>
+      {/* Collapsible OBS Guide */}
+      <details className="group rounded-lg border border-slate-200 bg-white">
+        <summary className="flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold text-slate-700 cursor-pointer list-none select-none hover:bg-slate-50 rounded-lg">
+          <span>Panduan Pengaturan OBS Studio (1920 × 1080)</span>
+          <ChevronDown size={15} className="text-slate-500 transition-transform group-open:rotate-180" />
+        </summary>
+        <ol className="px-3.5 pb-3.5 pt-1 text-xs text-slate-600 space-y-1 list-decimal list-inside border-t border-slate-100">
+          <li>Tambahkan source baru di OBS Studio: <strong>Browser Source</strong>.</li>
+          <li>Klik <strong>Salin URL</strong> di atas lalu tempel ke kolom URL.</li>
+          <li>
+            Atur Width <code className="bg-slate-100 px-1 rounded">1920</code> dan Height{' '}
+            <code className="bg-slate-100 px-1 rounded">1080</code>.
+          </li>
+          <li>
+            Centang <em>Shutdown source when not visible</em> dan <em>Refresh browser when scene becomes active</em>.
+          </li>
         </ol>
-      </div>
+      </details>
     </div>
   )
 }
@@ -173,10 +163,10 @@ export function EventOverlayModal({ isOpen, onClose, event }) {
     <ModalDialog
       isOpen={isOpen}
       onClose={onClose}
-      title={`OBS Overlay Links — ${event.competition.name}`}
-      subtitle={`Atur event #${event.competition.id} (${event.type === 'speed' ? 'Speed Climbing' : 'Boulder'}) lewat Broadcast Control Desk menggunakan 1 URL Master Stage`}
-      icon={<Monitor className="text-indigo-600 flex-shrink-0" size={22} />}
-      maxWidthClass="max-w-5xl"
+      title={`Tautan OBS Overlay — ${event.competition.name}`}
+      subtitle={`Atur event #${event.competition.id} (${event.type === 'speed' ? 'Speed Climbing' : 'Boulder'}) lewat Studio Siaran menggunakan 1 URL Master Stage`}
+      icon={<Monitor className="text-slate-700 shrink-0" size={20} />}
+      maxWidthClass="max-w-4xl"
       labelledBy="event-overlay-modal-title"
     >
       <ObsOverlayLinks lockedEvent={event} />

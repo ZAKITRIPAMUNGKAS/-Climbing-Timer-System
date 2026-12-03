@@ -1,8 +1,10 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Link } from 'react-router-dom'
-import { Trophy, Users, Calendar, TrendingUp, Monitor, Radio, ArrowRight, Server } from 'lucide-react'
+import { Trophy, Award, Calendar, Activity, Monitor, Radio, ArrowRight, Server, Gavel, RefreshCw } from 'lucide-react'
 import ObsOverlayLinks from '../components/ObsOverlayLinks'
 import LocalServerModal from '../components/LocalServerModal'
+import PageHeader from '../components/admin/PageHeader'
+import StatusBadge from '../components/admin/StatusBadge'
 
 function DashboardPage() {
   const [stats, setStats] = useState({
@@ -12,118 +14,139 @@ function DashboardPage() {
     schedules: 0
   })
   const [loading, setLoading] = useState(true)
+  const [fetchError, setFetchError] = useState('')
   const [localServerOpen, setLocalServerOpen] = useState(false)
 
-  useEffect(() => {
-    const fetchStats = async () => {
-      try {
-        const [competitionsRes, athletesRes, schedulesRes] = await Promise.all([
-          fetch('/api/competitions'),
-          fetch('/api/athletes'),
-          fetch('/api/schedules')
-        ])
+  const fetchStats = useCallback(async () => {
+    setLoading(true)
+    setFetchError('')
+    try {
+      const [competitionsRes, athletesRes, schedulesRes] = await Promise.all([
+        fetch('/api/competitions'),
+        fetch('/api/athletes'),
+        fetch('/api/schedules')
+      ])
 
-        const competitions = await competitionsRes.json()
-        const athletes = await athletesRes.json()
-        const schedules = await schedulesRes.json()
-
-        setStats({
-          competitions: Array.isArray(competitions) ? competitions.length : 0,
-          athletes: Array.isArray(athletes) ? athletes.length : 0,
-          activeCompetitions: Array.isArray(competitions)
-            ? competitions.filter((c) => c.status === 'active').length
-            : 0,
-          schedules: Array.isArray(schedules) ? schedules.length : 0
-        })
-      } catch (error) {
-        console.error('Error fetching stats:', error)
-      } finally {
-        setLoading(false)
+      if (!competitionsRes.ok || !athletesRes.ok || !schedulesRes.ok) {
+        throw new Error('Gagal memuat ringkasan data dari server.')
       }
+
+      const [competitions, athletes, schedules] = await Promise.all([
+        competitionsRes.json(),
+        athletesRes.json(),
+        schedulesRes.json()
+      ])
+
+      setStats({
+        competitions: Array.isArray(competitions) ? competitions.length : 0,
+        athletes: Array.isArray(athletes) ? athletes.length : 0,
+        activeCompetitions: Array.isArray(competitions)
+          ? competitions.filter((c) => c.status === 'active').length
+          : 0,
+        schedules: Array.isArray(schedules) ? schedules.length : 0
+      })
+    } catch (error) {
+      console.error('Error fetching stats:', error)
+      setFetchError(error?.message || 'Gagal memuat data ringkasan.')
+    } finally {
+      setLoading(false)
     }
-    fetchStats()
   }, [])
+
+  useEffect(() => {
+    fetchStats()
+  }, [fetchStats])
 
   const statCards = [
     {
-      title: 'Total Competitions',
+      title: 'Kompetisi Boulder',
       value: stats.competitions,
       icon: Trophy,
-      iconBg: 'bg-blue-50 text-blue-600 ring-1 ring-blue-100',
-      borderHover: 'hover:border-blue-300',
       link: '/dashboard/competitions'
     },
     {
-      title: 'Active Competitions',
+      title: 'Boulder Aktif',
       value: stats.activeCompetitions,
-      icon: TrendingUp,
-      iconBg: 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100',
-      borderHover: 'hover:border-emerald-300',
+      icon: Activity,
+      badge: stats.activeCompetitions > 0 ? <StatusBadge tone="success">Aktif</StatusBadge> : null,
       link: '/dashboard/competitions'
     },
     {
-      title: 'Total Athletes',
+      title: 'Direktori Atlet',
       value: stats.athletes,
-      icon: Users,
-      iconBg: 'bg-violet-50 text-violet-600 ring-1 ring-violet-100',
-      borderHover: 'hover:border-violet-300',
+      icon: Award,
       link: '/dashboard/athletes'
     },
     {
-      title: 'Schedules',
+      title: 'Jadwal Lomba',
       value: stats.schedules,
       icon: Calendar,
-      iconBg: 'bg-amber-50 text-amber-600 ring-1 ring-amber-100',
-      borderHover: 'hover:border-amber-300',
       link: '/dashboard/schedules'
     }
   ]
 
   const quickActions = [
     {
-      title: 'Broadcast Control',
-      subtitle: 'Kendalikan stage & OBS live',
+      title: 'Buka Studio Siaran',
+      subtitle: 'Kendalikan stage & OBS overlay',
       icon: Radio,
-      iconClass: 'bg-red-50 text-red-600',
-      hoverClass: 'hover:border-red-300 hover:bg-red-50/40',
+      primary: true,
       to: '/dashboard/broadcast-control'
     },
     {
-      title: 'Manage Competitions',
-      subtitle: 'Buat & kelola lomba Boulder/Speed',
+      title: 'Kelola Kompetisi',
+      subtitle: 'Atur lomba Boulder & Speed',
       icon: Trophy,
-      iconClass: 'bg-blue-50 text-blue-600',
-      hoverClass: 'hover:border-blue-300 hover:bg-blue-50/40',
       to: '/dashboard/competitions'
     },
     {
-      title: 'Manage Athletes',
-      subtitle: 'Tambah atau unggah data atlet',
-      icon: Users,
-      iconClass: 'bg-violet-50 text-violet-600',
-      hoverClass: 'hover:border-violet-300 hover:bg-violet-50/40',
-      to: '/dashboard/athletes'
+      title: 'Panel Penjurian',
+      subtitle: 'Input skor langsung oleh juri',
+      icon: Gavel,
+      to: '/dashboard/judge-interface'
     },
     {
-      title: 'Judge Interface',
-      subtitle: 'Input skor langsung oleh juri',
-      icon: TrendingUp,
-      iconClass: 'bg-emerald-50 text-emerald-600',
-      hoverClass: 'hover:border-emerald-300 hover:bg-emerald-50/40',
-      to: '/dashboard/judge-interface'
+      title: 'Direktori Atlet',
+      subtitle: 'Tambah atau impor data atlet',
+      icon: Award,
+      to: '/dashboard/athletes'
     }
   ]
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-blue-600" />
-      </div>
-    )
-  }
-
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
+      <PageHeader
+        title="Dasbor"
+        description="Ringkasan aktivitas kompetisi, direktori atlet, dan jadwal FPTI Karanganyar."
+        actions={
+          <button
+            type="button"
+            onClick={() => setLocalServerOpen(true)}
+            className="inline-flex items-center gap-2 min-h-[40px] rounded-lg border border-slate-300 bg-white hover:bg-slate-50 px-3.5 py-2 text-sm font-medium text-slate-700 cursor-pointer transition-colors"
+          >
+            <Server size={16} className="text-slate-500" />
+            <span>Mode Server Lokal</span>
+          </button>
+        }
+      />
+
+      {fetchError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+        >
+          <span>{fetchError}</span>
+          <button
+            type="button"
+            onClick={fetchStats}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
+          >
+            <RefreshCw size={13} />
+            Coba lagi
+          </button>
+        </div>
+      )}
+
       {/* KPI Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {statCards.map((card) => {
@@ -132,17 +155,20 @@ function DashboardPage() {
             <Link
               key={card.title}
               to={card.link}
-              className={`group bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200/90 ${card.borderHover} hover:shadow-md transition-all`}
+              className="group bg-white rounded-xl p-5 border border-slate-200 hover:border-slate-300 transition-colors"
             >
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-slate-500 truncate">{card.title}</p>
-                  <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1 tabular-nums">
-                    {card.value}
+                  <div className="flex items-center gap-2">
+                    <p className="text-xs font-medium text-slate-600 truncate">{card.title}</p>
+                    {card.badge}
+                  </div>
+                  <p className="text-2xl font-bold text-slate-900 mt-2 admin-num">
+                    {loading ? '—' : card.value}
                   </p>
                 </div>
-                <div className={`w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-105 ${card.iconBg}`}>
-                  <Icon size={21} />
+                <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 group-hover:bg-blue-50 group-hover:text-blue-700 transition-colors">
+                  <Icon size={19} />
                 </div>
               </div>
             </Link>
@@ -151,59 +177,65 @@ function DashboardPage() {
       </div>
 
       {/* Quick Actions */}
-      <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/90">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
-          <h2 className="text-base sm:text-lg font-bold text-slate-900">Quick Actions</h2>
-          <button
-            type="button"
-            onClick={() => setLocalServerOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 text-xs font-bold text-[#2538EB] cursor-pointer transition-colors"
-          >
-            <Server size={14} /> Mode Server Lokal (Anti-Lag)
-          </button>
+      <section className="bg-white rounded-xl p-5 border border-slate-200">
+        <div className="mb-4">
+          <h2 className="text-base font-semibold text-slate-900">Akses Cepat</h2>
+          <p className="text-xs text-slate-600 mt-0.5">
+            Navigasi langsung ke modul operasional yang paling sering digunakan.
+          </p>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-3.5">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
           {quickActions.map((action) => {
             const Icon = action.icon
             return (
               <Link
                 key={action.title}
                 to={action.to}
-                className={`group flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200 transition-all ${action.hoverClass}`}
+                className={`group flex items-center justify-between gap-3 p-3.5 rounded-lg border transition-colors ${
+                  action.primary
+                    ? 'border-blue-200 bg-blue-50/50 hover:bg-blue-50 hover:border-blue-300'
+                    : 'border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300'
+                }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${action.iconClass}`}>
-                    <Icon size={19} />
+                  <div
+                    className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                      action.primary
+                        ? 'bg-[#1D4ED8] text-white'
+                        : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    <Icon size={18} />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-sm font-bold text-slate-900 truncate">{action.title}</div>
-                    <div className="text-xs text-slate-500 truncate">{action.subtitle}</div>
+                    <div className="text-sm font-semibold text-slate-900 truncate">
+                      {action.title}
+                    </div>
+                    <div className="text-xs text-slate-600 truncate">{action.subtitle}</div>
                   </div>
                 </div>
                 <ArrowRight
                   size={15}
-                  className="text-slate-400 group-hover:text-slate-700 group-hover:translate-x-0.5 transition-all flex-shrink-0"
+                  className="text-slate-400 group-hover:text-slate-700 transition-colors shrink-0"
                 />
               </Link>
             )
           })}
         </div>
-      </div>
+      </section>
 
       {/* OBS Overlay Links Section */}
-      <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/90">
-        <div className="flex items-center gap-2.5 mb-1.5">
-          <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0">
-            <Monitor size={18} />
-          </div>
-          <h2 className="text-base sm:text-lg font-bold text-slate-900">OBS Overlay Links</h2>
+      <section className="bg-white rounded-xl p-5 border border-slate-200">
+        <div className="flex items-center gap-2.5 mb-1">
+          <Monitor size={18} className="text-slate-600 shrink-0" />
+          <h2 className="text-base font-semibold text-slate-900">Tautan OBS Overlay</h2>
         </div>
-        <p className="text-xs sm:text-sm text-slate-500 mb-4">
-          Salin URL Master Stage Overlay di bawah ini untuk OBS Browser Source, lalu kendalikan seluruh tampilan siaran dari Broadcast Control Desk.
+        <p className="text-xs text-slate-600 mb-4">
+          Gunakan URL Master Stage Overlay untuk OBS Browser Source dan kendalikan tampilannya dari Studio Siaran.
         </p>
 
         <ObsOverlayLinks />
-      </div>
+      </section>
 
       <LocalServerModal open={localServerOpen} onClose={() => setLocalServerOpen(false)} />
     </div>

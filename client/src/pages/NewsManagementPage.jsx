@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Plus, Upload, Search, Edit, Trash2, AlertCircle, CheckCircle2, X, Calendar, Tag } from 'lucide-react'
+import PageHeader from '../components/admin/PageHeader'
+import StatusBadge from '../components/admin/StatusBadge'
 import ReactQuill from 'react-quill'
 import DOMPurify from 'dompurify'
 import Swal from 'sweetalert2'
@@ -395,152 +397,167 @@ function NewsManagementPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>
+      <div className="space-y-6">
+        <PageHeader
+          title="Kelola Berita"
+          description="Publikasikan berita terbaru, pengumuman resmi, dan liputan kegiatan."
+        />
+        <div className="flex items-center justify-center h-64 rounded-xl border border-slate-200 bg-white">
+          <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-[#1D4ED8]" />
+        </div>
       </div>
     )
   }
 
   return (
     <div className="space-y-6">
-      {/* Header Actions */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-gray-900">Manage Berita</h2>
-          <p className="text-sm text-gray-600 mt-1">Kelola berita dan artikel</p>
-        </div>
-        <div className="flex gap-3">
+      <PageHeader
+        title="Kelola Berita"
+        description="Publikasikan berita terbaru, pengumuman resmi, dan liputan kegiatan."
+        actions={
           <button
+            type="button"
             onClick={handleAdd}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors shadow-sm font-semibold"
+            className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white rounded-lg transition-colors text-sm font-semibold cursor-pointer"
           >
-            <Plus size={18} />
+            <Plus size={17} />
             <span>Tambah Berita</span>
           </button>
-        </div>
-      </div>
+        }
+      />
 
       {/* Message Alert */}
       {message.text && (
-        <div className={`flex items-center gap-2 p-4 rounded-lg ${
-          message.type === 'success' 
-            ? 'bg-green-50 text-green-700 border border-green-200' 
-            : 'bg-red-50 text-red-700 border border-red-200'
-        }`}>
-          {message.type === 'success' ? <CheckCircle2 size={20} /> : <AlertCircle size={20} />}
+        <div
+          role="status"
+          className={`flex items-center gap-2.5 p-3.5 rounded-xl border text-sm ${
+            message.type === 'success'
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+              : 'bg-red-50 text-red-800 border-red-200'
+          }`}
+        >
+          {message.type === 'success' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
           <span>{message.text}</span>
           <button
+            type="button"
             onClick={() => setMessage({ type: '', text: '' })}
-            className="ml-auto text-gray-400 hover:text-gray-600"
+            aria-label="Tutup pesan"
+            className="ml-auto text-slate-500 hover:text-slate-700 cursor-pointer"
           >
-            ×
+            <X size={16} />
           </button>
         </div>
       )}
 
-      {/* Search Bar */}
-      <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-200">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={20} />
-          <input
-            type="text"
-            placeholder="Cari berita berdasarkan judul, kategori, atau deskripsi..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-          />
+      {/* Unified Toolbar + News Table */}
+      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="relative flex-1 max-w-md">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
+            <input
+              type="text"
+              aria-label="Cari berita"
+              placeholder="Cari judul, kategori, atau ringkasan..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full min-h-[40px] pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#1D4ED8]"
+            />
+          </div>
+          <div className="text-xs font-medium text-slate-600 admin-num">
+            Menampilkan {filteredNews.length} dari {news.length} berita
+          </div>
         </div>
-        <div className="mt-2 text-sm text-gray-500">
-          Menampilkan {filteredNews.length} dari {news.length} berita
-        </div>
-      </div>
 
-      {/* News Table */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="bg-gray-50 border-b border-gray-200">
+          <table className="w-full table-fixed min-w-[680px]">
+            <thead className="bg-slate-50 border-b border-slate-200">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Gambar</th>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Judul</th>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Kategori</th>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Tanggal</th>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Deskripsi</th>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Actions</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider w-[52%]">
+                  Berita
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider w-[16%]">
+                  Kategori
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider w-[16%]">
+                  Tanggal
+                </th>
+                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-600 uppercase tracking-wider w-[16%]">
+                  Tindakan
+                </th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
+            <tbody className="bg-white divide-y divide-slate-200">
               {filteredNews.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="px-6 py-12 text-center text-gray-500">
-                    {searchQuery ? 'Tidak ada berita yang sesuai dengan pencarian' : 'Belum ada data berita'}
+                  <td colSpan="4" className="px-6 py-12 text-center text-sm text-slate-500">
+                    {searchQuery ? 'Tidak ada berita yang sesuai dengan pencarian.' : 'Belum ada data berita.'}
                   </td>
                 </tr>
               ) : (
-                filteredNews.map((article) => (
-                  <tr key={article.id} className="hover:bg-gray-50 transition-colors">
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      {article.image ? (
-                        <img
-                          src={`${window.location.origin}${article.image}`}
-                          alt={article.title}
-                          className="w-16 h-16 object-cover rounded-lg"
-                          onError={(e) => {
-                            e.target.src = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2264%22 height=%2264%22%3E%3Crect fill=%22%23E11D23%22 width=%2264%22 height=%2264%22/%3E%3Ctext fill=%22%23FFFFFF%22 font-family=%22Arial%22 font-size=%2210%22 x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 dominant-baseline=%22middle%22%3ENo Image%3C/text%3E%3C/svg%3E'
-                          }}
-                        />
-                      ) : (
-                        <div className="w-16 h-16 bg-gray-200 rounded-lg flex items-center justify-center">
-                          <span className="text-xs text-gray-400">No Image</span>
+                filteredNews.map((article) => {
+                  const excerpt = stripHtmlTags(article.description) || '-'
+                  return (
+                    <tr key={article.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          {article.image ? (
+                            <img
+                              src={`${window.location.origin}${article.image}`}
+                              alt={article.title}
+                              className="w-12 h-12 object-cover rounded-lg border border-slate-200 shrink-0"
+                              onError={(e) => {
+                                e.target.src = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2248%22 height=%2248%22%3E%3Crect fill=%22%23E2E8F0%22 width=%2248%22 height=%2248%22/%3E%3Ctext fill=%22%2364748B%22 font-family=%22Arial%22 font-size=%229%22 x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 dominant-baseline=%22middle%22%3ENo Img%3C/text%3E%3C/svg%3E'
+                              }}
+                            />
+                          ) : (
+                            <div className="w-12 h-12 bg-slate-100 border border-slate-200 rounded-lg flex items-center justify-center shrink-0">
+                              <span className="text-[10px] font-medium text-slate-400">No Img</span>
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-slate-900 truncate">
+                              {article.title}
+                            </div>
+                            <div className="text-xs text-slate-600 truncate mt-0.5" title={excerpt}>
+                              {excerpt}
+                            </div>
+                          </div>
                         </div>
-                      )}
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="text-sm font-semibold text-gray-900 max-w-xs truncate">{article.title}</div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                        article.color === 'crimson' ? 'bg-red-100 text-red-800' :
-                        article.color === 'blue' ? 'bg-blue-100 text-blue-800' :
-                        article.color === 'green' ? 'bg-green-100 text-green-800' :
-                        article.color === 'yellow' ? 'bg-yellow-100 text-yellow-800' :
-                        article.color === 'purple' ? 'bg-purple-100 text-purple-800' :
-                        article.color === 'orange' ? 'bg-orange-100 text-orange-800' :
-                        'bg-gray-100 text-gray-800'
-                      }`}>
-                        {article.category}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                      <div className="flex items-center gap-1">
-                        <Calendar size={14} />
-                        {article.date}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 text-sm text-gray-600 max-w-md">
-                      <div className="truncate" title={stripHtmlTags(article.description)}>
-                        {stripHtmlTags(article.description) || '-'}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm">
-                      <div className="flex items-center gap-2">
-                        <button 
-                          onClick={() => handleEdit(article)}
-                          className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                          title="Edit Berita"
-                        >
-                          <Edit size={16} />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(article.id)}
-                          className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <StatusBadge tone="neutral">{article.category || 'Umum'}</StatusBadge>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-600 admin-num">
+                        <div className="inline-flex items-center gap-1.5">
+                          <Calendar size={13} className="text-slate-400 shrink-0" />
+                          <span>{article.date}</span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-right">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleEdit(article)}
+                            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors cursor-pointer"
+                            aria-label={`Edit berita ${article.title}`}
+                          >
+                            <Edit size={14} />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(article.id)}
+                            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 text-xs font-medium text-red-700 bg-white hover:bg-red-50 border border-red-200 rounded-lg transition-colors cursor-pointer"
+                            aria-label={`Hapus berita ${article.title}`}
+                          >
+                            <Trash2 size={14} />
+                            <span>Hapus</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })
               )}
             </tbody>
           </table>

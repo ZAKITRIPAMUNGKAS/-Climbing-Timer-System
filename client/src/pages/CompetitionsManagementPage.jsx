@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react'
-import { Trophy, Plus, Edit, Trash2, CheckCircle, XCircle, Calendar, Upload, Users, Zap, Monitor } from 'lucide-react'
+import { Trophy, Plus, Edit, Trash2, Calendar, Upload, Users, Zap, Monitor } from 'lucide-react'
 import ClimbersUploadModal from '../components/ClimbersUploadModal'
 import { EventOverlayModal } from '../components/ObsOverlayLinks'
+import PageHeader from '../components/admin/PageHeader'
+import StatusBadge from '../components/admin/StatusBadge'
 
 function CompetitionsManagementPage() {
   const [competitions, setCompetitions] = useState([])
@@ -278,219 +280,249 @@ function CompetitionsManagementPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>
+      <div className="space-y-6">
+        <PageHeader
+          title="Kelola Kompetisi"
+          description="Atur daftar kejuaraan Boulder dan Speed beserta status perlombaan."
+        />
+        <div className="flex items-center justify-center h-64 rounded-xl border border-slate-200 bg-white">
+          <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-[#1D4ED8]" />
+        </div>
       </div>
     )
   }
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-gray-900">Manage Competitions</h2>
-          <p className="text-xs sm:text-sm text-gray-600 mt-1">Create and manage competitions</p>
-        </div>
-        <button
-          onClick={() => {
-            setEditingCompetition(null)
-            setFormData({ name: '', total_boulders: 4, status: 'active', type: 'boulder', location: '', event_date: '', round: 'qualification' })
-            setShowModal(true)
-          }}
-          className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm sm:text-base"
-        >
-          <Plus size={18} />
-          <span>Add Competition</span>
-        </button>
-      </div>
+      <PageHeader
+        title="Kelola Kompetisi"
+        description="Atur daftar kejuaraan Boulder dan Speed beserta status dan babak perlombaan."
+        actions={
+          <button
+            type="button"
+            onClick={() => {
+              setEditingCompetition(null)
+              setFormData({ name: '', total_boulders: 4, status: 'active', type: 'boulder', location: '', event_date: '', round: 'qualification' })
+              setShowModal(true)
+            }}
+            className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white rounded-lg transition-colors text-sm font-semibold cursor-pointer"
+          >
+            <Plus size={17} />
+            <span>Tambah Kompetisi</span>
+          </button>
+        }
+      />
 
       {/* Boulder Competitions */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200">
-        <div className="p-6 border-b border-gray-200">
-          <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-            <Trophy size={20} className="text-blue-600" />
-            Boulder Competitions
-          </h3>
+      <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
+            <Trophy size={18} className="text-slate-600" />
+            <span>Kompetisi Boulder</span>
+          </h2>
+          <span className="text-xs font-medium text-slate-500 admin-num">
+            {competitions.length} event
+          </span>
         </div>
-        <div className="p-6">
-          {competitions.length === 0 ? (
-            <p className="text-gray-500 text-center py-8">No competitions found</p>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {competitions.map((comp) => (
-                <div key={comp.id} className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow">
-                  <div className="flex items-start justify-between mb-3">
-                    <div className="flex-1">
-                      <h4 className="font-semibold text-gray-900 mb-1">{comp.name}</h4>
-                      <p className="text-sm text-gray-600">Boulders: {comp.total_boulders}</p>
+
+        {competitions.length === 0 ? (
+          <p className="text-sm text-slate-500 text-center py-10">Belum ada kompetisi Boulder.</p>
+        ) : (
+          <div className="divide-y divide-slate-200">
+            {competitions.map((comp) => {
+              const roundLabel =
+                comp.round === 'qualification'
+                  ? 'Kualifikasi'
+                  : comp.round === 'semifinal'
+                    ? 'Semifinal'
+                    : comp.round === 'final'
+                      ? 'Final'
+                      : comp.round
+              return (
+                <div
+                  key={comp.id}
+                  className="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/60 transition-colors"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm font-semibold text-slate-900 truncate">{comp.name}</h3>
+                      <StatusBadge tone={comp.status === 'active' ? 'success' : 'neutral'}>
+                        {comp.status === 'active' ? 'Aktif' : comp.status}
+                      </StatusBadge>
+                      {roundLabel && <StatusBadge tone="accent">{roundLabel}</StatusBadge>}
                     </div>
-                    <div className={`px-2 py-1 rounded-full text-xs font-semibold ${
-                      comp.status === 'active' 
-                        ? 'bg-green-100 text-green-700' 
-                        : 'bg-gray-100 text-gray-600'
-                    }`}>
-                      {comp.status}
-                    </div>
+                    <p className="text-xs text-slate-600 admin-num">
+                      {comp.total_boulders} jalur boulder
+                    </p>
                   </div>
-                  <div className="flex flex-col gap-2 mt-4">
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {comp.round === 'qualification' && (
+                      <button
+                        type="button"
+                        onClick={() => handleGenerateFinal(comp.id)}
+                        disabled={generatingFinal[comp.id]}
+                        className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                      >
+                        <Zap size={14} />
+                        <span>{generatingFinal[comp.id] ? 'Memproses...' : 'Buat Final (Top 8 + Ties)'}</span>
+                      </button>
+                    )}
                     <button
+                      type="button"
                       onClick={() => {
                         setUploadCompetition({ id: comp.id, type: 'boulder', name: comp.name })
                         setShowUploadModal(true)
                       }}
-                      className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-green-50 text-green-600 rounded hover:bg-green-100 transition-colors"
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-medium rounded-lg transition-colors cursor-pointer"
                     >
-                      <Upload size={16} />
-                      Upload Peserta
+                      <Upload size={14} />
+                      <span>Unggah Peserta</span>
                     </button>
                     <a
                       href={`/dashboard/competitions/${comp.id}/climbers-photos`}
-                      className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-purple-50 text-purple-600 rounded hover:bg-purple-100 transition-colors"
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-medium rounded-lg transition-colors"
                     >
-                      <Users size={16} />
-                      Upload Foto
+                      <Users size={14} />
+                      <span>Foto</span>
                     </a>
                     <button
                       type="button"
                       onClick={() => setOverlayEvent({ type: 'boulder', competition: comp })}
-                      className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-indigo-50 text-indigo-600 rounded hover:bg-indigo-100 transition-colors"
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-medium rounded-lg transition-colors cursor-pointer"
                     >
-                      <Monitor size={16} />
-                      OBS Overlay Links
-                    </button>
-                    {/* Generate Final button - only show for qualification rounds */}
-                    {comp.round === 'qualification' && (
-                      <button
-                        onClick={() => handleGenerateFinal(comp.id)}
-                        disabled={generatingFinal[comp.id]}
-                        className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-orange-50 text-orange-600 rounded hover:bg-orange-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        <Zap size={16} />
-                        {generatingFinal[comp.id] ? 'Generating...' : 'Generate Final (Top 8 + Ties)'}
-                      </button>
-                    )}
-                    {comp.round && (
-                      <div className="text-xs text-gray-500 text-center py-1">
-                        Round: {comp.round === 'qualification' ? 'Kualifikasi' : comp.round === 'semifinal' ? 'Semifinal' : comp.round === 'final' ? 'Final' : comp.round}
-                      </div>
-                    )}
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => handleEdit(comp, 'boulder')}
-                        className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-blue-50 text-blue-600 rounded hover:bg-blue-100 transition-colors"
-                      >
-                        <Edit size={16} />
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => handleDelete(comp.id, 'boulder')}
-                        className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-red-50 text-red-600 rounded hover:bg-red-100 transition-colors"
-                      >
-                        <Trash2 size={16} />
-                        Delete
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Speed Competitions */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200">
-        <div className="p-6 border-b border-gray-200">
-          <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-            <Calendar size={20} className="text-purple-600" />
-            Speed Competitions
-          </h3>
-        </div>
-        <div className="p-6">
-          {speedCompetitions.length === 0 ? (
-            <p className="text-gray-500 text-center py-8">No competitions found</p>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {speedCompetitions.map((comp) => (
-                <div key={comp.id} className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow">
-                  <div className="flex items-start justify-between mb-3">
-                    <div className="flex-1">
-                      <h4 className="font-semibold text-gray-900 mb-1">{comp.name}</h4>
-                      <p className="text-sm text-gray-600">
-                        Status: {comp.status === 'qualification' ? 'Qualification' : comp.status === 'finals' ? 'Finals' : 'Finished'}
-                      </p>
-                    </div>
-                    <div className={`px-2 py-1 rounded-full text-xs font-semibold ${
-                      comp.status !== 'finished' 
-                        ? 'bg-green-100 text-green-700' 
-                        : 'bg-gray-100 text-gray-600'
-                    }`}>
-                      {comp.status}
-                    </div>
-                  </div>
-                  <div className="flex flex-col gap-2 mt-4">
-                    <button
-                      onClick={() => {
-                        setUploadCompetition({ id: comp.id, type: 'speed', name: comp.name })
-                        setShowUploadModal(true)
-                      }}
-                      className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-green-50 text-green-600 rounded hover:bg-green-100 transition-colors"
-                    >
-                      <Upload size={16} />
-                      Upload Peserta
+                      <Monitor size={14} />
+                      <span>OBS</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => setOverlayEvent({ type: 'speed', competition: comp })}
-                      className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-indigo-50 text-indigo-600 rounded hover:bg-indigo-100 transition-colors"
+                      onClick={() => handleEdit(comp, 'boulder')}
+                      aria-label={`Edit kompetisi ${comp.name}`}
+                      className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-medium rounded-lg transition-colors cursor-pointer"
                     >
-                      <Monitor size={16} />
-                      OBS Overlay Links
+                      <Edit size={14} />
+                      <span>Edit</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(comp.id, 'boulder')}
+                      aria-label={`Hapus kompetisi ${comp.name}`}
+                      className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 bg-white hover:bg-red-50 border border-red-200 text-red-700 text-xs font-medium rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Trash2 size={14} />
+                      <span>Hapus</span>
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Speed Competitions */}
+      <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
+            <Calendar size={18} className="text-slate-600" />
+            <span>Kompetisi Speed</span>
+          </h2>
+          <span className="text-xs font-medium text-slate-500 admin-num">
+            {speedCompetitions.length} event
+          </span>
+        </div>
+
+        {speedCompetitions.length === 0 ? (
+          <p className="text-sm text-slate-500 text-center py-10">Belum ada kompetisi Speed.</p>
+        ) : (
+          <div className="divide-y divide-slate-200">
+            {speedCompetitions.map((comp) => {
+              const statusLabel =
+                comp.status === 'qualification'
+                  ? 'Kualifikasi'
+                  : comp.status === 'finals'
+                    ? 'Final'
+                    : 'Selesai'
+              const statusTone = comp.status === 'finished' ? 'neutral' : 'success'
+              return (
+                <div
+                  key={comp.id}
+                  className="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/60 transition-colors"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm font-semibold text-slate-900 truncate">{comp.name}</h3>
+                      <StatusBadge tone={statusTone}>{statusLabel}</StatusBadge>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {comp.status === 'qualification' && (
                       <button
+                        type="button"
                         onClick={() => handleGenerateBracket(comp.id)}
                         disabled={generatingBracket}
-                        className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-purple-50 text-purple-600 rounded hover:bg-purple-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                       >
-                        <Zap size={16} />
-                        {generatingBracket ? 'Generating...' : 'Generate Bracket'}
+                        <Zap size={14} />
+                        <span>{generatingBracket ? 'Memproses...' : 'Buat Bracket'}</span>
                       </button>
                     )}
                     {comp.status === 'finals' && (
                       <button
+                        type="button"
                         onClick={() => handleGenerateNextRound(comp.id)}
                         disabled={generatingNextRound[comp.id]}
-                        className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-orange-50 text-orange-600 rounded hover:bg-orange-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                       >
-                        <Zap size={16} />
-                        {generatingNextRound[comp.id] ? 'Generating...' : 'Generate Next Round'}
+                        <Zap size={14} />
+                        <span>{generatingNextRound[comp.id] ? 'Memproses...' : 'Babak Berikutnya'}</span>
                       </button>
                     )}
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => handleEdit(comp, 'speed')}
-                        className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-blue-50 text-blue-600 rounded hover:bg-blue-100 transition-colors"
-                      >
-                        <Edit size={16} />
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => handleDelete(comp.id, 'speed')}
-                        className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-red-50 text-red-600 rounded hover:bg-red-100 transition-colors"
-                      >
-                        <Trash2 size={16} />
-                        Delete
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUploadCompetition({ id: comp.id, type: 'speed', name: comp.name })
+                        setShowUploadModal(true)
+                      }}
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-medium rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Upload size={14} />
+                      <span>Unggah Peserta</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOverlayEvent({ type: 'speed', competition: comp })}
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-medium rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Monitor size={14} />
+                      <span>OBS</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleEdit(comp, 'speed')}
+                      aria-label={`Edit kompetisi ${comp.name}`}
+                      className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-medium rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Edit size={14} />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(comp.id, 'speed')}
+                      aria-label={`Hapus kompetisi ${comp.name}`}
+                      className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 bg-white hover:bg-red-50 border border-red-200 text-red-700 text-xs font-medium rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Trash2 size={14} />
+                      <span>Hapus</span>
+                    </button>
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
+              )
+            })}
+          </div>
+        )}
+      </section>
 
       {/* Modal */}
       {showModal && (

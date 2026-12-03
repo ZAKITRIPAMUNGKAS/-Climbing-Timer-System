@@ -53,7 +53,7 @@ const INPUT =
 function Field({ label, children, className = '' }) {
   return (
     <label className={`block ${className}`}>
-      <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400">
+      <span className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.05em] text-slate-600">
         {label}
       </span>
       {children}
@@ -208,7 +208,7 @@ export function StudioPreFlightSetup({
                 <span className="size-2.5 rounded-full bg-white" />
               </div>
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400">
+                <div className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-600">
                   Persiapan Siaran
                 </div>
                 <div className="text-sm font-bold text-slate-900">Setup Broadcast</div>
@@ -252,7 +252,7 @@ export function StudioPreFlightSetup({
                         {completed ? <Check size={14} strokeWidth={2.5} /> : <Icon size={14} />}
                       </span>
                       <div className="min-w-0 pt-0.5">
-                        <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400">
+                        <div className="text-xs font-semibold uppercase tracking-[0.05em] text-slate-500">
                           STEP {idx + 1}
                         </div>
                         <div
@@ -261,7 +261,7 @@ export function StudioPreFlightSetup({
                               ? 'text-slate-900'
                               : completed
                               ? 'text-slate-800'
-                              : 'text-slate-400 group-hover:text-slate-600'
+                              : 'text-slate-600 group-hover:text-slate-800'
                           }`}
                         >
                           {item.title}

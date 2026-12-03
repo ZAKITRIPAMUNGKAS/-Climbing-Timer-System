@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import { Plus, Upload, Search, Edit, Trash2, Download, AlertCircle, CheckCircle2, X } from 'lucide-react'
 import BulkUploadModal from '../components/BulkUploadModal'
+import PageHeader from '../components/admin/PageHeader'
+import StatusBadge from '../components/admin/StatusBadge'
 
 function AthletesManagementPage() {
   const [athletes, setAthletes] = useState([])
@@ -227,122 +229,133 @@ function AthletesManagementPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header Actions */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-gray-900">Manage Athletes</h2>
-          <p className="text-sm text-gray-600 mt-1">Kelola data atlet dan lakukan bulk upload</p>
-        </div>
-        <div className="flex gap-3">
-          <button
-            onClick={() => setShowUploadModal(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors shadow-sm font-semibold"
-          >
-            <Upload size={18} />
-            <span>Bulk Upload</span>
-          </button>
-          <button
-            onClick={() => {
-              setEditingAthlete(null)
-              setEditForm({ name: '', school: '', achievement: '', category: 'Boulder' })
-              setSelectedImage(null)
-              setImagePreview(null)
-              setShowModal(true)
-            }}
-            className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors font-semibold"
-          >
-            <Plus size={18} />
-            <span>Tambah Atlet</span>
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Direktori Atlet"
+        description="Kelola profil atlet resmi FPTI Karanganyar beserta kategori dan prestasi."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => setShowUploadModal(true)}
+              className="inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded-lg transition-colors text-sm font-semibold cursor-pointer"
+            >
+              <Upload size={16} />
+              <span>Impor Massal</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingAthlete(null)
+                setEditForm({ name: '', school: '', achievement: '', category: 'Boulder' })
+                setSelectedImage(null)
+                setImagePreview(null)
+                setShowModal(true)
+              }}
+              className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white rounded-lg transition-colors text-sm font-semibold cursor-pointer"
+            >
+              <Plus size={17} />
+              <span>Tambah Atlet</span>
+            </button>
+          </>
+        }
+      />
 
       {/* Message Alert */}
       {message.text && (
-        <div className={`flex items-center gap-2 p-4 rounded-lg ${
-          message.type === 'success' 
-            ? 'bg-green-50 text-green-700 border border-green-200' 
-            : 'bg-red-50 text-red-700 border border-red-200'
-        }`}>
-          {message.type === 'success' ? <CheckCircle2 size={20} /> : <AlertCircle size={20} />}
+        <div
+          role="status"
+          className={`flex items-center gap-2.5 p-3.5 rounded-xl border text-sm ${
+            message.type === 'success'
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+              : 'bg-red-50 text-red-800 border-red-200'
+          }`}
+        >
+          {message.type === 'success' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
           <span>{message.text}</span>
           <button
+            type="button"
             onClick={() => setMessage({ type: '', text: '' })}
-            className="ml-auto text-gray-400 hover:text-gray-600"
+            aria-label="Tutup pesan"
+            className="ml-auto text-slate-500 hover:text-slate-700 cursor-pointer"
           >
-            ×
+            <X size={16} />
           </button>
         </div>
       )}
 
-      {/* Search Bar */}
-      <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-200">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={20} />
-          <input
-            type="text"
-            placeholder="Cari atlet berdasarkan nama, asal sekolah, atau achievement..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-          />
+      {/* Unified Toolbar + Athletes Table */}
+      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="relative flex-1 max-w-md">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
+            <input
+              type="text"
+              aria-label="Cari atlet"
+              placeholder="Cari nama, asal sekolah, atau prestasi..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full min-h-[40px] pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#1D4ED8]"
+            />
+          </div>
+          <div className="text-xs font-medium text-slate-600 admin-num">
+            Menampilkan {filteredAthletes.length} dari {athletes.length} atlet
+          </div>
         </div>
-        <div className="mt-2 text-sm text-gray-500">
-          Menampilkan {filteredAthletes.length} dari {athletes.length} atlet
-        </div>
-      </div>
 
-      {/* Athletes Table */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
-            <thead className="bg-gray-50 border-b border-gray-200">
+            <thead className="bg-slate-50 border-b border-slate-200">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">No</th>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Nama</th>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Kategori</th>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Asal Sekolah</th>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Achievement</th>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Actions</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider w-14">No</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Nama</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider w-28">Kategori</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Asal Sekolah</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Prestasi</th>
+                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-600 uppercase tracking-wider w-36">Tindakan</th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
+            <tbody className="bg-white divide-y divide-slate-200">
               {filteredAthletes.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="px-6 py-12 text-center text-gray-500">
-                    {searchQuery ? 'Tidak ada atlet yang sesuai dengan pencarian' : 'Belum ada data atlet'}
+                  <td colSpan="6" className="px-6 py-12 text-center text-sm text-slate-500">
+                    {searchQuery ? 'Tidak ada atlet yang sesuai dengan pencarian.' : 'Belum ada data atlet.'}
                   </td>
                 </tr>
               ) : (
                 filteredAthletes.map((athlete, index) => (
-                  <tr key={athlete.id} className="hover:bg-gray-50 transition-colors">
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{index + 1}</td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="text-sm font-semibold text-gray-900">{athlete.name}</div>
+                  <tr key={athlete.id} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600 admin-num">{index + 1}</td>
+                    <td className="px-4 py-3">
+                      <div className="text-sm font-semibold text-slate-900">{athlete.name}</div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                      <span className="inline-block px-2 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-semibold">
-                        {athlete.category || 'Boulder'}
-                      </span>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <StatusBadge tone="neutral">{athlete.category || 'Boulder'}</StatusBadge>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                    <td className="px-4 py-3 text-sm text-slate-600">
                       {athlete.school || '-'}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{athlete.achievement || '-'}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm">
-                      <div className="flex items-center gap-2">
-                        <button 
+                    <td className="px-4 py-3 text-sm text-slate-600 max-w-xs">
+                      <span className="line-clamp-2">{athlete.achievement || '-'}</span>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap text-right">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
                           onClick={() => handleEdit(athlete)}
-                          className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                          title="Edit Atlet"
+                          aria-label={`Edit atlet ${athlete.name}`}
+                          className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors cursor-pointer"
                         >
-                          <Edit size={16} />
+                          <Edit size={14} />
+                          <span>Edit</span>
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleDelete(athlete.id)}
-                          className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                          aria-label={`Hapus atlet ${athlete.name}`}
+                          className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 text-xs font-medium text-red-700 bg-white hover:bg-red-50 border border-red-200 rounded-lg transition-colors cursor-pointer"
                         >
-                          <Trash2 size={16} />
+                          <Trash2 size={14} />
+                          <span>Hapus</span>
                         </button>
                       </div>
                     </td>

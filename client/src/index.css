@@ -842,3 +842,35 @@ dialog::backdrop {
     opacity: 0.75;
   }
 }
+
+/* ============================================
+   ADMIN SHELL TOKENS (Scoped Clean UI)
+   ============================================ */
+.admin-shell {
+  --admin-canvas: #F8FAFC;
+  --admin-surface: #FFFFFF;
+  --admin-surface-subtle: #F1F5F9;
+  --admin-ink: #0F172A;
+  --admin-muted: #475569;
+  --admin-border: #E2E8F0;
+  --admin-input-border: #CBD5E1;
+  --admin-control-outline: #64748B;
+  --admin-sidebar: #0F172A;
+  --admin-sidebar-ink: #CBD5E1;
+  --admin-accent: #1D4ED8;
+  --admin-accent-hover: #1E40AF;
+  --admin-accent-soft: #DBEAFE;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background-color: var(--admin-canvas);
+  color: var(--admin-ink);
+}
+
+.admin-shell .admin-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-shell :is(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--admin-accent);
+  outline-offset: 2px;
+}
+
