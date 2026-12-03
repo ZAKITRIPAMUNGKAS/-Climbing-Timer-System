@@ -1859,12 +1859,14 @@ function BroadcastControlPage() {
     }
   }, [])
 
+  const isSetupView = operatorMode === 'simple' && setupPhase === 'setup'
+
   return (
     <div
       className={
         fullStudioMode
-          ? 'fixed inset-0 z-50 bg-[#070B14] text-slate-100 overflow-y-auto p-3 sm:p-4 space-y-3'
-          : 'min-h-screen bg-[#070B14] text-slate-100 px-3 sm:px-4 py-3 space-y-3'
+          ? `fixed inset-0 z-50 overflow-y-auto p-3 sm:p-4 space-y-3 ${isSetupView ? 'bg-[#EEF2F9] text-slate-900' : 'bg-[#070B14] text-slate-100'}`
+          : `min-h-screen px-3 sm:px-4 py-3 space-y-3 ${isSetupView ? 'bg-[#EEF2F9] text-slate-900' : 'bg-[#070B14] text-slate-100'}`
       }
     >
       <StudioHeaderBar
@@ -1877,7 +1879,8 @@ function BroadcastControlPage() {
           setOperatorMode('simple')
           setSetupPhase('setup')
         }}
-        hideContextBar={operatorMode === 'simple' && setupPhase === 'setup'}
+        hideContextBar={isSetupView}
+        lightTheme={isSetupView}
         mainView={mainView}
         onChangeMainView={setMainView}
         socketConnected={socketConnected}

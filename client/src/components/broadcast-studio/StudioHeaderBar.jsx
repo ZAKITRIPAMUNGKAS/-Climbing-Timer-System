@@ -33,7 +33,7 @@ function ChoicePills({ label, options, value, onChange }) {
 }
 
 export function StudioHeaderBar({
-  operatorMode = 'simple', onChangeOperatorMode, onOpenSetupWizard, hideContextBar = false,
+  operatorMode = 'simple', onChangeOperatorMode, onOpenSetupWizard, hideContextBar = false, lightTheme = false,
   mainView, onChangeMainView, socketConnected, obsConnected, currentObsScene,
   fullStudioMode, onToggleFullStudio, onOpenSettings, onBackDashboard, userLabel,
   branding, activeCategory, onChangeCategory, competitions = [], competitionId,
@@ -45,11 +45,19 @@ export function StudioHeaderBar({
   const StudioIcon = fullStudioMode ? Minimize2 : Maximize2
   const studioLabel = fullStudioMode ? 'Keluar Full Studio' : 'Full Studio'
 
+  const barBtn = lightTheme
+    ? `inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 ${focusRing}`
+    : `${control} ${neutral}`
+
   return (
-    <header className="text-slate-100 [color-scheme:dark]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0B111E] px-4 py-2.5">
+    <header className={lightTheme ? 'text-slate-900 [color-scheme:light]' : 'text-slate-100 [color-scheme:dark]'}>
+      <div className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 ${
+        lightTheme
+          ? 'rounded-2xl border border-slate-200/80 bg-white/95 shadow-[0_4px_16px_rgba(15,23,42,0.04)]'
+          : 'border-b border-white/[0.08] bg-[#0B111E]'
+      }`}>
         <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-          <button type="button" aria-label="Kembali ke dashboard" title="Kembali ke dashboard" onClick={onBackDashboard} className={`${control} ${neutral}`}>
+          <button type="button" aria-label="Kembali ke dashboard" title="Kembali ke dashboard" onClick={onBackDashboard} className={barBtn}>
             <ArrowLeft size={15} aria-hidden="true" />
           </button>
           <img
@@ -59,16 +67,22 @@ export function StudioHeaderBar({
               else image.src = '/logo.jpeg'
             }}
           />
-          <span className="text-[11px] font-bold tracking-wider text-slate-300">FPTI KARANGANYAR</span>
-          <span aria-hidden="true" className="h-5 w-px bg-white/15" />
+          <span className={`text-[11px] font-bold tracking-wider ${lightTheme ? 'text-slate-500' : 'text-slate-300'}`}>FPTI KARANGANYAR</span>
+          <span aria-hidden="true" className={`h-5 w-px ${lightTheme ? 'bg-slate-200' : 'bg-white/15'}`} />
           <h1 className="text-sm font-bold">Broadcast Studio</h1>
-          <span className="whitespace-nowrap rounded-md border border-red-500/40 bg-red-500/15 px-1.5 py-1 text-[10px] font-bold tracking-wider text-red-300">
-            LIVE CONTROL
+          <span className={`whitespace-nowrap rounded-md border px-1.5 py-1 text-[10px] font-bold tracking-wider ${
+            lightTheme
+              ? 'border-blue-200 bg-blue-50 text-[#2538EB]'
+              : 'border-red-500/40 bg-red-500/15 text-red-300'
+          }`}>
+            {lightTheme ? 'SETUP MODE' : 'LIVE CONTROL'}
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div role="group" aria-label="Mode antarmuka" className="inline-flex rounded-lg border border-white/15 bg-[#070B14] p-0.5">
+          <div role="group" aria-label="Mode antarmuka" className={`inline-flex rounded-lg border p-0.5 ${
+            lightTheme ? 'border-slate-200 bg-slate-100' : 'border-white/15 bg-[#070B14]'
+          }`}>
             {[['simple', 'Simple'], ['advance', 'Advance']].map(([id, label]) => (
               <button
                 key={id}
@@ -78,9 +92,9 @@ export function StudioHeaderBar({
                 className={`min-h-7 rounded-md px-3 text-xs font-bold transition-colors cursor-pointer ${focusRing} ${
                   operatorMode === id
                     ? id === 'simple'
-                      ? 'bg-[#10B981] text-slate-950'
+                      ? lightTheme ? 'bg-[#2538EB] text-white shadow-sm' : 'bg-[#10B981] text-slate-950'
                       : 'bg-[#167BFF] text-white'
-                    : 'text-slate-400 hover:text-white'
+                    : lightTheme ? 'text-slate-500 hover:text-slate-900' : 'text-slate-400 hover:text-white'
                 }`}
               >
                 {label}
@@ -88,8 +102,8 @@ export function StudioHeaderBar({
             ))}
           </div>
 
-          {onOpenSetupWizard && (
-            <button type="button" onClick={onOpenSetupWizard} className={`${control} ${neutral}`}>
+          {onOpenSetupWizard && !lightTheme && (
+            <button type="button" onClick={onOpenSetupWizard} className={barBtn}>
               <SlidersHorizontal size={14} aria-hidden="true" />
               Setup Awal
             </button>
@@ -115,23 +129,31 @@ export function StudioHeaderBar({
         </div>
 
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <span role="status" className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-white/10 bg-[#070B14] px-2 py-1.5 text-[11px] font-semibold text-slate-200">
+          <span role="status" className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1.5 text-[11px] font-semibold ${
+            lightTheme
+              ? 'border-slate-200 bg-slate-50 text-slate-700'
+              : 'border-white/10 bg-[#070B14] text-slate-200'
+          }`}>
             <span aria-hidden="true" className={`size-1.5 rounded-full ${socketConnected ? 'bg-[#10B981] shadow-[0_0_8px_#10B981]' : 'bg-amber-400'}`} />
             {socketConnected ? 'Studio Ready' : 'Menghubungkan...'}
           </span>
           {obsConnected && (
-            <span className="inline-flex min-w-0 max-w-40 items-center gap-1.5 rounded-md border border-white/10 px-2 py-1.5 text-[11px] text-slate-300" title={currentObsScene || 'OBS terhubung'}>
+            <span className={`inline-flex min-w-0 max-w-40 items-center gap-1.5 rounded-md border px-2 py-1.5 text-[11px] ${
+              lightTheme ? 'border-slate-200 text-slate-600' : 'border-white/10 text-slate-300'
+            }`} title={currentObsScene || 'OBS terhubung'}>
               <Tv size={13} className="shrink-0 text-slate-400" aria-hidden="true" />
               <span className="truncate">OBS{currentObsScene ? ` · ${currentObsScene}` : ''}</span>
             </span>
           )}
-          <button type="button" aria-label="Pengaturan studio" title="Pengaturan studio" onClick={onOpenSettings} className={`${control} ${neutral}`}>
+          <button type="button" aria-label="Pengaturan studio" title="Pengaturan studio" onClick={onOpenSettings} className={barBtn}>
             <Settings size={15} aria-hidden="true" />
           </button>
-          <button type="button" aria-label="Full Studio" aria-pressed={fullStudioMode} title={studioLabel} onClick={onToggleFullStudio} className={`${control} ${fullStudioMode ? selected : neutral}`}>
+          <button type="button" aria-label="Full Studio" aria-pressed={fullStudioMode} title={studioLabel} onClick={onToggleFullStudio} className={fullStudioMode ? `${control} ${selected}` : barBtn}>
             <StudioIcon size={14} aria-hidden="true" />
           </button>
-          <span className="inline-flex min-w-0 max-w-32 items-center gap-1.5 rounded-md border border-white/10 bg-[#101828] px-2 py-1.5 text-[11px] font-semibold text-slate-300" title={userLabel || 'Operator'}>
+          <span className={`inline-flex min-w-0 max-w-32 items-center gap-1.5 rounded-md border px-2 py-1.5 text-[11px] font-semibold ${
+            lightTheme ? 'border-slate-200 bg-slate-50 text-slate-700' : 'border-white/10 bg-[#101828] text-slate-300'
+          }`} title={userLabel || 'Operator'}>
             <User size={13} className="shrink-0 text-slate-400" aria-hidden="true" />
             <span className="truncate">{userLabel || 'Operator'}</span>
           </span>
