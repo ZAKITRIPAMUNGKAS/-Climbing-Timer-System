@@ -198,10 +198,10 @@ export function StudioPreFlightSetup({
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl py-4">
-      <div className="flex flex-col md:flex-row gap-6 items-start">
+    <div className="mx-auto w-full max-w-5xl py-1">
+      <div className="flex flex-col md:flex-row gap-5 items-start">
         {/* LEFT RAIL: Clean Vertical Stepper (matches reference) */}
-        <aside className="w-full md:w-72 shrink-0 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_14px_38px_rgba(15,23,42,0.06)] flex flex-col justify-between">
+        <aside className="w-full md:w-68 shrink-0 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_14px_38px_rgba(15,23,42,0.06)] flex flex-col justify-between">
           <div>
             <div className="mb-6 flex items-center gap-3">
               <div className="grid size-9 place-content-center rounded-xl bg-[#2538EB] text-white shadow-sm">
@@ -314,7 +314,7 @@ export function StudioPreFlightSetup({
           </div>
 
           {/* Card Body */}
-          <div className="p-6 space-y-6">
+          <div className="p-5 space-y-4">
             {step.id === 'event' && (
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
@@ -359,7 +359,7 @@ export function StudioPreFlightSetup({
                   )}
                 </div>
 
-                <div className="border-t border-slate-100 pt-5 space-y-3">
+                <div className="border-t border-slate-100 pt-4 space-y-2.5">
                   <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">
                     Branding Acara
                   </div>
@@ -394,7 +394,7 @@ export function StudioPreFlightSetup({
                   </div>
                 </div>
 
-                <div className="border-t border-slate-100 pt-5 space-y-3">
+                <div className="border-t border-slate-100 pt-4 space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">
                       Layar Pembuka (Intro Slate)
@@ -861,7 +861,7 @@ export function StudioPreFlightSetup({
           </div>
 
           {/* Card Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-[#F8FAFC] px-6 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-[#F8FAFC] px-5 py-3">
             <button
               type="button"
               onClick={() => setStepIdx((i) => Math.max(0, i - 1))}

@@ -3693,17 +3693,19 @@ function BroadcastControlPage() {
         </div>
       )}
 
-      <StudioStatusFooter
-        cpuPercent={8}
-        fpsValue={60}
-        droppedFramesText="0 (0.0%)"
-        bitrateText="6.000 kbps"
-        socketConnected={socketConnected}
-        obsConnected={obsConnected}
-        liveClock={liveClock}
-        streamActive={streamActive}
-        onOpenGuide={() => setShowGuideModal(true)}
-      />
+      {!isSetupView && (
+        <StudioStatusFooter
+          cpuPercent={8}
+          fpsValue={60}
+          droppedFramesText="0 (0.0%)"
+          bitrateText="6.000 kbps"
+          socketConnected={socketConnected}
+          obsConnected={obsConnected}
+          liveClock={liveClock}
+          streamActive={streamActive}
+          onOpenGuide={() => setShowGuideModal(true)}
+        />
+      )}
 
       {/* Panduan Penggunaan Modal */}
       {showGuideModal && (
