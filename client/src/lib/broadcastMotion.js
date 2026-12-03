@@ -34,14 +34,14 @@ export const SPRING = {
 
 // Unified speed presets (normalises legacy 'dramatic' -> 'cinematic')
 export const STINGER_SPEEDS = {
-  fast: 600,
+  fast: 817,
   normal: 900,
   cinematic: 1320,
   dramatic: 1320
 }
 
 export const SPEED_MULTIPLIERS = {
-  fast: 0.67,
+  fast: 0.78,
   normal: 1,
   cinematic: 1.46,
   dramatic: 1.46
@@ -70,9 +70,11 @@ export const STINGER_STYLES = {
 export function resolveStingerTiming(style = 'diagonal-wipe', speed = 'normal') {
   const normSpeed = normalizeStingerSpeed(speed)
   const isReplay = style === 'replay-wipe'
-  const base = isReplay
-    ? { coverMs: 333, cutMs: 400, revealMs: 683, totalMs: 1050 }
-    : { coverMs: 283, cutMs: 350, revealMs: 567, totalMs: 900 }
+  const base = {
+    replay: { coverMs: 333, cutMs: 400, revealMs: 683, totalMs: 1050 },
+    fast: { coverMs: 333, cutMs: 417, revealMs: 700, totalMs: 1050 },
+    standard: { coverMs: 283, cutMs: 350, revealMs: 567, totalMs: 900 }
+  }[isReplay ? 'replay' : normSpeed === 'fast' ? 'fast' : 'standard']
   const mult = SPEED_MULTIPLIERS[normSpeed] || 1
   const roundFrame = (ms) => Math.max(17, Math.round((ms * mult) / 16.6667) * 16.6667)
   const coverMs = Math.round(roundFrame(base.coverMs))

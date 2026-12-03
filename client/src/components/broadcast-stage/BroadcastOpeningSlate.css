@@ -22,9 +22,61 @@
 
 .opening-slate__shade {
   background:
-    linear-gradient(0deg, #070b14ba, transparent 31%),
-    linear-gradient(90deg, var(--opening-base) 0%, var(--opening-base) 21%, color-mix(in srgb, var(--opening-base) 85%, transparent) 42%, transparent 75%);
+    linear-gradient(0deg, #070b14ba, transparent 29%),
+    linear-gradient(103deg, var(--opening-base) 0 22%, color-mix(in srgb, var(--opening-base) 90%, transparent) 43%, transparent 84%);
 }
+
+.opening-slate__grid,
+.opening-slate__glow,
+.opening-slate__beam,
+.opening-slate__contours {
+  position: absolute;
+  pointer-events: none;
+}
+
+.opening-slate__grid {
+  inset: -6% -6% -6% 36%;
+  background:
+    repeating-linear-gradient(90deg, #d6e7ff33 0 1px, transparent 1px 64px),
+    repeating-linear-gradient(0deg, #d6e7ff26 0 1px, transparent 1px 64px);
+  mask-image: radial-gradient(ellipse at 72% 51%, black 0%, transparent 73%);
+  opacity: .67;
+}
+
+.opening-slate__glow {
+  inset: 0 -9% 0 37%;
+  background: radial-gradient(ellipse at 63% 38%, color-mix(in srgb, var(--opening-accent) 32%, transparent), transparent 50%);
+  opacity: .36;
+  transform-origin: 63% 38%;
+  will-change: transform, opacity;
+}
+
+.opening-slate__beam {
+  inset: -22% 2% -22% 44%;
+  background: linear-gradient(115deg, transparent 39%, #b9dbfc30 49%, #dfedff44 50%, transparent 61%);
+  mask-image: radial-gradient(ellipse, black, transparent 72%);
+  opacity: .18;
+  will-change: transform, opacity;
+}
+
+.opening-slate__contours {
+  top: 4%;
+  right: 0;
+  width: 58%;
+  height: 94%;
+  mask-image: linear-gradient(90deg, transparent, black 26% 96%, transparent);
+  color: color-mix(in srgb, var(--opening-accent) 55%, #d5ebff);
+}
+
+.opening-slate__contours path {
+  vector-effect: non-scaling-stroke;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  opacity: .35;
+}
+
+.opening-slate__contours path:first-child { stroke-width: 2; opacity: .6; }
+.opening-slate__bolts { fill: currentColor; opacity: .76; }
 
 .opening-slate__ribbon {
   position: absolute;
@@ -104,6 +156,7 @@
 }
 
 .opening-slate__title {
+  max-width: 100%;
   margin: 0;
   font-family: Montserrat, sans-serif;
   font-size: 168px;
@@ -117,11 +170,38 @@
 }
 
 .opening-slate__title--long { font-size: 104px; }
-.opening-slate__title span { display: block; }
-.opening-slate__year { color: var(--opening-accent); }
+.opening-slate__title-line {
+  display: block;
+  overflow: hidden;
+  padding: .045em .16em .1em .035em;
+  margin: -.045em -.16em -.1em -.035em;
+}
+
+.opening-slate__title-face {
+  display: grid;
+  transform-origin: left bottom;
+}
+
+.opening-slate__title-face > span { grid-area: 1 / 1; }
+
+.opening-slate__title-sheen {
+  background: linear-gradient(114deg, transparent 37%, #d7e6ff70 46%, #fff 50%, #d7e6ff55 55%, transparent 64%) 100% 0 / 260% 100% no-repeat;
+  background-clip: text;
+  color: transparent;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.opening-slate__year {
+  color: var(--opening-accent);
+  font-size: .79em;
+}
 
 .opening-slate__event {
-  margin: 32px 0 0;
+  margin: 0 0 22px;
+  padding-left: 15px;
+  border-left: 4px solid var(--opening-ribbon);
+  clip-path: inset(0);
   color: var(--opening-accent);
   font-size: 23px;
   font-weight: 800;
@@ -130,7 +210,7 @@
 }
 
 .opening-slate__subtitle {
-  margin: 10px 0 0;
+  margin: 23px 0 0;
   color: var(--opening-detail);
   font-size: 27px;
   font-weight: 700;
@@ -151,20 +231,26 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 12px 24px;
-  padding: 15px 18px;
-  border: 1px solid #fff3;
-  border-radius: 8px;
-  background: #0b0f1cec;
   font-size: 21px;
   font-weight: 700;
 }
 
-.opening-slate__meta > span { display: inline-flex; align-items: center; gap: 10px; }
-.opening-slate__meta svg { flex: none; color: #ffd15c; }
+.opening-slate__meta > span,
+.opening-slate__meta > strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 17px;
+  border: 1px solid #fff3;
+  border-radius: 999px;
+  background: #0b0f1cec;
+}
+
+.opening-slate__meta svg { flex: none; color: #f3cc74; }
 
 .opening-slate__meta strong {
-  margin-left: auto;
-  color: #ffd15c;
+  background: var(--opening-accent);
+  color: var(--opening-base);
   font-size: 18px;
   letter-spacing: .08em;
   text-transform: uppercase;

@@ -1,30 +1,61 @@
 import { useLayoutEffect, useRef } from 'react'
 import gsap from 'gsap'
 import { Radio, RotateCcw, Star } from 'lucide-react'
-import { resolveStingerTiming, GSAP_EASE } from '../../lib/broadcastMotion'
+import { resolveStingerTiming } from '../../lib/broadcastMotion'
 import { TripleSlashAccent } from './BroadcastSvgsAndChrome'
 
 const PALETTES = {
-  cobalt: { gradient: 'from-[#040D29] via-[#0A2472] to-[#1D4ED8]', blade: '#0A2472', light: '#38BDF8', ink: '#061338' },
-  crimson: { gradient: 'from-[#210812] via-[#871828] to-[#DB2948]', blade: '#871828', light: '#FB7185', ink: '#4C0519' },
-  gold: { gradient: 'from-[#1F1406] via-[#66400B] to-[#9B6214]', blade: '#88561A', light: '#F5C542', ink: '#271804' },
-  emerald: { gradient: 'from-[#03221F] via-[#075B49] to-[#047857]', blade: '#075B49', light: '#34D399', ink: '#022C22' }
-}
-const LAYER_HINT = { willChange: 'transform, opacity' }
-const PEAK_CLOSED = 'polygon(50% 49%, 51% 50%, 50% 51%, 49% 50%)'
-const PEAK_OPEN = 'polygon(50% -52%, 152% 50%, 50% 152%, -52% 50%)'
-const GATE_MASKS = {
-  vertical: ['inset(0 0 50% 0)', 'inset(50% 0 0 0)'],
-  horizontal: ['inset(0 50% 0 0)', 'inset(0 0 0 50%)']
+  cobalt: { blade: '#142b65', light: '#72d8ff', edge: '#228cb5', ink: '#060e25' },
+  crimson: { blade: '#422236', light: '#ff899c', edge: '#ae2541', ink: '#140d1c' },
+  gold: { blade: '#4a3721', light: '#ffdd89', edge: '#ab7825', ink: '#15121a' },
+  emerald: { blade: '#174644', light: '#64e8bb', edge: '#20896e', ink: '#061c21' }
 }
 
-function StingerCurtain({ palette }) {
+const BLADE_TRAVEL = {
+  'diagonal-wipe': { enter: { xPercent: -115, skewX: -16 }, exit: { xPercent: 115, skewX: -16 }, rest: { xPercent: 0, skewX: -16 } },
+  'replay-wipe': { enter: { xPercent: 115, skewX: 12 }, exit: { xPercent: -115, skewX: 12 }, rest: { xPercent: 0, skewX: 12 } },
+  'kinetic-slam': { enter: { yPercent: -115, scale: 1.08 }, exit: { yPercent: 115, scale: 1.08 }, rest: { yPercent: 0, scale: 1 } },
+  'peak-reveal': { enter: { scale: 0 }, exit: { scale: 0 }, rest: { scale: 1 }, ease: 'expo.out' },
+  fade: { enter: { opacity: 0 }, exit: { opacity: 0 }, rest: { opacity: 1 } }
+}
+
+// The two halves overlap slightly when parked to cover subpixel seams on scaled canvases.
+const SHUTTER_MASKS = {
+  vertical: ['inset(0 0 49.8% 0)', 'inset(49.8% 0 0 0)'],
+  horizontal: ['inset(0 49.8% 0 0)', 'inset(0 0 0 49.8%)']
+}
+const PEAK_MASK = 'polygon(50% 0, 100% 50%, 50% 100%, 0 50%)'
+
+function animateBlade(timeline, blade, travel, { cover, reveal, total }, isAccent) {
+  const start = isAccent ? 0 : cover * 0.11
+  const leave = isAccent ? reveal + (total - reveal) * 0.09 : reveal
+  gsap.set(blade, { ...travel.enter, force3D: true })
+  timeline.to(blade, {
+    ...travel.rest, duration: cover - start, ease: travel.ease || 'power3.inOut'
+  }, start).to(blade, {
+    ...travel.exit, duration: total - leave, ease: 'expo.inOut'
+  }, leave)
+}
+
+function StingerBlade({ palette, accent = false, clipPath, geometry }) {
+  const isPeak = geometry === 'peak'
+  const isSlam = geometry === 'slam'
+  const inset = clipPath || geometry === 'fade' ? 'inset-0' : isPeak ? '-inset-[55%]' : '-inset-x-[12%] -inset-y-[5%]'
+
   return (
-    <div data-curtain className={`absolute inset-0 overflow-hidden bg-gradient-to-br ${palette.gradient}`} style={LAYER_HINT}>
-      <div className="absolute inset-0 bg-[repeating-linear-gradient(-26deg,transparent_0px,transparent_38px,rgba(255,255,255,0.12)_39px,transparent_40px)] opacity-40" />
-      <svg viewBox="0 0 1920 320" preserveAspectRatio="none" className="absolute inset-x-0 bottom-0 h-[30%] w-full opacity-20">
-        <path d="M0 320 500 122 690 206 1050 30 1258 170 1440 106 1920 320M696 320 1050 30 1140 208 1258 170 1418 320" fill="none" stroke="white" strokeWidth="2" />
-      </svg>
+    <div data-stinger-blade data-accent={accent ? '' : undefined}
+      className={`absolute ${inset} overflow-hidden will-change-transform`}
+      style={{ clipPath: clipPath || (isPeak ? PEAK_MASK : undefined) }}>
+      <div className="absolute inset-0" style={{
+        background: accent
+          ? `linear-gradient(148deg, ${palette.ink}, ${palette.edge} 58%, ${palette.edge})`
+          : `radial-gradient(ellipse at 50% 45%, ${palette.blade}, ${palette.ink} 80%)`
+      }} />
+      {!accent && (
+        <div className="absolute inset-0" style={{
+          background: `repeating-linear-gradient(${isSlam ? 105 : 148}deg, transparent 0 59px, #d3e9ff19 60px, transparent 61px 120px)`
+        }} />
+      )}
     </div>
   )
 }
@@ -41,29 +72,44 @@ function EmblemLockup({ stinger, branding, palette, replay }) {
 
   return (
     <div className="broadcast-safe absolute flex items-center justify-center text-center text-white">
-      <div data-lockup className="relative flex max-w-[1400px] flex-col items-center gap-5" style={LAYER_HINT}>
-        <div data-emblem-beat className="flex items-center justify-center gap-5" style={LAYER_HINT}>
+      <div data-lockup className="relative isolate flex max-w-[1260px] flex-col items-center gap-5 will-change-transform">
+        <svg viewBox="0 0 650 380" className="absolute left-1/2 top-1/2 -z-10 w-[650px] -translate-x-1/2 -translate-y-1/2"
+          fill="none" stroke={palette.light} aria-hidden="true">
+          <path d="M325 16 625 112v119L325 365 25 231V112Z" opacity=".2" />
+          <path d="M325 35 602 125v90L325 345 48 215v-90Z" opacity=".14" />
+          <path d="M16 277 188 169l55 37L325 91l111 130 44-34 153 90M204 267l121-151 94 114" opacity=".28" strokeWidth="2" />
+          <path d="M274 33 325 16l51 17M274 342l51 23 51-23M6 150v62m638-62v62" opacity=".58" strokeWidth="3" />
+        </svg>
+        <div data-emblem-beat className="flex items-center justify-center gap-5">
           {replay ? (
             <div className="relative grid h-28 w-28 place-items-center">
-              <svg data-reticle viewBox="0 0 112 112" className="absolute inset-0 h-full w-full" style={LAYER_HINT}>
+              <svg data-reticle viewBox="0 0 112 112" className="absolute inset-0 h-full w-full">
                 <circle cx="56" cy="56" r="48" fill="none" stroke={palette.light} strokeWidth="2" strokeDasharray="3 7" />
                 <path d="M56 2v16m0 76v16M2 56h16m76 0h16" fill="none" stroke="white" strokeWidth="3" />
               </svg>
-              <span className="grid h-[68px] w-[68px] place-items-center rounded-full bg-white shadow-xl" style={{ color: palette.ink }}><ReplayIcon size={32} /></span>
-              <span className="absolute -bottom-1 -right-2 h-10 w-10 rounded-lg bg-white p-1"><img src={logo} alt="" className="h-full w-full object-contain" /></span>
+              <span className="grid h-[68px] w-[68px] place-items-center rounded-full bg-white shadow-xl" style={{ color: palette.ink }}>
+                <ReplayIcon size={32} />
+              </span>
+              <span className="absolute -bottom-1 -right-2 h-10 w-10 rounded-lg bg-white p-1">
+                <img src={logo} alt="" className="h-full w-full object-contain" />
+              </span>
             </div>
           ) : (
-            <span className="h-24 w-24 rounded-xl border border-white bg-white p-2 shadow-2xl"><img src={logo} alt="" className="h-full w-full object-contain" /></span>
+            <span className="h-24 w-24 rounded-xl border border-white bg-white p-2 shadow-2xl">
+              <img src={logo} alt="" className="h-full w-full object-contain" />
+            </span>
           )}
           <TripleSlashAccent color={palette.light} className="h-12" size="lg" />
         </div>
+        <div data-emblem-beat className="bc-display text-balance break-words text-[clamp(36px,4.3vw,84px)] font-black italic uppercase leading-[0.98] tracking-tight drop-shadow-lg">
+          {headline}
+        </div>
         {(sublabel || replay) && (
-          <div data-emblem-beat className="flex items-center justify-center gap-3" style={LAYER_HINT}>
+          <div data-emblem-beat className="flex flex-wrap items-center justify-center gap-3">
             {replay && <span className="rounded-full bg-[#E11D2E] px-4 py-1.5 text-sm font-black uppercase tracking-widest">{live ? 'LIVE' : 'REPLAY'}</span>}
-            {sublabel && <span className="rounded-full bg-white px-4 py-1.5 text-sm font-black uppercase tracking-[0.18em]" style={{ color: palette.ink }}>{sublabel}</span>}
+            {sublabel && <span className="rounded-full border px-4 py-1.5 text-sm font-black uppercase tracking-[0.18em]" style={{ borderColor: palette.edge, color: palette.light }}>{sublabel}</span>}
           </div>
         )}
-        <div data-emblem-beat className="bc-display text-[clamp(36px,5vw,100px)] font-black italic uppercase leading-none tracking-tight drop-shadow-lg" style={LAYER_HINT}>{headline}</div>
       </div>
     </div>
   )
@@ -79,131 +125,84 @@ export function BroadcastStingerOverlay({ stinger, branding }) {
   const replay = style === 'replay-wipe'
   const axis = style === 'center-split' ? 'horizontal'
     : style === 'vertical-shutter' || style === 'shutter-split' ? 'vertical' : null
-  const isFade = style === 'fade'
-  const isPeak = style === 'peak-reveal'
   const isSlam = style === 'kinetic-slam'
-  const hasBlades = !axis && !isFade && !isPeak && !isSlam
+  const geometry = style === 'peak-reveal' ? 'peak' : isSlam ? 'slam' : style === 'fade' ? 'fade' : 'wipe'
 
   useLayoutEffect(() => {
     if (!liveStinger) return
 
-    const context = gsap.context(() => {
+    const ctx = gsap.context(() => {
       const { coverMs, cutMs, revealMs, totalMs } = resolveStingerTiming(style, speed)
       const cover = coverMs / 1000
       const cut = cutMs / 1000
       const reveal = revealMs / 1000
       const total = totalMs / 1000
-      const exit = total - reveal
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       const select = gsap.utils.selector(root)
-      const curtain = select('[data-curtain]')
-      const matte = select('[data-matte]')
       const lockup = select('[data-lockup]')
       const beats = select('[data-emblem-beat]')
-      const sheen = select('[data-stinger-sheen]')
       const timeline = gsap.timeline()
         .addLabel('cover', cover)
         .addLabel('cut', cut)
         .addLabel('reveal', reveal)
         .addLabel('end', total)
 
-      if (axis) {
-        gsap.set(curtain, { opacity: 0 })
-        const property = axis === 'vertical' ? 'yPercent' : 'xPercent'
-        const travel = axis === 'vertical' ? 55 : 60
-        select('[data-gate]').forEach((gate, index) => {
-          const offset = index === 0 ? -travel : travel
-          timeline.fromTo(gate, { [property]: offset }, { [property]: 0, ease: GSAP_EASE.out, duration: cover }, 0)
-            .to(gate, { [property]: offset, ease: GSAP_EASE.inOut, duration: exit }, 'reveal')
-        })
-        timeline.set(curtain, { opacity: 1 }, 'cover')
-          .set(curtain, { opacity: 0 }, 'reveal')
-      } else if (hasBlades) {
-        const delays = [0, 0.033, 0.067]
-        select('[data-blade]').forEach((blade, index) => {
-          const delay = delays[index]
-          timeline.fromTo(blade, { xPercent: -125, skewX: -15 }, {
-            xPercent: 0, ease: GSAP_EASE.inOut, duration: cover - delay
-          }, delay).to(blade, {
-            xPercent: 125, ease: GSAP_EASE.inOut, duration: exit - delay
-          }, reveal + delay)
-        })
-        timeline.fromTo(curtain, { xPercent: -104 }, { xPercent: 0, ease: GSAP_EASE.inOut, duration: cover - delays[2] }, delays[2])
-          .to(curtain, { xPercent: 104, ease: GSAP_EASE.inOut, duration: exit }, 'reveal')
-      } else if (isPeak) {
-        timeline.fromTo(curtain, { clipPath: PEAK_CLOSED, scale: 0.86 }, {
-          clipPath: PEAK_OPEN, scale: 1, ease: GSAP_EASE.out, duration: cover
-        }, 0).to(curtain, { clipPath: PEAK_CLOSED, scale: 0.86, ease: GSAP_EASE.inOut, duration: exit }, 'reveal')
-      } else if (isSlam) {
-        timeline.fromTo(curtain, { scale: 1.28, opacity: 0 }, { scale: 1, opacity: 1, duration: cover, ease: GSAP_EASE.out }, 0)
-          .to(curtain, { scale: 0.94, opacity: 0, duration: exit, ease: GSAP_EASE.inOut }, 'reveal')
-        timeline.fromTo(select('[data-speedlines]'), { xPercent: -34, scale: 1.28, opacity: 0 }, {
-          xPercent: 0, scale: 1, opacity: 0.65, duration: cover, ease: GSAP_EASE.out
-        }, 0).to(select('[data-speedlines]'), { xPercent: 35, scale: 0.94, opacity: 0, duration: exit }, 'reveal')
+      const timing = { cover, reveal, total }
+      if (reducedMotion) {
+        gsap.set(select('[data-stinger-blade]'), { visibility: 'hidden' })
+        gsap.set(select('[data-stinger-dissolve]'), { visibility: 'visible' })
+        animateBlade(timeline, select('[data-stinger-dissolve]'), BLADE_TRAVEL.fade, timing, false)
       } else {
-        timeline.fromTo(curtain, { opacity: 0 }, { opacity: 1, duration: cover, ease: GSAP_EASE.inOut }, 0)
-          .to(curtain, { opacity: 0, duration: exit, ease: GSAP_EASE.inOut }, 'reveal')
+        gsap.set(select('[data-stinger-dissolve]'), { visibility: 'hidden' })
+        select('[data-stinger-blade]').forEach((blade, index) => {
+          const accent = blade.hasAttribute('data-accent')
+          if (axis) {
+            const property = axis === 'vertical' ? 'yPercent' : 'xPercent'
+            const offset = index % 2 === 0 ? -56 : 56
+            animateBlade(timeline, blade, { enter: { [property]: offset }, exit: { [property]: offset }, rest: { [property]: 0 } }, timing, accent)
+          } else {
+            animateBlade(timeline, blade, BLADE_TRAVEL[style] || BLADE_TRAVEL['diagonal-wipe'], timing, accent)
+          }
+        })
       }
 
-      if (isPeak || isSlam) {
-        timeline.fromTo(matte, { opacity: 0 }, { opacity: 1, duration: cover, ease: GSAP_EASE.in }, 0)
-          .to(matte, { opacity: 0, duration: exit, ease: GSAP_EASE.inOut }, 'reveal')
+      const lockupStart = cover * 0.55
+      const lockupRelease = Math.min(reveal, cut + 0.18)
+      const lockupExit = (total - reveal) * 0.64
+      timeline.fromTo(lockup, { opacity: 0, scale: reducedMotion ? 1 : isSlam ? 1.09 : 0.95 }, {
+        opacity: 1, scale: 1, force3D: true, ease: 'expo.out', duration: cut - lockupStart
+      }, lockupStart).to(lockup, {
+        opacity: 0, scale: reducedMotion ? 1 : 1.04, ease: 'power2.in', duration: lockupExit
+      }, lockupRelease)
+
+      if (!reducedMotion) {
+        const build = cut - lockupStart
+        timeline.from(beats, {
+          opacity: 0, y: 16, duration: build * 0.76, stagger: { amount: build * 0.24 }, ease: 'power3.out', force3D: true
+        }, lockupStart)
+        if (replay) {
+          timeline.from(select('[data-reticle]'), { rotation: 54, duration: build, ease: 'expo.out' }, lockupStart)
+        }
       }
 
-      timeline.fromTo(lockup, { scale: isSlam ? 1.28 : 0.88 }, {
-        scale: 1, duration: cut - cover * 0.5, ease: GSAP_EASE.out
-      }, cover * 0.5).to(lockup, { opacity: 0, scale: 0.94, duration: exit * 0.65, ease: GSAP_EASE.in }, 'reveal')
-      const build = cut - cover * 0.58
-      timeline.fromTo(beats, { opacity: 0, y: 14 }, {
-        opacity: 1, y: 0, duration: build * 0.68, stagger: { amount: build * 0.32 }, ease: GSAP_EASE.data
-      }, cover * 0.58)
-
-      if (replay) {
-        timeline.fromTo(select('[data-reticle]'), { rotation: 68 }, {
-          rotation: -115, duration: reveal - cover * 0.58, ease: GSAP_EASE.data
-        }, cover * 0.58)
-      }
-
-      const crest = Math.min(0.065, (reveal - cut) / 3)
-      timeline.fromTo(sheen, { opacity: 0, scaleX: axis === 'horizontal' ? 0.4 : 1 }, {
-        opacity: isFade ? 0.38 : 0.85, scaleX: 1, duration: crest, ease: GSAP_EASE.out
-      }, 'cut').to(sheen, { opacity: 0, duration: crest * 2, ease: GSAP_EASE.data }, cut + crest)
-      if (hasBlades) {
-        timeline.fromTo(sheen, { xPercent: -200 }, { xPercent: 650, duration: reveal - cut, ease: 'none' }, 'cut')
-      }
-      if (isFade) {
-        timeline.to(lockup, { scale: 1.045, duration: crest, ease: GSAP_EASE.out }, 'cut')
-          .to(lockup, { scale: 1, duration: crest * 2, ease: GSAP_EASE.data }, cut + crest)
-      }
+      gsap.set(root.current, { visibility: 'visible' })
       timeline.set(root.current, { visibility: 'hidden' }, 'end')
     }, root)
 
-    return () => context.revert()
-  }, [axis, hasBlades, isFade, isPeak, isSlam, liveStinger, replay, speed, stingerKey, style])
+    return () => ctx.revert()
+  }, [axis, isSlam, liveStinger, replay, speed, stingerKey, style])
 
   if (!stinger) return null
 
+  const masks = SHUTTER_MASKS[axis] || [undefined]
+
   return (
-    <div ref={root} aria-hidden="true" className="pointer-events-none fixed inset-0 z-50 overflow-hidden" style={LAYER_HINT}>
-      {(isPeak || isSlam) && <div data-matte className="absolute inset-0 bg-[#040D29]" style={LAYER_HINT} />}
-      {hasBlades && [palette.light, '#F8FAFF', palette.blade].map((color, index) => (
-        <div data-blade key={index} className="absolute -inset-x-[18%] -inset-y-5"
-          style={{ ...LAYER_HINT, backgroundColor: color, transform: 'translateX(-125%) skewX(-15deg)' }} />
-      ))}
-      {axis && GATE_MASKS[axis].map((clipPath, index) => (
-        <div data-gate key={clipPath} className={`absolute inset-0 bg-gradient-to-br ${palette.gradient}`}
-          style={{ ...LAYER_HINT, clipPath, transform: `translate${axis === 'vertical' ? 'Y' : 'X'}(${index === 0 ? '-' : ''}${axis === 'vertical' ? 55 : 60}%)` }} />
-      ))}
-      <StingerCurtain palette={palette} />
-      {isSlam && <div data-speedlines className="absolute -inset-x-[20%] inset-y-0 bg-[repeating-linear-gradient(-17deg,transparent_0px,transparent_78px,rgba(255,255,255,0.32)_80px,transparent_84px)]" style={LAYER_HINT} />}
+    <div ref={root} aria-hidden="true" className="pointer-events-none invisible fixed inset-0 z-50 overflow-hidden">
+      {style !== 'fade' && masks.map((mask, index) => <StingerBlade key={index} palette={palette} accent clipPath={mask} geometry={geometry} />)}
+      {masks.map((mask, index) => <StingerBlade key={index} palette={palette} clipPath={mask} geometry={geometry} />)}
+      <div data-stinger-dissolve className="absolute inset-0 invisible"
+        style={{ background: `radial-gradient(ellipse at 50% 45%, ${palette.blade}, ${palette.ink} 80%)` }} />
       <EmblemLockup stinger={stinger} branding={branding} palette={palette} replay={replay} />
-      <div data-stinger-sheen className={`absolute ${hasBlades ? 'inset-y-0 left-0 w-1/5 -skew-x-12' : 'inset-0'}`}
-        style={{
-          ...LAYER_HINT,
-          opacity: 0,
-          background: isFade ? 'radial-gradient(ellipse, transparent 5%, #020617 85%)'
-            : axis ? `linear-gradient(${axis === 'horizontal' ? 90 : 180}deg, transparent 48%, ${palette.light} 49.8%, #fff 50%, ${palette.light} 50.2%, transparent 52%)`
-            : 'linear-gradient(90deg, transparent, rgba(255,255,255,0.65), transparent)'
-        }} />
     </div>
   )
 }
