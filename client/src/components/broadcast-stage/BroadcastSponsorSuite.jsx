@@ -241,7 +241,8 @@ export function BroadcastTickerBar({ ticker, sponsors }) {
       const gap = parseFloat(getComputedStyle(element).columnGap) || 0
       const unit = item.offsetWidth + gap
       setCopies(Math.max(2, Math.ceil(viewportElement.clientWidth / Math.max(1, unit))))
-      conveyor.style.setProperty('--broadcast-ticker-duration', `${element.offsetWidth / 80}s`)
+      const width = Math.max(1200, element.offsetWidth || 0)
+      conveyor.style.setProperty('--broadcast-ticker-duration', `${Math.max(24, width / 48)}s`)
     }
     const observer = new ResizeObserver(fit)
     observer.observe(viewportElement)
