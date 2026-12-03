@@ -53,6 +53,7 @@ import StudioGraphicsGallery from '../components/broadcast-studio/StudioGraphics
 import StudioPlaylistPanel from '../components/broadcast-studio/StudioPlaylistPanel'
 import StudioStatusFooter from '../components/broadcast-studio/StudioStatusFooter'
 import StudioSimpleMode from '../components/broadcast-studio/StudioSimpleMode'
+import StudioPreFlightSetup from '../components/broadcast-studio/StudioPreFlightSetup'
 
 function LayoutThumbIcon({ id, active }) {
   const stroke = active ? 'rgba(255,255,255,0.9)' : '#64748B'
@@ -262,6 +263,17 @@ const DEFAULT_AUDIO_CHANNELS = [
   { id: 'bgm', label: 'BGM', db: -18.0, level: 48, muted: false }
 ]
 
+const DEFAULT_SPONSOR_FORM = {
+  id: null,
+  name: '',
+  tagline: '',
+  logo_url: '',
+  placement: 'all',
+  tier: 'official',
+  display_order: 0,
+  is_active: true
+}
+
 function BroadcastControlPage() {
   const navigate = useNavigate()
   const [socketConnected, setSocketConnected] = useState(false)
@@ -280,6 +292,13 @@ function BroadcastControlPage() {
       // ignore storage errors
     }
     return 'simple'
+  })
+  const [setupPhase, setSetupPhase] = useState(() => {
+    try {
+      return sessionStorage.getItem('fpti_broadcast_setup_done') === '1' ? 'live' : 'setup'
+    } catch {
+      return 'setup'
+    }
   })
   const [mainView, setMainView] = useState('studio') // 'studio' | 'graphics' | 'assets' | 'playlist'
   const [userLabel, setUserLabel] = useState('Operator')
@@ -369,16 +388,7 @@ function BroadcastControlPage() {
   const [brandingFeedback, setBrandingFeedback] = useState(null)
 
   // Sponsor form
-  const [sponsorForm, setSponsorForm] = useState({
-    id: null,
-    name: '',
-    tagline: '',
-    logo_url: '',
-    placement: 'all',
-    tier: 'official',
-    display_order: 0,
-    is_active: true
-  })
+  const [sponsorForm, setSponsorForm] = useState(DEFAULT_SPONSOR_FORM)
   const [sponsorFile, setSponsorFile] = useState(null)
   const [savingSponsor, setSavingSponsor] = useState(false)
   const [sponsorFeedback, setSponsorFeedback] = useState(null)
@@ -435,7 +445,7 @@ function BroadcastControlPage() {
     setPreviewLoading(true)
   }, [previewStageUrl])
 
-  // Responsive 1920x1080 preview scaling (re-binds when switching Simple <-> Advance or Studio tabs)
+  // Rebind scaling whenever the studio preview is remounted.
   useEffect(() => {
     const el = monitorContainerRef.current
     if (!el) return
@@ -447,7 +457,7 @@ function BroadcastControlPage() {
     const observer = new ResizeObserver(updateScale)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [operatorMode, mainView, pgmExpanded, fullStudioMode])
+  }, [operatorMode, setupPhase, mainView, pgmExpanded, fullStudioMode])
 
   const fetchSponsors = useCallback(async () => {
     try {
@@ -689,7 +699,7 @@ function BroadcastControlPage() {
       layers: {
         introSlate: {
           ...introDraft,
-          ...(showNow ? { visible: true } : {})
+          ...(showNow === true ? { visible: true } : {})
         }
       }
     })
@@ -845,6 +855,35 @@ function BroadcastControlPage() {
   }
 
   // Sponsor CRUD
+  const resetSponsorForm = () => {
+    setSponsorForm(DEFAULT_SPONSOR_FORM)
+    setSponsorFile(null)
+  }
+
+  const handleEditSponsor = (sponsor) => {
+    setSponsorForm({
+      id: sponsor.id,
+      name: sponsor.name || '',
+      tagline: sponsor.tagline || '',
+      logo_url: sponsor.logo_url || '',
+      placement: sponsor.placement || 'all',
+      tier: sponsor.tier || 'official',
+      display_order: sponsor.display_order || 0,
+      is_active: Boolean(sponsor.is_active)
+    })
+    setSponsorFile(null)
+  }
+
+  const handleToggleSponsorActive = async (sponsor) => {
+    const res = await fetch(`/api/broadcast/sponsors/${sponsor.id}`, {
+      method: 'PUT',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ is_active: !sponsor.is_active })
+    })
+    if (res.ok) await fetchSponsors()
+  }
+
   const handleSaveSponsor = async (e) => {
     e.preventDefault()
     if (!sponsorForm.name.trim()) return
@@ -880,17 +919,7 @@ function BroadcastControlPage() {
         throw new Error(data.error || 'Gagal menyimpan sponsor')
       }
 
-      setSponsorForm({
-        id: null,
-        name: '',
-        tagline: '',
-        logo_url: '',
-        placement: 'all',
-        tier: 'official',
-        display_order: 0,
-        is_active: true
-      })
-      setSponsorFile(null)
+      resetSponsorForm()
       setSponsorFeedback({ ok: true, text: sponsorForm.id ? 'Sponsor diperbarui' : 'Sponsor ditambahkan' })
       await fetchSponsors()
     } catch (err) {
@@ -1322,6 +1351,13 @@ function BroadcastControlPage() {
       }
     })
   }
+
+  const handleSelectCategory = (category) => {
+    const events = category === 'speed' ? speedCompetitions : boulderCompetitions
+    emitUpdate({ activeCategory: category, competitionId: events[0]?.id || null })
+  }
+
+  const handleSelectCompetition = (id) => emitUpdate({ competitionId: id })
 
   const activeEventsList =
     stageState.activeCategory === 'speed' ? speedCompetitions : boulderCompetitions
@@ -1837,6 +1873,10 @@ function BroadcastControlPage() {
           setOperatorMode(mode)
           if (mode === 'simple') setMainView('studio')
         }}
+        onOpenSetupWizard={() => {
+          setOperatorMode('simple')
+          setSetupPhase('setup')
+        }}
         mainView={mainView}
         onChangeMainView={setMainView}
         socketConnected={socketConnected}
@@ -1852,15 +1892,10 @@ function BroadcastControlPage() {
         userLabel={userLabel}
         branding={stageState.branding}
         activeCategory={stageState.activeCategory}
-        onChangeCategory={(cat) =>
-          emitUpdate({
-            activeCategory: cat,
-            competitionId: cat === 'speed' ? (speedCompetitions[0]?.id || null) : (boulderCompetitions[0]?.id || null)
-          })
-        }
+        onChangeCategory={handleSelectCategory}
         competitions={activeEventsList}
         competitionId={stageState.competitionId}
-        onChangeCompetition={(id) => emitUpdate({ competitionId: id })}
+        onChangeCompetition={handleSelectCompetition}
         speedRound={stageState.speedRound}
         onChangeSpeedRound={(roundKey) => emitUpdate({ speedRound: roundKey })}
         boulderFormat={stageState.boulderFormat || 'rotation-single'}
@@ -1872,9 +1907,52 @@ function BroadcastControlPage() {
         masterStageUrl={masterStageUrl}
       />
 
-      {/* SIMPLE MODE (DEFAULT UNTUK OPERATOR AWAM) */}
-      {operatorMode === 'simple' && (
+      {operatorMode === 'simple' && setupPhase === 'setup' && (
+        <StudioPreFlightSetup
+          stageState={stageState}
+          competitions={activeEventsList}
+          totalBoulders={totalBoulders}
+          onSelectCategory={handleSelectCategory}
+          onSelectCompetition={handleSelectCompetition}
+          onChangeBoulderFormat={(fmt) => emitUpdate({ boulderFormat: fmt })}
+          onUpdateStage={emitUpdate}
+          brandingDraft={brandingDraft}
+          onChangeBrandingDraft={setBrandingDraft}
+          onSaveBranding={handleSaveBranding}
+          headerLogos={stageState.branding?.headerLogos || []}
+          onUploadHeaderLogo={handleUploadHeaderLogo}
+          onRemoveHeaderLogo={handleRemoveHeaderLogo}
+          uploadingLogo={uploadingLogo}
+          introDraft={introDraft}
+          onChangeIntroDraft={setIntroDraft}
+          onSaveIntro={handleSaveIntro}
+          sponsors={sponsors}
+          sponsorForm={sponsorForm}
+          onChangeSponsorForm={setSponsorForm}
+          sponsorFile={sponsorFile}
+          onChangeSponsorFile={setSponsorFile}
+          onSaveSponsor={handleSaveSponsor}
+          savingSponsor={savingSponsor}
+          onDeleteSponsor={handleDeleteSponsor}
+          onToggleSponsorActive={handleToggleSponsorActive}
+          onEditSponsor={handleEditSponsor}
+          onResetSponsorForm={resetSponsorForm}
+          bgmMonitorLocal={bgmMonitorLocal}
+          onToggleBgmMonitorLocal={() => setBgmMonitorLocal((v) => !v)}
+          onEnterLiveBroadcast={() => {
+            try {
+              sessionStorage.setItem('fpti_broadcast_setup_done', '1')
+            } catch {
+              // Continue to the live view even when storage is unavailable.
+            }
+            setSetupPhase('live')
+          }}
+        />
+      )}
+
+      {operatorMode === 'simple' && setupPhase === 'live' && (
         <StudioSimpleMode
+          onOpenSetupWizard={() => setSetupPhase('setup')}
           monitorContainerRef={monitorContainerRef}
           monitorScale={monitorScale}
           previewStageUrl={previewStageUrl}
@@ -3114,19 +3192,7 @@ function BroadcastControlPage() {
                     {sponsorForm.id && (
                       <button
                         type="button"
-                        onClick={() => {
-                          setSponsorForm({
-                            id: null,
-                            name: '',
-                            tagline: '',
-                            logo_url: '',
-                            placement: 'all',
-                            tier: 'official',
-                            display_order: 0,
-                            is_active: true
-                          })
-                          setSponsorFile(null)
-                        }}
+                        onClick={resetSponsorForm}
                         className="px-3 py-2 rounded-lg bg-gray-200 text-gray-700 text-xs font-bold cursor-pointer"
                       >
                         Batal
@@ -3164,15 +3230,7 @@ function BroadcastControlPage() {
                             <button
                               type="button"
                               title={sp.is_active ? 'Nonaktifkan sponsor' : 'Aktifkan sponsor'}
-                              onClick={async () => {
-                                const res = await fetch(`/api/broadcast/sponsors/${sp.id}`, {
-                                  method: 'PUT',
-                                  credentials: 'include',
-                                  headers: { 'Content-Type': 'application/json' },
-                                  body: JSON.stringify({ is_active: !sp.is_active })
-                                })
-                                if (res.ok) fetchSponsors()
-                              }}
+                              onClick={() => handleToggleSponsorActive(sp)}
                               className={`p-1.5 rounded-lg cursor-pointer ${
                                 sp.is_active
                                   ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
@@ -3184,19 +3242,7 @@ function BroadcastControlPage() {
                             <button
                               type="button"
                               title="Edit sponsor"
-                              onClick={() => {
-                                setSponsorForm({
-                                  id: sp.id,
-                                  name: sp.name || '',
-                                  tagline: sp.tagline || '',
-                                  logo_url: sp.logo_url || '',
-                                  placement: sp.placement || 'all',
-                                  tier: sp.tier || 'official',
-                                  display_order: sp.display_order || 0,
-                                  is_active: Boolean(sp.is_active)
-                                })
-                                setSponsorFile(null)
-                              }}
+                              onClick={() => handleEditSponsor(sp)}
                               className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600 hover:bg-indigo-100 cursor-pointer"
                             >
                               <Pencil size={14} />

@@ -1,5 +1,5 @@
 import React from 'react'
-import { ArrowLeft, Check, Copy, ExternalLink, Maximize2, Minimize2, Settings, Tv, User } from 'lucide-react'
+import { ArrowLeft, Check, Copy, ExternalLink, Maximize2, Minimize2, Settings, SlidersHorizontal, Tv, User } from 'lucide-react'
 
 const mainViews = [
   ['studio', 'Studio'], ['graphics', 'Graphics'], ['assets', 'Assets'], ['playlist', 'Playlist'],
@@ -33,7 +33,7 @@ function ChoicePills({ label, options, value, onChange }) {
 }
 
 export function StudioHeaderBar({
-  operatorMode = 'simple', onChangeOperatorMode,
+  operatorMode = 'simple', onChangeOperatorMode, onOpenSetupWizard,
   mainView, onChangeMainView, socketConnected, obsConnected, currentObsScene,
   fullStudioMode, onToggleFullStudio, onOpenSettings, onBackDashboard, userLabel,
   branding, activeCategory, onChangeCategory, competitions = [], competitionId,
@@ -87,6 +87,13 @@ export function StudioHeaderBar({
               </button>
             ))}
           </div>
+
+          {onOpenSetupWizard && (
+            <button type="button" onClick={onOpenSetupWizard} className={`${control} ${neutral}`}>
+              <SlidersHorizontal size={14} aria-hidden="true" />
+              Setup Awal
+            </button>
+          )}
 
           {operatorMode === 'advance' && (
             <nav aria-label="Tampilan broadcast" className="flex flex-wrap items-center gap-1">
