@@ -6,6 +6,7 @@ import { RotateCcw, Star, Radio } from 'lucide-react'
 import OverlayLayout from '../components/OverlayLayout'
 import { resolveStingerTiming } from '../lib/broadcastMotion'
 import { BroadcastBgmPlayer, getTrackMeta } from '../lib/broadcastAudio'
+import { BroadcastCameraFeed } from '../components/broadcast-stage/BroadcastCameraFeed'
 import {
   COBALT,
   getSpeedWinners,
@@ -117,6 +118,15 @@ const DEFAULT_STAGE_STATE = {
       showNowPlaying: true,
       periodicSec: 45,
       announceNonce: 0
+    },
+    camera: {
+      enabled: false,
+      deviceId: '',
+      deviceLabel: '',
+      cam2DeviceId: '',
+      cam2Label: '',
+      streamUrl: '',
+      mirror: false
     }
   },
   stinger: {
@@ -526,17 +536,25 @@ function MasterStageOverlay() {
   const getActiveClimberForRoute = useCallback(
     (routeNum) => {
       if (!climbers.length) return null
-      const routeScores = boulderRouteScores[routeNum] || {}
-      const explicitId = stageState.boulderRotation?.routeAssignments?.[routeNum]
+      const numRoute = Number(routeNum)
+      const routeScores = boulderRouteScores[numRoute] || {}
+      const assignments = stageState.boulderRotation?.routeAssignments || {}
+      const explicitId = assignments[numRoute]
       if (explicitId) {
         const assigned = climbers.find((c) => Number(c.id) === Number(explicitId))
         if (assigned) return { climber: assigned, score: routeScores[assigned.id] || null, status: 'ON-MAT' }
       }
 
-      // Sequential Finals format ('rotation-single'): only focused route shows active athlete; other walls wait cleanly
-      if (stageState.boulderFormat !== 'concurrent') {
+      const isSplitLayout =
+        stageState.layoutMode === 'split-2' ||
+        stageState.layoutMode === 'split-3' ||
+        stageState.layoutMode === 'split-4'
+      const isConcurrentActive = stageState.boulderFormat === 'concurrent' || isSplitLayout
+
+      // Sequential Finals format ('rotation-single') on single-cam layouts: only focused route shows active athlete
+      if (!isConcurrentActive) {
         const activeRoute = Number(stageState.boulderFocusRoute || 1)
-        if (Number(routeNum) !== activeRoute) {
+        if (numRoute !== activeRoute) {
           return { climber: null, score: null, status: 'WAITING' }
         }
         if (stageState.boulderFocusMode === 'climber' && stageState.boulderFocusClimberId) {
@@ -545,15 +563,28 @@ function MasterStageOverlay() {
         }
       }
 
-      // Collect unfinalized climbers for this route without cloning the exact same athlete onto every concurrent wall
+      // Collect IDs already manually assigned to other visible split routes so Auto never duplicates them
+      const visibleSplitCount =
+        stageState.layoutMode === 'split-4' ? 4 : stageState.layoutMode === 'split-3' ? 3 : 2
+      const activeSplitRoutes = (stageState.splitRoutes || [1, 2, 3, 4]).slice(0, visibleSplitCount).map(Number)
+      const manuallyTakenIds = new Set(
+        activeSplitRoutes
+          .filter((r) => r !== numRoute && assignments[r])
+          .map((r) => Number(assignments[r]))
+      )
+
       const unfinalized = climbers.filter((c) => {
+        if (manuallyTakenIds.has(Number(c.id))) return false
         const s = routeScores[c.id]
         return !s || !(s.is_finalized === 1 || s.is_finalized === true)
       })
+
       if (unfinalized.length > 0) {
-        if (stageState.boulderFormat === 'concurrent') {
-          const routeIdx = Math.max(0, (stageState.splitRoutes || [1, 2, 3, 4]).indexOf(Number(routeNum)))
-          const candidate = unfinalized[routeIdx]
+        if (isConcurrentActive) {
+          // Order among auto-resolved split routes so consecutive auto slots pick distinct climbers
+          const autoRoutes = activeSplitRoutes.filter((r) => !assignments[r])
+          const autoIdx = Math.max(0, autoRoutes.indexOf(numRoute))
+          const candidate = unfinalized[autoIdx] || unfinalized[autoIdx % unfinalized.length]
           if (candidate) {
             return { climber: candidate, score: routeScores[candidate.id] || null, status: 'ON-MAT' }
           }
@@ -563,8 +594,14 @@ function MasterStageOverlay() {
         return { climber: first, score: routeScores[first.id] || null, status: 'ON-MAT' }
       }
 
-      if (stageState.boulderFormat === 'concurrent') {
-        return { climber: null, score: null, status: 'DONE' }
+      // Fallback when all athletes on this route are finalized: pick distinct athlete per split slot
+      if (isConcurrentActive) {
+        const available = climbers.filter((c) => !manuallyTakenIds.has(Number(c.id)))
+        const pool = available.length > 0 ? available : climbers
+        const autoRoutes = activeSplitRoutes.filter((r) => !assignments[r])
+        const autoIdx = Math.max(0, autoRoutes.indexOf(numRoute))
+        const picked = pool[autoIdx % pool.length]
+        return picked ? { climber: picked, score: routeScores[picked.id] || null, status: 'DONE' } : { climber: null, score: null, status: 'DONE' }
       }
       const last = climbers[climbers.length - 1]
       return { climber: last, score: routeScores[last.id] || null, status: 'DONE' }
@@ -572,6 +609,7 @@ function MasterStageOverlay() {
     [
       climbers,
       boulderRouteScores,
+      stageState.layoutMode,
       stageState.boulderFormat,
       stageState.boulderFocusMode,
       stageState.boulderFocusRoute,
@@ -629,21 +667,10 @@ function MasterStageOverlay() {
     }
     const routes = (stageState.splitRoutes || [1, 2]).slice(0, 2)
     return routes
-      .map((routeNum, idx) => {
+      .map((routeNum) => {
         const active = getActiveClimberForRoute(routeNum)
-        let targetClimber = active?.climber || null
-        let targetScore = active?.score || null
-        let isStandby = false
-
-        if (!targetClimber) {
-          // In Bergantian / waiting state, show the next/standby climber for this wall
-          const fallback = climbers[(idx + Number(routeNum) - 1) % climbers.length] || climbers[0]
-          if (fallback) {
-            targetClimber = fallback
-            targetScore = (boulderRouteScores[routeNum] || {})[fallback.id] || null
-            isStandby = true
-          }
-        }
+        const targetClimber = active?.climber || null
+        const targetScore = active?.score || null
         if (!targetClimber) return null
 
         const lbEntry = boulderLeaderboard.find((l) => Number(l.id) === Number(targetClimber.id))
@@ -653,7 +680,6 @@ function MasterStageOverlay() {
 
         return {
           routeNumber: routeNum,
-          isStandby,
           climber: targetClimber,
           score: targetScore,
           totalScore: lbEntry?.totalScore || 0,
@@ -668,7 +694,6 @@ function MasterStageOverlay() {
     stageState.layoutMode,
     stageState.splitRoutes,
     climbers,
-    boulderRouteScores,
     boulderLeaderboard,
     getActiveClimberForRoute
   ])
@@ -823,6 +848,14 @@ function MasterStageOverlay() {
             }}
             className="stage-canvas relative overflow-hidden select-none"
           >
+          {layers.camera?.enabled && !hasBlockingModal && !['split-2', 'split-3', 'split-4'].includes(layoutMode) && (
+            <BroadcastCameraFeed
+              deviceId={layers.camera.deviceId}
+              streamUrl={layers.camera.streamUrl}
+              mirror={Boolean(layers.camera.mirror)}
+              className="absolute inset-0 z-0 pointer-events-none"
+            />
+          )}
           <div key={sceneKey} className="absolute inset-0 pointer-events-none">
           {/* 0. LIVESTREAM DATA SYNC INDICATOR (Preview-only inside graphics-safe bounds) */}
           <AnimatePresence>
@@ -937,6 +970,7 @@ function MasterStageOverlay() {
                   timerPosition={layers.timer?.position}
                   maskEmptySlots={layers.splitHud?.maskEmptySlots !== false}
                   isLoading={isLoadingData}
+                  camera={layers.camera}
                 />
               </motion.div>
             )}
@@ -1031,13 +1065,13 @@ function MasterStageOverlay() {
                   transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                   className={`fixed broadcast-left broadcast-right z-20 flex flex-col items-center gap-2 ${layers.ticker?.visible ? 'broadcast-stage-with-ticker' : 'broadcast-bottom'}`}
                 >
-                  <div className={`w-full ${layoutMode === 'split-2' && splitTwoLowerThirds.length === 2 ? '' : 'max-w-6xl'} flex items-center gap-2`}>
+                  <div className={`w-full ${layoutMode === 'split-2' && splitTwoLowerThirds.length === 2 ? 'px-1.5' : 'max-w-6xl'} flex items-center gap-2`}>
                     <CategoryBannerPill label={autoCategoryBanner} />
                     <RoundBadgePill round={autoRoundBadge} />
                     <RoundPhasePill phase={roundPhase} />
                   </div>
                   {layoutMode === 'split-2' && splitTwoLowerThirds.length === 2 ? (
-                    <div className="w-full grid grid-cols-2 gap-4 items-end">
+                    <div className="w-full px-1.5 grid grid-cols-2 gap-6 items-end">
                       {splitTwoLowerThirds.map((slot) => (
                         <div key={`split-lt-${slot.routeNumber}`} className="w-full min-w-0">
                           <SoloRayaBoulderLowerThird
@@ -1434,10 +1468,11 @@ function SplitScreenHud({
   timer,
   timerPosition,
   maskEmptySlots = true,
-  isLoading = false
+  isLoading = false,
+  camera = null
 }) {
   const topPad = hasHeaderBar || timer ? '72px' : '0px'
-  const bottomPad = `${(hasLowerThird ? (category === 'speed' ? 116 : 124) : 0) + (hasTicker ? 48 : 0)}px`
+  const bottomPad = `${(hasLowerThird ? (category === 'speed' ? 116 : layoutMode === 'split-2' ? 136 : 124) : 0) + (hasTicker ? 48 : 0)}px`
   const splitStyle = { '--broadcast-split-top': topPad, '--broadcast-split-bottom': bottomPad }
   const timerOnLeft = timerPosition?.endsWith('left')
   const timerOnBottom = timerPosition?.startsWith('bottom')
@@ -1551,6 +1586,7 @@ function SplitScreenHud({
           const isDuplicatedByLowerThird =
             category === 'boulder' &&
             hasLowerThird &&
+            Boolean(climberName) &&
             (Number(routeNum) === Number(focusedRoute) || (layoutMode === 'split-2' && idx < 2))
           const slotFlash =
             flashEvent?.discipline === 'boulder' && Number(flashEvent?.routeNumber) === Number(routeNum)
@@ -1567,6 +1603,14 @@ function SplitScreenHud({
               key={`${routeNum}-${idx}`}
               className={`relative min-h-0 flex flex-col justify-between rounded border border-sky-200/25 overflow-hidden bg-transparent p-3 ${spanClass}`}
             >
+              {camera?.enabled && !showStandbyDesign && (
+                <BroadcastCameraFeed
+                  deviceId={idx === 1 ? (camera.cam2DeviceId || camera.deviceId) : camera.deviceId}
+                  streamUrl={idx === 0 ? camera.streamUrl : ''}
+                  mirror={Boolean(camera.mirror)}
+                  className="absolute inset-0 z-0"
+                />
+              )}
               {showStandbyDesign && (
                 <SplitSlotStandbySlate
                   routeNum={routeNum}

@@ -113,10 +113,10 @@ function ChassisReveal({ children, className = '' }) {
   )
 }
 
-function BibBlock({ climber }) {
+function BibBlock({ climber, compact = false }) {
   return (
     <motion.div
-      className="broadcast-bib"
+      className={`broadcast-bib ${compact ? '!min-w-[64px] !px-3.5 !text-[26px]' : ''}`}
       initial={{ x: -24, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
       transition={{ ...BUILD.bib, ease: EASE.out }}
@@ -127,22 +127,22 @@ function BibBlock({ climber }) {
   )
 }
 
-function NameLockup({ climber, routeNumber, showRouteBadge, maxChars = 28 }) {
+function NameLockup({ climber, routeNumber, showRouteBadge, maxChars = 28, compact = false }) {
   return (
     <motion.div
-      className="min-w-0 px-4 py-2 flex flex-col justify-center overflow-hidden"
+      className={`min-w-0 flex flex-col justify-center overflow-hidden ${compact ? 'px-3 py-1.5' : 'px-4 py-2'}`}
       initial={{ clipPath: 'inset(0 100% 0 0)', x: 8 }}
       animate={{ clipPath: 'inset(0 0% 0 0)', x: 0 }}
       transition={{ ...BUILD.name, ease: EASE.out }}
     >
       <div className="flex items-center gap-2 min-w-0">
-        {showRouteBadge && routeNumber ? <span className="broadcast-route-tag !text-sm">B{routeNumber}</span> : null}
-        <div className="bc-display font-extrabold text-[26px] leading-[1.1] whitespace-nowrap truncate text-white min-w-0">
-          {formatBroadcastShortName(climber.name, maxChars)}
+        {showRouteBadge && routeNumber ? <span className={`broadcast-route-tag ${compact ? '!text-xs' : '!text-sm'}`}>B{routeNumber}</span> : null}
+        <div className={`bc-display font-extrabold leading-[1.1] whitespace-nowrap truncate text-white min-w-0 ${compact ? 'text-[22px]' : 'text-[26px]'}`}>
+          {formatBroadcastShortName(climber.name, compact ? 20 : maxChars)}
         </div>
       </div>
       {climber.team && (
-        <div className="text-[15px] font-bold tracking-[0.06em] uppercase text-sky-300 truncate mt-0.5">{climber.team}</div>
+        <div className={`font-bold tracking-[0.06em] uppercase text-sky-300 truncate mt-0.5 ${compact ? 'text-[13px]' : 'text-[15px]'}`}>{climber.team}</div>
       )}
     </motion.div>
   )
@@ -229,11 +229,11 @@ function DefaultLowerThird({ climber, score, totalTops, totalZones, totalAttempt
 
   return (
     <div className="relative">
-      <LeadingSlash />
+      {!compact && <LeadingSlash />}
       <ChassisReveal>
-        <BroadcastPlate tone="obsidian" className="broadcast-boulder-lower">
-          <BibBlock climber={climber} />
-          <NameLockup climber={climber} routeNumber={routeNumber} showRouteBadge={showRouteBadge} />
+        <BroadcastPlate tone="obsidian" className={`broadcast-boulder-lower ${compact ? '!min-h-[72px]' : ''}`}>
+          <BibBlock climber={climber} compact={compact} />
+          <NameLockup climber={climber} routeNumber={routeNumber} showRouteBadge={showRouteBadge} compact={compact} />
           <dl className={`broadcast-stats !pr-0 ${compact ? '!px-1.5' : ''}`}>
             {stats.map(([label, value], i) => (
               <motion.div

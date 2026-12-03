@@ -5594,6 +5594,15 @@
                 showNowPlaying: true,
                 periodicSec: 45,
                 announceNonce: 0
+            },
+            camera: {
+                enabled: false,
+                deviceId: '',
+                deviceLabel: '',
+                cam2DeviceId: '',
+                cam2Label: '',
+                streamUrl: '',
+                mirror: false
             }
         },
         stinger: {

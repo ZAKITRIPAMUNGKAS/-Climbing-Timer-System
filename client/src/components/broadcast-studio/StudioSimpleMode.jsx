@@ -1,6 +1,7 @@
-import React from 'react'
+import React, { useState } from 'react'
 import {
   Award,
+  Camera,
   Clapperboard,
   Columns2,
   Eye,
@@ -21,6 +22,8 @@ import {
   Square,
   Tv,
   Users,
+  Video,
+  VideoOff,
   Volume2,
   VolumeX,
   Zap
@@ -100,6 +103,48 @@ export function StudioSimpleMode({
   const bgmTrackId = bgm.trackId || 'summit-horizon'
   const bgmVolume = Math.round((bgm.volume ?? 0.35) * 100)
   const bgmShowNowPlaying = bgm.showNowPlaying !== false
+  const camera = stageState?.layers?.camera || {}
+  const cameraEnabled = Boolean(camera.enabled)
+  const [cameraDevices, setCameraDevices] = useState([])
+  const [detectingCameras, setDetectingCameras] = useState(false)
+  const [cameraDetectMsg, setCameraDetectMsg] = useState('')
+
+  const handleDetectCameras = async () => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setCameraDetectMsg('Browser tidak mendukung akses kamera.')
+      return
+    }
+    setDetectingCameras(true)
+    setCameraDetectMsg('')
+    try {
+      const tempStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+      tempStream.getTracks().forEach((t) => t.stop())
+      const all = await navigator.mediaDevices.enumerateDevices()
+      const videoInputs = all.filter((d) => d.kind === 'videoinput')
+      setCameraDevices(videoInputs)
+      if (videoInputs.length === 0) {
+        setCameraDetectMsg('Tidak ada kamera yang terdeteksi.')
+      } else {
+        setCameraDetectMsg(`${videoInputs.length} kamera terdeteksi.`)
+        if (!camera.deviceId && videoInputs[0]?.deviceId) {
+          onUpdateStage({
+            layers: {
+              camera: {
+                ...camera,
+                enabled: true,
+                deviceId: videoInputs[0].deviceId,
+                deviceLabel: videoInputs[0].label || 'Kamera 1'
+              }
+            }
+          })
+        }
+      }
+    } catch {
+      setCameraDetectMsg('Izin kamera ditolak atau kamera sedang dipakai aplikasi lain.')
+    } finally {
+      setDetectingCameras(false)
+    }
+  }
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
@@ -264,51 +309,155 @@ export function StudioSimpleMode({
 
           {isBoulder ? (
             <>
-              <div>
-                <div className="text-xs text-slate-400 mb-1.5">Pilih Jalur yang Sedang Ditampilkan:</div>
-                <div className="grid grid-cols-4 gap-2">
-                  {Array.from({ length: Math.min(8, totalBoulders) }, (_, i) => i + 1).map((r) => {
-                    const active = Number(stageState?.boulderFocusRoute || 1) === r
-                    return (
+              {(activeSceneId === 'split-2' || activeSceneId === 'split-4') ? (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-sky-300">
+                      Atur Jalur &amp; Atlet tiap Layar ({activeSceneId === 'split-4' ? '4 Layar' : 'Kiri & Kanan'}):
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {activeSceneId === 'split-2' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cur = stageState?.splitRoutes || [1, 2, 3, 4]
+                            const next = [cur[1] || 2, cur[0] || 1, cur[2] || 3, cur[3] || 4]
+                            onUpdateStage({ splitRoutes: next })
+                          }}
+                          className="rounded-md border border-sky-400/40 bg-sky-500/15 hover:bg-sky-500/25 px-2 py-1 text-[11px] font-bold text-sky-200 cursor-pointer"
+                        >
+                          ⇄ Tukar Kiri-Kanan
+                        </button>
+                      )}
                       <button
-                        key={r}
                         type="button"
-                        onClick={() => onUpdateStage({ boulderFocusRoute: r, boulderFocusMode: 'route' })}
-                        className={`rounded-lg border py-2 text-xs font-bold cursor-pointer transition-colors ${
-                          active
-                            ? 'border-[#167BFF] bg-[#167BFF] text-white'
-                            : 'border-white/10 bg-[#101828] text-slate-300 hover:text-white'
-                        }`}
+                        onClick={() =>
+                          onUpdateStage({
+                            boulderRotation: {
+                              routeAssignments: { 1: null, 2: null, 3: null, 4: null }
+                            }
+                          })
+                        }
+                        className="rounded-md border border-white/15 bg-[#101828] hover:border-white/30 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer"
                       >
-                        Boulder {r}
+                        ↻ Semua Otomatis
                       </button>
-                    )
-                  })}
-                </div>
-              </div>
+                    </div>
+                  </div>
 
-              <label className="block text-xs">
-                <span className="block text-slate-400 mb-1">Atau Kunci ke Atlet Tertentu (Opsional):</span>
-                <select
-                  value={stageState?.boulderFocusMode === 'climber' ? (stageState?.boulderFocusClimberId || '') : ''}
-                  onChange={(e) => {
-                    const val = e.target.value
-                    if (!val) {
-                      onUpdateStage({ boulderFocusMode: 'route', boulderFocusClimberId: null })
-                    } else {
-                      onUpdateStage({ boulderFocusMode: 'climber', boulderFocusClimberId: parseInt(val, 10) })
-                    }
-                  }}
-                  className="w-full rounded-lg border border-white/15 bg-[#070B14] px-3 py-2 text-xs text-slate-100 font-semibold"
-                >
-                  <option value="">Otomatis Ikuti Jalur Aktif</option>
-                  {boulderClimbers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      #{c.bib_number} — {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {Array.from({ length: activeSceneId === 'split-4' ? 4 : 2 }, (_, slotIdx) => {
+                      const splitRoutes = stageState?.splitRoutes || [1, 2, 3, 4]
+                      const routeNum = Number(splitRoutes[slotIdx] || slotIdx + 1)
+                      const assignedId = stageState?.boulderRotation?.routeAssignments?.[routeNum] || ''
+                      const slotTitle =
+                        activeSceneId === 'split-2'
+                          ? slotIdx === 0
+                            ? 'Layar Kiri'
+                            : 'Layar Kanan'
+                          : `Layar ${slotIdx + 1}`
+
+                      return (
+                        <div
+                          key={`simple-split-slot-${slotIdx}`}
+                          className="rounded-lg border border-white/10 bg-[#101828] p-2.5 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-sky-300">
+                              {slotTitle}
+                            </span>
+                            <select
+                              value={routeNum}
+                              onChange={(e) => {
+                                const nextRoutes = [...splitRoutes]
+                                nextRoutes[slotIdx] = parseInt(e.target.value, 10) || slotIdx + 1
+                                onUpdateStage({ splitRoutes: nextRoutes })
+                              }}
+                              className="rounded border border-white/15 bg-[#070B14] px-2 py-0.5 text-[11px] font-bold text-white"
+                            >
+                              {Array.from({ length: Math.min(8, totalBoulders) }, (_, i) => i + 1).map((r) => (
+                                <option key={r} value={r}>
+                                  Boulder {r}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <select
+                            value={assignedId}
+                            onChange={(e) => {
+                              const val = e.target.value
+                              onUpdateStage({
+                                boulderRotation: {
+                                  routeAssignments: {
+                                    [routeNum]: val ? parseInt(val, 10) : null
+                                  }
+                                }
+                              })
+                            }}
+                            className="w-full rounded-lg border border-white/15 bg-[#070B14] px-2.5 py-1.5 text-xs text-slate-100 font-semibold"
+                          >
+                            <option value="">B{routeNum}: Otomatis (Antrean)</option>
+                            {boulderClimbers.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                #{c.bib_number} — {c.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <div className="text-xs text-slate-400 mb-1.5">Pilih Jalur yang Sedang Ditampilkan:</div>
+                    <div className="grid grid-cols-4 gap-2">
+                      {Array.from({ length: Math.min(8, totalBoulders) }, (_, i) => i + 1).map((r) => {
+                        const active = Number(stageState?.boulderFocusRoute || 1) === r
+                        return (
+                          <button
+                            key={r}
+                            type="button"
+                            onClick={() => onUpdateStage({ boulderFocusRoute: r, boulderFocusMode: 'route' })}
+                            className={`rounded-lg border py-2 text-xs font-bold cursor-pointer transition-colors ${
+                              active
+                                ? 'border-[#167BFF] bg-[#167BFF] text-white'
+                                : 'border-white/10 bg-[#101828] text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            Boulder {r}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  <label className="block text-xs">
+                    <span className="block text-slate-400 mb-1">Atau Kunci ke Atlet Tertentu (Opsional):</span>
+                    <select
+                      value={stageState?.boulderFocusMode === 'climber' ? (stageState?.boulderFocusClimberId || '') : ''}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        if (!val) {
+                          onUpdateStage({ boulderFocusMode: 'route', boulderFocusClimberId: null })
+                        } else {
+                          onUpdateStage({ boulderFocusMode: 'climber', boulderFocusClimberId: parseInt(val, 10) })
+                        }
+                      }}
+                      className="w-full rounded-lg border border-white/15 bg-[#070B14] px-3 py-2 text-xs text-slate-100 font-semibold"
+                    >
+                      <option value="">Otomatis Ikuti Jalur Aktif</option>
+                      {boulderClimbers.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          #{c.bib_number} — {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              )}
 
               <div className="pt-1 grid grid-cols-3 gap-2">
                 <button
@@ -575,6 +724,131 @@ export function StudioSimpleMode({
               ♫ Tampilkan Lagu Sekarang
             </button>
           </div>
+        </section>
+
+        {/* 6. Input Kamera Langsung (Webcam / Capture Card) */}
+        <section className="rounded-xl border border-white/[0.08] bg-[#0F172A] p-3.5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-white flex items-center gap-1.5">
+              <Camera size={14} className="text-sky-400" /> 6. Input Kamera (Webcam / HDMI)
+            </h2>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleDetectCameras}
+                disabled={detectingCameras}
+                className="rounded-md border border-white/15 bg-[#101828] hover:border-white/30 px-2.5 py-1 text-[11px] font-semibold text-slate-200 cursor-pointer disabled:opacity-50"
+              >
+                {detectingCameras ? 'Mencari...' : 'Deteksi Kamera'}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateStage({
+                    layers: {
+                      camera: {
+                        ...camera,
+                        enabled: !cameraEnabled
+                      }
+                    }
+                  })
+                }
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white cursor-pointer ${
+                  cameraEnabled ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-slate-700 hover:bg-slate-600'
+                }`}
+              >
+                {cameraEnabled ? <Video size={12} /> : <VideoOff size={12} />}
+                {cameraEnabled ? 'Kamera ON' : 'Kamera OFF'}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[11px] text-slate-400 mb-1">Kamera Utama / Kiri (Cam 1)</label>
+              <select
+                value={camera.deviceId || ''}
+                onChange={(e) => {
+                  const dev = cameraDevices.find((d) => d.deviceId === e.target.value)
+                  onUpdateStage({
+                    layers: {
+                      camera: {
+                        ...camera,
+                        deviceId: e.target.value,
+                        deviceLabel: dev?.label || 'Kamera 1'
+                      }
+                    }
+                  })
+                }}
+                className="w-full rounded-lg border border-white/15 bg-[#070B14] px-2.5 py-1.5 text-xs text-slate-100"
+              >
+                <option value="">Kamera Default Browser</option>
+                {cameraDevices.map((d, idx) => (
+                  <option key={d.deviceId || idx} value={d.deviceId}>
+                    {d.label || `Kamera ${idx + 1}`}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] text-slate-400 mb-1">Kamera Kanan (Khusus Belah 2)</label>
+              <select
+                value={camera.cam2DeviceId || ''}
+                onChange={(e) => {
+                  const dev = cameraDevices.find((d) => d.deviceId === e.target.value)
+                  onUpdateStage({
+                    layers: {
+                      camera: {
+                        ...camera,
+                        cam2DeviceId: e.target.value,
+                        cam2Label: dev?.label || 'Kamera 2'
+                      }
+                    }
+                  })
+                }}
+                className="w-full rounded-lg border border-white/15 bg-[#070B14] px-2.5 py-1.5 text-xs text-slate-100"
+              >
+                <option value="">Sama dengan Kamera 1</option>
+                {cameraDevices.map((d, idx) => (
+                  <option key={d.deviceId || idx} value={d.deviceId}>
+                    {d.label || `Kamera ${idx + 1}`}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <input
+              type="text"
+              value={camera.streamUrl || ''}
+              onChange={(e) =>
+                onUpdateStage({
+                  layers: { camera: { ...camera, streamUrl: e.target.value } }
+                })
+              }
+              placeholder="Opsional: URL IP Camera / MJPEG (kosongkan jika pakai USB/Webcam)"
+              className="flex-1 min-w-0 rounded-lg border border-white/15 bg-[#070B14] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500"
+            />
+            <label className="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={Boolean(camera.mirror)}
+                onChange={(e) =>
+                  onUpdateStage({
+                    layers: { camera: { ...camera, mirror: e.target.checked } }
+                  })
+                }
+                className="accent-[#167BFF]"
+              />
+              Cermin (Mirror)
+            </label>
+          </div>
+
+          {cameraDetectMsg && (
+            <div className="text-[11px] text-sky-300">{cameraDetectMsg}</div>
+          )}
         </section>
       </div>
     </div>

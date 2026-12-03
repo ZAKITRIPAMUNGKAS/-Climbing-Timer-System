@@ -628,6 +628,19 @@ function BroadcastControlPage() {
           ...(patch.boulderFocusMode !== undefined ? { boulderFocusMode: patch.boulderFocusMode } : {}),
           ...(patch.boulderFocusRoute !== undefined ? { boulderFocusRoute: patch.boulderFocusRoute } : {}),
           ...(patch.boulderFocusClimberId !== undefined ? { boulderFocusClimberId: patch.boulderFocusClimberId } : {}),
+          ...(Array.isArray(patch.splitRoutes) ? { splitRoutes: patch.splitRoutes } : {}),
+          ...(patch.boulderRotation && typeof patch.boulderRotation === 'object'
+            ? {
+                boulderRotation: {
+                  ...prev.boulderRotation,
+                  ...patch.boulderRotation,
+                  routeAssignments: {
+                    ...(prev.boulderRotation?.routeAssignments || { 1: null, 2: null, 3: null, 4: null }),
+                    ...(patch.boulderRotation.routeAssignments || {})
+                  }
+                }
+              }
+            : {}),
           layers: mergedLayers
         }
       })
@@ -770,10 +783,12 @@ function BroadcastControlPage() {
 
   // Handle layout switching (+ clear blocking slates + optional atomic Stinger + OBS scene sync)
   const handleSelectLayout = async (mode, withStinger = Boolean(stingerAutoOnLayout)) => {
-    const splitActive = mode === 'split-2' || mode === 'split-3' || mode === 'split-4' || mode === 'pip-leaderboard'
+    const isMultiCamSplit = mode === 'split-2' || mode === 'split-3' || mode === 'split-4'
+    const splitActive = isMultiCamSplit || mode === 'pip-leaderboard'
     const willTriggerStinger = Boolean(withStinger && stageState.layoutMode !== mode)
     const previewPatch = {
       layoutMode: mode,
+      ...(isMultiCamSplit && stageState.boulderFormat !== 'concurrent' ? { boulderFormat: 'concurrent' } : {}),
       layers: {
         splitHud: { visible: splitActive },
         introSlate: { visible: false },
@@ -789,6 +804,7 @@ function BroadcastControlPage() {
     setStageState((prev) => ({
       ...prev,
       layoutMode: mode,
+      ...(isMultiCamSplit && prev.boulderFormat !== 'concurrent' ? { boulderFormat: 'concurrent' } : {}),
       layers: {
         ...prev.layers,
         splitHud: { ...(prev.layers?.splitHud || {}), visible: splitActive },
