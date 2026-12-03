@@ -11,7 +11,6 @@ import {
   Music,
   Pencil,
   Play,
-  Save,
   Square,
   Trash2,
   Upload,
@@ -23,10 +22,10 @@ import {
 import { NO_COPYRIGHT_TRACKS } from '../../lib/broadcastAudio'
 
 const STEPS = [
-  { id: 'event', label: '1. Event & Intro', hint: 'Kategori, branding & layar pembuka', icon: Clapperboard },
-  { id: 'sponsor', label: '2. Sponsor & Logo', hint: 'Logo header & sponsor pojok', icon: Award },
-  { id: 'music', label: '3. Musik Latar', hint: 'Lagu bebas hak cipta', icon: Music },
-  { id: 'camera', label: '4. Kamera', hint: 'Webcam / capture card', icon: Camera }
+  { id: 'event', title: 'Event & Intro', desc: 'Kategori, branding & pembuka', icon: Clapperboard },
+  { id: 'sponsor', title: 'Sponsor & Logo', desc: 'Logo header & sponsor pojok', icon: Award },
+  { id: 'music', title: 'Musik Latar', desc: 'Audio bebas hak cipta', icon: Music },
+  { id: 'camera', title: 'Sumber Kamera', desc: 'Webcam / HDMI / IP Cam', icon: Camera }
 ]
 
 const INTRO_THEMES = [
@@ -48,23 +47,21 @@ const BOULDER_FORMATS = [
   ['concurrent', 'Serentak']
 ]
 
-const INPUT_CLASS =
-  'w-full rounded-lg border border-white/15 bg-[#070B14] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#167BFF] focus:outline-none'
-const CARD_CLASS = 'rounded-xl border border-white/[0.08] bg-[#0F172A] p-4 space-y-3'
-const SUBCARD_CLASS = 'rounded-lg border border-white/10 bg-[#101828] p-3 space-y-2.5'
+const INPUT =
+  'w-full rounded-lg border border-white/10 bg-[#080D1A] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 transition-colors focus:border-[#167BFF] focus:outline-none'
 
 function Field({ label, children, className = '' }) {
   return (
-    <label className={`block text-xs ${className}`}>
-      <span className="mb-1 block text-[11px] font-semibold text-slate-400">{label}</span>
+    <label className={`block ${className}`}>
+      <span className="mb-1.5 block text-[11px] font-medium text-slate-400">{label}</span>
       {children}
     </label>
   )
 }
 
-function SegmentedToggle({ options, value, onChange }) {
+function Segmented({ options, value, onChange }) {
   return (
-    <div className="inline-flex rounded-lg border border-white/10 bg-[#101828] p-0.5">
+    <div className="inline-flex rounded-lg border border-white/10 bg-[#080D1A] p-0.5">
       {options.map(([id, label]) => (
         <button
           key={id}
@@ -72,24 +69,12 @@ function SegmentedToggle({ options, value, onChange }) {
           onClick={() => onChange?.(id)}
           aria-pressed={value === id}
           className={`rounded-md px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
-            value === id ? 'bg-[#167BFF] text-white' : 'text-slate-400 hover:text-white'
+            value === id ? 'bg-[#167BFF] text-white shadow-sm' : 'text-slate-400 hover:text-white'
           }`}
         >
           {label}
         </button>
       ))}
-    </div>
-  )
-}
-
-function SectionTitle({ title, desc, action }) {
-  return (
-    <div className="flex flex-wrap items-start justify-between gap-2">
-      <div>
-        <h3 className="text-sm font-bold text-white">{title}</h3>
-        {desc && <p className="text-xs text-slate-400">{desc}</p>}
-      </div>
-      {action}
     </div>
   )
 }
@@ -131,7 +116,6 @@ export function StudioPreFlightSetup({
   const [cameraDevices, setCameraDevices] = useState([])
   const [detectingCameras, setDetectingCameras] = useState(false)
   const [cameraDetectMsg, setCameraDetectMsg] = useState('')
-  const [savedFlash, setSavedFlash] = useState('')
 
   const step = STEPS[stepIdx]
   const isLastStep = stepIdx === STEPS.length - 1
@@ -148,11 +132,6 @@ export function StudioPreFlightSetup({
   const camera = stageState?.layers?.camera || {}
   const cameraEnabled = Boolean(camera.enabled)
   const logos = (headerLogos?.length ? headerLogos : branding.headerLogos || []).slice(0, 4)
-
-  const flash = (text) => {
-    setSavedFlash(text)
-    setTimeout(() => setSavedFlash(''), 2500)
-  }
 
   const updateBranding = (patch) => onChangeBrandingDraft?.({ ...branding, ...patch })
   const updateIntro = (patch) => onChangeIntroDraft?.({ ...intro, ...patch })
@@ -179,9 +158,9 @@ export function StudioPreFlightSetup({
       const videoInputs = all.filter((d) => d.kind === 'videoinput')
       setCameraDevices(videoInputs)
       if (videoInputs.length === 0) {
-        setCameraDetectMsg('Tidak ada kamera yang terdeteksi.')
+        setCameraDetectMsg('Tidak ada kamera terdeteksi.')
       } else {
-        setCameraDetectMsg(`${videoInputs.length} kamera terdeteksi.`)
+        setCameraDetectMsg(`${videoInputs.length} kamera siap dipilih.`)
         if (!camera.deviceId && videoInputs[0]?.deviceId) {
           updateCamera({
             deviceId: videoInputs[0].deviceId,
@@ -190,717 +169,693 @@ export function StudioPreFlightSetup({
         }
       }
     } catch {
-      setCameraDetectMsg('Izin kamera ditolak atau kamera sedang dipakai aplikasi lain.')
+      setCameraDetectMsg('Izin kamera ditolak atau kamera sedang digunakan aplikasi lain.')
     } finally {
       setDetectingCameras(false)
     }
   }
 
-  const handleSponsorSubmit = (e) => {
-    e?.preventDefault?.()
-    if (!form.name?.trim()) return
-    onSaveSponsor?.(e)
+  const commitCurrentStep = () => {
+    if (step.id === 'event') {
+      onSaveBranding?.()
+      onSaveIntro?.(false)
+    }
   }
 
-  // ---------- STEP 1: EVENT & INTRO ----------
-  const renderEventStep = () => (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      <div className="space-y-4">
-        <section className={CARD_CLASS}>
-          <SectionTitle title="Kategori & Kompetisi" desc="Pilih lomba yang akan disiarkan." />
-          <div className="flex flex-wrap items-center gap-3">
-            <SegmentedToggle
-              options={[
-                ['boulder', 'Boulder'],
-                ['speed', 'Speed']
-              ]}
-              value={isBoulder ? 'boulder' : 'speed'}
-              onChange={(cat) => onSelectCategory?.(cat)}
-            />
-            {isBoulder && (
-              <span className="text-[11px] text-slate-400">{totalBoulders} jalur boulder</span>
-            )}
-          </div>
-          <Field label="Kompetisi">
-            <select
-              value={stageState?.competitionId ?? ''}
-              onChange={(e) => {
-                const raw = e.target.value
-                const num = Number(raw)
-                onSelectCompetition?.(raw === '' ? null : Number.isNaN(num) ? raw : num)
-              }}
-              className={INPUT_CLASS}
-            >
-              <option value="">— Pilih Kompetisi —</option>
-              {competitions.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                  {c.status ? ` (${c.status})` : ''}
-                </option>
-              ))}
-            </select>
-          </Field>
-          {isBoulder && (
-            <div className="space-y-1">
-              <span className="block text-[11px] font-semibold text-slate-400">Format Boulder</span>
-              <SegmentedToggle
-                options={BOULDER_FORMATS}
-                value={stageState?.boulderFormat || 'rotation-single'}
-                onChange={(fmt) => onChangeBoulderFormat?.(fmt)}
-              />
-            </div>
-          )}
-        </section>
+  const handleNext = () => {
+    commitCurrentStep()
+    if (isLastStep) {
+      onEnterLiveBroadcast?.()
+    } else {
+      setStepIdx((i) => Math.min(STEPS.length - 1, i + 1))
+    }
+  }
 
-        <section className={CARD_CLASS}>
-          <SectionTitle title="Branding Acara" desc="Judul yang tampil di header & layar siaran." />
-          <Field label="Judul Acara">
-            <input
-              type="text"
-              value={branding.eventTitle || ''}
-              onChange={(e) => updateBranding({ eventTitle: e.target.value })}
-              placeholder="mis. Panjat Tebing"
-              className={INPUT_CLASS}
-            />
-          </Field>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <Field label="Subjudul">
-              <input
-                type="text"
-                value={branding.eventSubtitle || ''}
-                onChange={(e) => updateBranding({ eventSubtitle: e.target.value })}
-                placeholder="mis. Solo Raya 2026"
-                className={INPUT_CLASS}
-              />
-            </Field>
-            <Field label="Nama Channel">
-              <input
-                type="text"
-                value={branding.channelName || ''}
-                onChange={(e) => updateBranding({ channelName: e.target.value })}
-                placeholder="mis. Solo Raya Climbing"
-                className={INPUT_CLASS}
-              />
-            </Field>
-          </div>
-          <button
-            type="button"
-            onClick={(e) => {
-              onSaveBranding?.(e)
-              flash('Branding disimpan')
-            }}
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#167BFF] hover:bg-blue-500 py-2 text-xs font-bold text-white cursor-pointer"
-          >
-            <Save size={13} /> Simpan Branding
-          </button>
-        </section>
-      </div>
-
-      <section className={CARD_CLASS}>
-        <SectionTitle title="Layar Pembuka (Intro Slate)" desc="Tampil saat template Opening diputar." />
-        <Field label="Tema Visual">
-          <select
-            value={intro.theme || 'cobalt-rush'}
-            onChange={(e) => updateIntro({ theme: e.target.value })}
-            className={INPUT_CLASS}
-          >
-            {INTRO_THEMES.map(([id, label]) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Teks Kecil Atas (Eyebrow)">
-          <input
-            type="text"
-            value={intro.eyebrow || ''}
-            onChange={(e) => updateIntro({ eyebrow: e.target.value })}
-            placeholder="mis. SIRKUIT PANJAT TEBING"
-            className={INPUT_CLASS}
-          />
-        </Field>
-        <Field label="Judul Besar (Headline)">
-          <input
-            type="text"
-            value={intro.headline || ''}
-            onChange={(e) => updateIntro({ headline: e.target.value })}
-            placeholder="mis. SOLO RAYA 2026"
-            className={INPUT_CLASS}
-          />
-        </Field>
-        <Field label="Subjudul">
-          <input
-            type="text"
-            value={intro.subheadline || ''}
-            onChange={(e) => updateIntro({ subheadline: e.target.value })}
-            placeholder="mis. GRAND FINAL — BOULDER & SPEED"
-            className={INPUT_CLASS}
-          />
-        </Field>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <Field label="Lokasi / Venue">
-            <input
-              type="text"
-              value={intro.venue || ''}
-              onChange={(e) => updateIntro({ venue: e.target.value })}
-              placeholder="mis. FPTI KARANGANYAR"
-              className={INPUT_CLASS}
-            />
-          </Field>
-          <Field label="Badge Ajakan">
-            <input
-              type="text"
-              value={intro.ctaBadge || ''}
-              onChange={(e) => updateIntro({ ctaBadge: e.target.value })}
-              placeholder="mis. SEGERA DIMULAI"
-              className={INPUT_CLASS}
-            />
-          </Field>
-        </div>
-        <button
-          type="button"
-          onClick={(e) => {
-            onSaveIntro?.(e)
-            flash('Intro disimpan')
-          }}
-          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#167BFF] hover:bg-blue-500 py-2 text-xs font-bold text-white cursor-pointer"
-        >
-          <Save size={13} /> Simpan Intro
-        </button>
-      </section>
-    </div>
-  )
-
-  // ---------- STEP 2: SPONSOR & LOGO ----------
-  const renderSponsorStep = () => (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      <div className="space-y-4">
-        <section className={CARD_CLASS}>
-          <SectionTitle
-            title="Logo Header (Maks. 4)"
-            desc="Logo penyelenggara di pojok kanan atas siaran."
-            action={
-              <label
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white ${
-                  uploadingLogo || logos.length >= 4
-                    ? 'bg-slate-700 opacity-60 cursor-not-allowed'
-                    : 'bg-[#167BFF] hover:bg-blue-500 cursor-pointer'
-                }`}
-              >
-                <Upload size={12} />
-                {uploadingLogo ? 'Mengunggah...' : 'Tambah Logo'}
-                <input
-                  type="file"
-                  accept="image/*"
-                  disabled={uploadingLogo || logos.length >= 4}
-                  onChange={(e) => onUploadHeaderLogo?.(e)}
-                  className="hidden"
-                />
-              </label>
-            }
-          />
-          <div className="grid grid-cols-4 gap-2">
-            {Array.from({ length: 4 }, (_, idx) => {
-              const url = logos[idx]
-              return url ? (
-                <div
-                  key={`logo-${idx}`}
-                  className="relative flex h-16 items-center justify-center rounded-lg border border-white/10 bg-white p-2"
-                >
-                  <img src={url} alt={`Logo header ${idx + 1}`} className="max-h-full max-w-full object-contain" />
-                  <button
-                    type="button"
-                    onClick={() => onRemoveHeaderLogo?.(idx)}
-                    title="Hapus logo"
-                    aria-label={`Hapus logo ${idx + 1}`}
-                    className="absolute -right-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full bg-[#E11D23] text-white shadow cursor-pointer"
-                  >
-                    <Trash2 size={10} />
-                  </button>
-                </div>
-              ) : (
-                <div
-                  key={`logo-empty-${idx}`}
-                  className="flex h-16 items-center justify-center rounded-lg border border-dashed border-white/15 text-[10px] text-slate-500"
-                >
-                  Slot {idx + 1}
-                </div>
-              )
-            })}
-          </div>
-        </section>
-
-        <section className={CARD_CLASS}>
-          <SectionTitle title="Sponsor Pojok (Corner Bug)" desc="Logo sponsor bergantian di pojok layar." />
-          <div className="grid grid-cols-2 gap-2.5">
-            <Field label="Posisi">
-              <select
-                value={sponsorBug.position || 'top-left'}
-                onChange={(e) => onUpdateStage?.({ layers: { sponsorBug: { position: e.target.value } } })}
-                className={INPUT_CLASS}
-              >
-                {BUG_POSITIONS.map(([id, label]) => (
-                  <option key={id} value={id}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Ganti Logo Tiap (detik)">
-              <input
-                type="number"
-                min={5}
-                max={120}
-                value={sponsorBug.rotationSeconds || 18}
-                onChange={(e) =>
-                  onUpdateStage?.({
-                    layers: {
-                      sponsorBug: { rotationSeconds: Math.max(5, parseInt(e.target.value, 10) || 18) }
-                    }
-                  })
-                }
-                className={INPUT_CLASS}
-              />
-            </Field>
-          </div>
-        </section>
-      </div>
-
-      <section className={CARD_CLASS}>
-        <form onSubmit={handleSponsorSubmit} className={SUBCARD_CLASS}>
-          <div className="text-xs font-bold uppercase tracking-wider text-sky-300">
-            {form.id ? 'Edit Sponsor' : 'Tambah Sponsor Baru'}
-          </div>
-          <input
-            type="text"
-            required
-            value={form.name || ''}
-            onChange={(e) => updateSponsorForm({ name: e.target.value })}
-            placeholder="Nama Sponsor (mis. Eiger Adventure)"
-            className={INPUT_CLASS}
-          />
-          <input
-            type="text"
-            value={form.tagline || ''}
-            onChange={(e) => updateSponsorForm({ tagline: e.target.value })}
-            placeholder="Tagline singkat (opsional)"
-            className={INPUT_CLASS}
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <select
-              value={form.tier || 'official'}
-              onChange={(e) => updateSponsorForm({ tier: e.target.value })}
-              className={INPUT_CLASS}
-            >
-              <option value="title">Title Sponsor</option>
-              <option value="official">Official Partner</option>
-              <option value="partner">Supported By</option>
-            </select>
-            <select
-              value={form.placement || 'all'}
-              onChange={(e) => updateSponsorForm({ placement: e.target.value })}
-              className={INPUT_CLASS}
-            >
-              <option value="all">Semua Slot</option>
-              <option value="bug">Corner Bug saja</option>
-              <option value="ticker">Teks Berjalan saja</option>
-              <option value="bumper">Layar Jeda saja</option>
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <span className="block text-[11px] text-slate-400">Unggah logo (PNG transparan disarankan) atau tempel URL:</span>
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              onChange={(e) => onChangeSponsorFile?.(e.target.files?.[0] || null)}
-              className="w-full text-xs text-slate-300 file:mr-2 file:rounded file:border-0 file:bg-[#167BFF]/20 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-sky-200"
-            />
-            {sponsorFile && <div className="truncate text-[11px] text-emerald-300">File: {sponsorFile.name}</div>}
-            <input
-              type="text"
-              value={form.logo_url || ''}
-              onChange={(e) => updateSponsorForm({ logo_url: e.target.value })}
-              placeholder="Atau URL logo (/logo.jpeg atau https://...)"
-              className={INPUT_CLASS}
-            />
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="submit"
-              disabled={savingSponsor}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#167BFF] hover:bg-blue-500 py-2 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
-            >
-              <Upload size={13} />
-              {savingSponsor ? 'Menyimpan...' : form.id ? 'Simpan Perubahan' : 'Tambah Sponsor'}
-            </button>
-            {form.id && (
-              <button
-                type="button"
-                onClick={() => onResetSponsorForm?.()}
-                className="rounded-lg border border-white/15 bg-[#070B14] px-3 py-2 text-xs font-bold text-slate-300 hover:text-white cursor-pointer"
-              >
-                Batal
-              </button>
-            )}
-          </div>
-        </form>
-
-        <div className="max-h-[300px] space-y-2 overflow-y-auto pr-1">
-          {sponsors.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-white/15 py-6 text-center text-xs text-slate-500">
-              Belum ada sponsor. Tambahkan logo agar tampil di pojok layar, teks berjalan & layar jeda.
-            </div>
-          ) : (
-            sponsors.map((sp) => (
-              <div
-                key={sp.id}
-                className={`flex items-center gap-3 rounded-lg border p-2.5 ${
-                  Number(form.id) === Number(sp.id)
-                    ? 'border-[#167BFF] bg-[#162747]'
-                    : 'border-white/10 bg-[#101828]'
-                }`}
-              >
-                <img
-                  src={sp.logo_url}
-                  alt={sp.name}
-                  className="size-10 shrink-0 rounded-lg border border-white/10 bg-white object-contain p-1"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-xs font-bold text-white">{sp.name}</div>
-                  <div className="truncate text-[11px] text-slate-400">
-                    {sp.tier} • {sp.placement}
-                    {!sp.is_active ? ' • Nonaktif' : ''}
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => onToggleSponsorActive?.(sp)}
-                    title={sp.is_active ? 'Nonaktifkan sponsor' : 'Aktifkan sponsor'}
-                    aria-label={sp.is_active ? 'Nonaktifkan sponsor' : 'Aktifkan sponsor'}
-                    className={`rounded-lg p-1.5 cursor-pointer ${
-                      sp.is_active
-                        ? 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                        : 'bg-white/5 text-slate-500 hover:text-white'
-                    }`}
-                  >
-                    {sp.is_active ? <Eye size={14} /> : <EyeOff size={14} />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onEditSponsor?.(sp)}
-                    title="Edit sponsor"
-                    aria-label="Edit sponsor"
-                    className="rounded-lg bg-sky-500/15 p-1.5 text-sky-300 hover:bg-sky-500/25 cursor-pointer"
-                  >
-                    <Pencil size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteSponsor?.(sp.id)}
-                    title="Hapus sponsor"
-                    aria-label="Hapus sponsor"
-                    className="rounded-lg bg-red-500/15 p-1.5 text-red-300 hover:bg-red-500/25 cursor-pointer"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      </section>
-    </div>
-  )
-
-  // ---------- STEP 3: MUSIK LATAR ----------
-  const renderMusicStep = () => (
-    <section className={`${CARD_CLASS} max-w-3xl`}>
-      <SectionTitle
-        title="Musik Latar (No Copyright)"
-        desc="Pilih lagu lalu tes putar. Musik ikut terkirim ke output siaran."
-        action={
-          onToggleBgmMonitorLocal && (
-            <button
-              type="button"
-              onClick={onToggleBgmMonitorLocal}
-              title="Dengarkan musik di perangkat ini juga"
-              className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
-                bgmMonitorLocal
-                  ? 'border-sky-400/50 bg-sky-500/20 text-sky-200'
-                  : 'border-white/10 bg-[#101828] text-slate-400 hover:text-white'
-              }`}
-            >
-              {bgmMonitorLocal ? <Volume2 size={12} /> : <VolumeX size={12} />}
-              {bgmMonitorLocal ? 'Monitor ON' : 'Monitor OFF'}
-            </button>
-          )
-        }
-      />
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        {NO_COPYRIGHT_TRACKS.map((t) => {
-          const active = bgmTrackId === t.id
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => selectTrack(t.id, { customUrl: '' })}
-              className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left cursor-pointer transition-colors ${
-                active
-                  ? 'border-[#167BFF] bg-[#162747] text-white'
-                  : 'border-white/[0.08] bg-[#101828] text-slate-300 hover:border-white/25 hover:text-white'
-              }`}
-            >
-              <Music size={15} className={active ? 'text-sky-300 shrink-0' : 'text-slate-500 shrink-0'} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-xs font-bold">{t.title}</span>
-                <span className="block truncate text-[11px] text-slate-400">
-                  {t.genre} • {t.bpm} BPM
-                </span>
-              </span>
-              {active && <Check size={14} className="shrink-0 text-sky-300" />}
-            </button>
-          )
-        })}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-2 items-center">
-        <button
-          type="button"
-          onClick={() => selectTrack(bgmTrackId, { playing: !bgmPlaying })}
-          className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold text-white cursor-pointer ${
-            bgmPlaying ? 'bg-[#E11D23] hover:bg-red-500' : 'bg-emerald-600 hover:bg-emerald-500'
-          }`}
-        >
-          {bgmPlaying ? <Square size={12} /> : <Play size={12} />}
-          {bgmPlaying ? 'Stop Musik' : 'Putar (Tes)'}
-        </button>
-        <div className="flex items-center gap-2 rounded-lg border border-white/10 bg-[#101828] px-3 py-2">
-          <Volume2 size={13} className="shrink-0 text-slate-400" />
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={bgmVolume}
-            aria-label="Volume musik"
-            onChange={(e) => updateBgm({ volume: Number(e.target.value) / 100 })}
-            className="w-full accent-[#167BFF]"
-          />
-          <span className="w-9 text-right text-[11px] font-bold tabular-nums text-slate-300">{bgmVolume}%</span>
-        </div>
-      </div>
-
-      <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={bgmShowNowPlaying}
-          onChange={(e) => updateBgm({ showNowPlaying: e.target.checked })}
-          className="accent-[#167BFF]"
-        />
-        Munculkan judul lagu sesekali di layar (tiap 45 dtk)
-      </label>
-    </section>
-  )
-
-  // ---------- STEP 4: KAMERA ----------
-  const renderCameraStep = () => (
-    <section className={`${CARD_CLASS} max-w-3xl`}>
-      <SectionTitle
-        title="Input Kamera (Webcam / HDMI)"
-        desc="Deteksi kamera yang tersambung ke komputer ini."
-        action={
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handleDetectCameras}
-              disabled={detectingCameras}
-              className="rounded-lg border border-white/15 bg-[#101828] hover:border-white/30 px-3 py-1.5 text-xs font-semibold text-slate-200 cursor-pointer disabled:opacity-50"
-            >
-              {detectingCameras ? 'Mencari...' : 'Deteksi Kamera'}
-            </button>
-            <button
-              type="button"
-              onClick={() => updateCamera({ enabled: !cameraEnabled })}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white cursor-pointer ${
-                cameraEnabled ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-slate-700 hover:bg-slate-600'
-              }`}
-            >
-              {cameraEnabled ? <Video size={12} /> : <VideoOff size={12} />}
-              {cameraEnabled ? 'Kamera ON' : 'Kamera OFF'}
-            </button>
-          </div>
-        }
-      />
-
-      {cameraDetectMsg && <div className="text-[11px] text-sky-300">{cameraDetectMsg}</div>}
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <Field label="Kamera Utama / Kiri (Cam 1)">
-          <select
-            value={camera.deviceId || ''}
-            onChange={(e) => {
-              const dev = cameraDevices.find((d) => d.deviceId === e.target.value)
-              updateCamera({ deviceId: e.target.value, deviceLabel: dev?.label || 'Kamera 1' })
-            }}
-            className={INPUT_CLASS}
-          >
-            <option value="">Kamera Default Browser</option>
-            {cameraDevices.map((d, idx) => (
-              <option key={d.deviceId || idx} value={d.deviceId}>
-                {d.label || `Kamera ${idx + 1}`}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Kamera Kanan (Khusus Belah 2)">
-          <select
-            value={camera.cam2DeviceId || ''}
-            onChange={(e) => {
-              const dev = cameraDevices.find((d) => d.deviceId === e.target.value)
-              updateCamera({ cam2DeviceId: e.target.value, cam2Label: dev?.label || 'Kamera 2' })
-            }}
-            className={INPUT_CLASS}
-          >
-            <option value="">Sama dengan Kamera 1</option>
-            {cameraDevices.map((d, idx) => (
-              <option key={d.deviceId || idx} value={d.deviceId}>
-                {d.label || `Kamera ${idx + 1}`}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </div>
-
-      <Field label="URL IP Camera / MJPEG (opsional)">
-        <input
-          type="text"
-          value={camera.streamUrl || ''}
-          onChange={(e) => updateCamera({ streamUrl: e.target.value })}
-          placeholder="Kosongkan jika pakai USB / Webcam"
-          className={INPUT_CLASS}
-        />
-      </Field>
-
-      <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={Boolean(camera.mirror)}
-          onChange={(e) => updateCamera({ mirror: e.target.checked })}
-          className="accent-[#167BFF]"
-        />
-        Cermin (Mirror)
-      </label>
-
-      <p className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2.5 text-xs text-amber-200">
-        <strong>Tips:</strong> Jika kamera dimasukkan lewat <strong>Video Capture Device di OBS</strong>, biarkan{' '}
-        <strong>Kamera OFF</strong> di sini agar latar layar siaran tetap transparan.
-      </p>
-    </section>
-  )
-
-  const STEP_RENDERERS = [renderEventStep, renderSponsorStep, renderMusicStep, renderCameraStep]
+  const activeTrack = NO_COPYRIGHT_TRACKS.find((t) => t.id === bgmTrackId) || NO_COPYRIGHT_TRACKS[0]
+  const stepSummaries = {
+    event: `${isBoulder ? 'Boulder' : 'Speed'}${isBoulder ? ` · ${stageState?.boulderFormat === 'concurrent' ? 'Serentak' : 'Bergantian'}` : ''}`,
+    sponsor: `${sponsors.length} sponsor · ${logos.length} logo`,
+    music: bgmPlaying ? `Aktif · ${activeTrack.title}` : activeTrack.title,
+    camera: cameraEnabled ? 'Aktif' : 'OFF (Pakai OBS)'
+  }
 
   return (
-    <div className="space-y-4">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0F172A] px-4 py-3">
-        <div>
-          <div className="text-[11px] font-bold uppercase tracking-wider text-sky-300">Persiapan Sebelum Siaran</div>
-          <h2 className="text-base font-bold text-white">Setup Awal Broadcast</h2>
-          <p className="text-xs text-slate-400">
-            Atur sekali di sini, lalu masuk ke layar Live yang bersih. Semua bisa diubah lagi lewat tombol Setup Awal.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {savedFlash && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300">
-              <Check size={12} /> {savedFlash}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => onEnterLiveBroadcast?.()}
-            className="rounded-lg border border-white/15 bg-[#101828] px-3 py-2 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
-          >
-            Lewati ke Broadcast
-          </button>
-        </div>
-      </div>
+    <div className="mx-auto w-full max-w-5xl py-3">
+      <div className="flex flex-col md:flex-row gap-5 items-start">
+        {/* LEFT RAIL: Vertical Stepper */}
+        <aside className="w-full md:w-64 shrink-0 rounded-2xl border border-white/[0.08] bg-[#0D1424] p-3 space-y-3">
+          <div className="px-2 pt-1">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-400">
+              Persiapan Siaran
+            </div>
+            <h2 className="text-sm font-bold text-white mt-0.5">Setup Awal Broadcast</h2>
+          </div>
 
-      {/* Step tabs */}
-      <nav aria-label="Langkah setup" className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-        {STEPS.map((s, idx) => {
-          const Icon = s.icon
-          const active = idx === stepIdx
-          const done = idx < stepIdx
-          return (
+          <nav aria-label="Langkah persiapan siaran" className="space-y-1">
+            {STEPS.map((item, idx) => {
+              const Icon = item.icon
+              const active = idx === stepIdx
+              const visited = idx < stepIdx
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    commitCurrentStep()
+                    setStepIdx(idx)
+                  }}
+                  className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#167BFF]/15 text-white ring-1 ring-[#167BFF]/50'
+                      : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-200'
+                  }`}
+                >
+                  <span
+                    className={`grid size-7 shrink-0 place-content-center rounded-lg text-xs font-bold ${
+                      active
+                        ? 'bg-[#167BFF] text-white'
+                        : visited
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-white/[0.06] text-slate-400'
+                    }`}
+                  >
+                    {visited && !active ? <Check size={13} /> : <Icon size={14} />}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-semibold truncate">{item.title}</div>
+                    <div className="text-[11px] text-slate-500 truncate">{stepSummaries[item.id]}</div>
+                  </div>
+                </button>
+              )
+            })}
+          </nav>
+
+          <div className="border-t border-white/[0.07] pt-3 px-1">
             <button
-              key={s.id}
               type="button"
-              onClick={() => setStepIdx(idx)}
-              aria-current={active ? 'step' : undefined}
-              className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left cursor-pointer transition-all ${
-                active
-                  ? 'border-[#167BFF] bg-[#162747] text-white shadow-[0_0_16px_rgba(22,123,255,0.22)]'
-                  : 'border-white/[0.08] bg-[#101828] text-slate-400 hover:border-white/25 hover:text-white'
-              }`}
+              onClick={() => {
+                commitCurrentStep()
+                onEnterLiveBroadcast?.()
+              }}
+              className="w-full rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.07] py-2 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer transition-colors"
             >
-              <span
-                className={`flex size-7 shrink-0 items-center justify-center rounded-full ${
-                  active ? 'bg-[#167BFF] text-white' : done ? 'bg-emerald-500/20 text-emerald-300' : 'bg-white/5'
+              Langsung ke Live Broadcast →
+            </button>
+          </div>
+        </aside>
+
+        {/* RIGHT SURFACE: Clean Form Card */}
+        <section className="flex-1 min-w-0 w-full rounded-2xl border border-white/[0.08] bg-[#0D1424] flex flex-col">
+          {/* Card Header */}
+          <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] px-5 py-3.5">
+            <div>
+              <h3 className="text-sm font-bold text-white">
+                {stepIdx + 1}. {step.title}
+              </h3>
+              <p className="text-xs text-slate-400">{step.desc}</p>
+            </div>
+            <span className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-0.5 text-[11px] font-semibold text-slate-400">
+              Langkah {stepIdx + 1} / {STEPS.length}
+            </span>
+          </div>
+
+          {/* Card Body */}
+          <div className="p-5 space-y-5">
+            {step.id === 'event' && (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+                  <div>
+                    <span className="mb-1.5 block text-[11px] font-medium text-slate-400">Disiplin Lomba</span>
+                    <Segmented
+                      options={[
+                        ['boulder', 'Boulder'],
+                        ['speed', 'Speed']
+                      ]}
+                      value={isBoulder ? 'boulder' : 'speed'}
+                      onChange={(cat) => onSelectCategory?.(cat)}
+                    />
+                  </div>
+                  <Field label="Kompetisi Aktif">
+                    <select
+                      value={stageState?.competitionId ?? ''}
+                      onChange={(e) => onSelectCompetition?.(e.target.value ? Number(e.target.value) : null)}
+                      className={INPUT}
+                    >
+                      <option value="">Otomatis (Event Aktif)</option>
+                      {competitions.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.status ? `${c.name} · ${c.status}` : c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  {isBoulder && (
+                    <div>
+                      <span className="mb-1.5 block text-[11px] font-medium text-slate-400">
+                        Format ({totalBoulders} Jalur)
+                      </span>
+                      <Segmented
+                        options={BOULDER_FORMATS}
+                        value={stageState?.boulderFormat || 'rotation-single'}
+                        onChange={(fmt) => onChangeBoulderFormat?.(fmt)}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="border-t border-white/[0.06] pt-4 space-y-3">
+                  <div className="text-xs font-semibold text-slate-200">Identitas &amp; Branding Siaran</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <Field label="Judul Acara">
+                      <input
+                        type="text"
+                        value={branding.eventTitle || ''}
+                        onChange={(e) => updateBranding({ eventTitle: e.target.value })}
+                        placeholder="Panjat Tebing"
+                        className={INPUT}
+                      />
+                    </Field>
+                    <Field label="Subjudul / Tahun">
+                      <input
+                        type="text"
+                        value={branding.eventSubtitle || ''}
+                        onChange={(e) => updateBranding({ eventSubtitle: e.target.value })}
+                        placeholder="Solo Raya 2026"
+                        className={INPUT}
+                      />
+                    </Field>
+                    <Field label="Nama Channel">
+                      <input
+                        type="text"
+                        value={branding.channelName || ''}
+                        onChange={(e) => updateBranding({ channelName: e.target.value })}
+                        placeholder="FPTI Live"
+                        className={INPUT}
+                      />
+                    </Field>
+                  </div>
+                </div>
+
+                <div className="border-t border-white/[0.06] pt-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-200">Layar Pembuka (Intro Slate)</span>
+                    <span className="text-[11px] text-slate-500">Tampil saat memilih template Opening</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <Field label="Tema Visual">
+                      <select
+                        value={intro.theme || 'cobalt-rush'}
+                        onChange={(e) => updateIntro({ theme: e.target.value })}
+                        className={INPUT}
+                      >
+                        {INTRO_THEMES.map(([id, label]) => (
+                          <option key={id} value={id}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="Eyebrow / Kicker">
+                      <input
+                        type="text"
+                        value={intro.eyebrow || ''}
+                        onChange={(e) => updateIntro({ eyebrow: e.target.value })}
+                        placeholder="SIRKUIT PANJAT TEBING"
+                        className={INPUT}
+                      />
+                    </Field>
+                    <Field label="Judul Utama (Headline)">
+                      <input
+                        type="text"
+                        value={intro.headline || ''}
+                        onChange={(e) => updateIntro({ headline: e.target.value })}
+                        placeholder="SOLO RAYA 2026"
+                        className={INPUT}
+                      />
+                    </Field>
+                    <Field label="Subjudul Babak">
+                      <input
+                        type="text"
+                        value={intro.subheadline || ''}
+                        onChange={(e) => updateIntro({ subheadline: e.target.value })}
+                        placeholder="GRAND FINAL — BOULDER & SPEED"
+                        className={INPUT}
+                      />
+                    </Field>
+                    <Field label="Lokasi / Venue">
+                      <input
+                        type="text"
+                        value={intro.venue || ''}
+                        onChange={(e) => updateIntro({ venue: e.target.value })}
+                        placeholder="FPTI KARANGANYAR • JAWA TENGAH"
+                        className={INPUT}
+                      />
+                    </Field>
+                    <Field label="Teks Status Bawah">
+                      <input
+                        type="text"
+                        value={intro.ctaBadge || ''}
+                        onChange={(e) => updateIntro({ ctaBadge: e.target.value })}
+                        placeholder="PERTANDINGAN SEGERA DIMULAI"
+                        className={INPUT}
+                      />
+                    </Field>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {step.id === 'sponsor' && (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-semibold text-slate-200">Logo Header (Maks. 4)</div>
+                    <div className="text-[11px] text-slate-400">Tampil di pojok atas layar siaran.</div>
+                  </div>
+                  <label className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] px-3 py-1.5 text-xs font-semibold text-white cursor-pointer">
+                    <Upload size={13} />
+                    {uploadingLogo ? 'Mengunggah...' : 'Tambah Logo'}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                      className="hidden"
+                      disabled={uploadingLogo || logos.length >= 4}
+                      onChange={(e) => onUploadHeaderLogo?.(e)}
+                    />
+                  </label>
+                </div>
+
+                {logos.length > 0 && (
+                  <div className="grid grid-cols-4 gap-2.5">
+                    {logos.map((url, idx) => (
+                      <div
+                        key={`${url}-${idx}`}
+                        className="relative rounded-lg border border-white/10 bg-[#080D1A] p-2 flex items-center justify-center h-14"
+                      >
+                        <img src={url} alt={`Logo ${idx + 1}`} className="max-h-10 max-w-full object-contain" />
+                        <button
+                          type="button"
+                          onClick={() => onRemoveHeaderLogo?.(idx)}
+                          title="Hapus logo"
+                          className="absolute -right-1.5 -top-1.5 grid size-5 place-content-center rounded-full bg-red-600 text-white hover:bg-red-500 cursor-pointer"
+                        >
+                          <Trash2 size={10} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="border-t border-white/[0.06] pt-4 grid grid-cols-1 lg:grid-cols-2 gap-5">
+                  <form
+                    onSubmit={(e) => {
+                      e?.preventDefault?.()
+                      if (form.name?.trim()) onSaveSponsor?.(e)
+                    }}
+                    className="space-y-3"
+                  >
+                    <div className="text-xs font-semibold text-slate-200">
+                      {form.id ? 'Edit Sponsor' : 'Tambah Sponsor Baru'}
+                    </div>
+                    <Field label="Nama Sponsor">
+                      <input
+                        type="text"
+                        value={form.name || ''}
+                        onChange={(e) => updateSponsorForm({ name: e.target.value })}
+                        placeholder="Mis. Eiger Adventure"
+                        className={INPUT}
+                      />
+                    </Field>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <Field label="Tier">
+                        <select
+                          value={form.tier || 'official'}
+                          onChange={(e) => updateSponsorForm({ tier: e.target.value })}
+                          className={INPUT}
+                        >
+                          <option value="title">Title Sponsor</option>
+                          <option value="official">Official Partner</option>
+                          <option value="partner">Supported By</option>
+                        </select>
+                      </Field>
+                      <Field label="Lokasi Tampil">
+                        <select
+                          value={form.placement || 'all'}
+                          onChange={(e) => updateSponsorForm({ placement: e.target.value })}
+                          className={INPUT}
+                        >
+                          <option value="all">Semua Slot</option>
+                          <option value="bug">Corner Bug</option>
+                          <option value="ticker">Teks Berjalan</option>
+                          <option value="bumper">Layar Jeda</option>
+                        </select>
+                      </Field>
+                    </div>
+                    <Field label="Logo Sponsor (Upload atau URL)">
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        onChange={(e) => onChangeSponsorFile?.(e.target.files?.[0] || null)}
+                        className="mb-2 w-full text-xs text-slate-300 file:mr-2 file:rounded file:border-0 file:bg-[#167BFF]/20 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-sky-200"
+                      />
+                      <input
+                        type="text"
+                        value={form.logo_url || ''}
+                        onChange={(e) => updateSponsorForm({ logo_url: e.target.value })}
+                        placeholder="Atau URL logo (/logo.jpeg)"
+                        className={INPUT}
+                      />
+                    </Field>
+                    <div className="flex gap-2">
+                      <button
+                        type="submit"
+                        disabled={savingSponsor}
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#167BFF] hover:bg-blue-500 py-2 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+                      >
+                        <Upload size={13} />
+                        {savingSponsor ? 'Menyimpan...' : form.id ? 'Simpan Sponsor' : 'Tambah Sponsor'}
+                      </button>
+                      {form.id && (
+                        <button
+                          type="button"
+                          onClick={() => onResetSponsorForm?.()}
+                          className="rounded-lg border border-white/15 px-3 py-2 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
+                        >
+                          Batal
+                        </button>
+                      )}
+                    </div>
+                  </form>
+
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <Field label="Posisi Corner Bug">
+                        <select
+                          value={sponsorBug.position || 'top-left'}
+                          onChange={(e) =>
+                            onUpdateStage?.({ layers: { sponsorBug: { ...sponsorBug, position: e.target.value } } })
+                          }
+                          className={INPUT}
+                        >
+                          {BUG_POSITIONS.map(([id, label]) => (
+                            <option key={id} value={id}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                      <Field label="Rotasi (detik)">
+                        <input
+                          type="number"
+                          min={3}
+                          max={120}
+                          value={sponsorBug.rotationSeconds || 18}
+                          onChange={(e) =>
+                            onUpdateStage?.({
+                              layers: {
+                                sponsorBug: {
+                                  ...sponsorBug,
+                                  rotationSeconds: Math.max(3, parseInt(e.target.value, 10) || 18)
+                                }
+                              }
+                            })
+                          }
+                          className={INPUT}
+                        />
+                      </Field>
+                    </div>
+
+                    <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
+                      {sponsors.length === 0 ? (
+                        <div className="rounded-lg border border-dashed border-white/10 py-6 text-center text-xs text-slate-500">
+                          Belum ada sponsor terdaftar.
+                        </div>
+                      ) : (
+                        sponsors.map((sp) => (
+                          <div
+                            key={sp.id}
+                            className="flex items-center gap-2.5 rounded-lg border border-white/10 bg-[#080D1A] px-2.5 py-2"
+                          >
+                            <img
+                              src={sp.logo_url}
+                              alt={sp.name}
+                              className="size-8 shrink-0 rounded bg-white object-contain p-0.5"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-xs font-semibold text-white">{sp.name}</div>
+                              <div className="truncate text-[11px] text-slate-500">
+                                {sp.tier} · {sp.placement}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => onToggleSponsorActive?.(sp)}
+                              className={`grid size-7 place-content-center rounded border cursor-pointer ${
+                                sp.is_active
+                                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                                  : 'border-white/10 text-slate-500'
+                              }`}
+                            >
+                              {sp.is_active ? <Eye size={12} /> : <EyeOff size={12} />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onEditSponsor?.(sp)}
+                              className="grid size-7 place-content-center rounded border border-white/10 text-slate-300 hover:text-white cursor-pointer"
+                            >
+                              <Pencil size={12} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteSponsor?.(sp.id)}
+                              className="grid size-7 place-content-center rounded border border-red-500/30 text-red-300 hover:bg-red-500/15 cursor-pointer"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {step.id === 'music' && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold text-slate-200">Pilih Lagu Bebas Hak Cipta</div>
+                    <div className="text-[11px] text-slate-400">Aman untuk YouTube, Instagram, dan TikTok.</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {onToggleBgmMonitorLocal && (
+                      <button
+                        type="button"
+                        onClick={onToggleBgmMonitorLocal}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${
+                          bgmMonitorLocal
+                            ? 'border-sky-400/40 bg-sky-500/15 text-sky-200'
+                            : 'border-white/10 bg-[#080D1A] text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {bgmMonitorLocal ? <Volume2 size={13} /> : <VolumeX size={13} />}
+                        {bgmMonitorLocal ? 'Monitor ON' : 'Monitor OFF'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => selectTrack(bgmTrackId, { playing: !bgmPlaying })}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold text-white cursor-pointer ${
+                        bgmPlaying ? 'bg-[#E11D23] hover:bg-red-500' : 'bg-emerald-600 hover:bg-emerald-500'
+                      }`}
+                    >
+                      {bgmPlaying ? <Square size={12} /> : <Play size={12} />}
+                      {bgmPlaying ? 'Stop Musik' : 'Putar Musik'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {NO_COPYRIGHT_TRACKS.map((track) => {
+                    const active = bgmTrackId === track.id
+                    return (
+                      <button
+                        key={track.id}
+                        type="button"
+                        onClick={() => selectTrack(track.id)}
+                        className={`flex items-center justify-between rounded-xl border px-3.5 py-3 text-left cursor-pointer transition-colors ${
+                          active
+                            ? 'border-[#167BFF] bg-[#167BFF]/15 text-white'
+                            : 'border-white/10 bg-[#080D1A] text-slate-300 hover:border-white/25'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold truncate">{track.title}</div>
+                          <div className="text-[11px] text-slate-400 truncate">{track.genre}</div>
+                        </div>
+                        {active && <Check size={14} className="text-sky-400 shrink-0" />}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <div className="border-t border-white/[0.06] pt-4 flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3 flex-1 min-w-[200px]">
+                    <Volume2 size={14} className="text-slate-400 shrink-0" />
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={bgmVolume}
+                      onChange={(e) => updateBgm({ volume: Number(e.target.value) / 100 })}
+                      className="w-full accent-[#167BFF]"
+                    />
+                    <span className="text-xs font-semibold text-slate-300 tabular-nums w-10 text-right">
+                      {bgmVolume}%
+                    </span>
+                  </div>
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={bgmShowNowPlaying}
+                      onChange={(e) => updateBgm({ showNowPlaying: e.target.checked })}
+                      className="accent-[#167BFF]"
+                    />
+                    Munculkan judul lagu sesekali di layar (tiap 45 dtk)
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {step.id === 'camera' && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold text-slate-200">Perangkat Kamera Browser</div>
+                    <div className="text-[11px] text-slate-400">
+                      Jika mengambil video langsung di OBS Studio, biarkan Kamera OFF agar layar stage tetap transparan.
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleDetectCameras}
+                      disabled={detectingCameras}
+                      className="rounded-lg border border-white/15 bg-[#080D1A] hover:border-white/30 px-3 py-1.5 text-xs font-semibold text-slate-200 cursor-pointer disabled:opacity-50"
+                    >
+                      {detectingCameras ? 'Mencari...' : 'Deteksi Kamera'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateCamera({ enabled: !cameraEnabled })}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold text-white cursor-pointer ${
+                        cameraEnabled ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-slate-700 hover:bg-slate-600'
+                      }`}
+                    >
+                      {cameraEnabled ? <Video size={13} /> : <VideoOff size={13} />}
+                      {cameraEnabled ? 'Kamera ON' : 'Kamera OFF'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Field label="Kamera Utama / Kiri (Cam 1)">
+                    <select
+                      value={camera.deviceId || ''}
+                      onChange={(e) => {
+                        const dev = cameraDevices.find((d) => d.deviceId === e.target.value)
+                        updateCamera({ deviceId: e.target.value, deviceLabel: dev?.label || 'Kamera 1' })
+                      }}
+                      className={INPUT}
+                    >
+                      <option value="">Kamera Default Browser</option>
+                      {cameraDevices.map((d, idx) => (
+                        <option key={d.deviceId || idx} value={d.deviceId}>
+                          {d.label || `Kamera ${idx + 1}`}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Kamera Kanan (Khusus Belah 2)">
+                    <select
+                      value={camera.cam2DeviceId || ''}
+                      onChange={(e) => {
+                        const dev = cameraDevices.find((d) => d.deviceId === e.target.value)
+                        updateCamera({ cam2DeviceId: e.target.value, cam2Label: dev?.label || 'Kamera 2' })
+                      }}
+                      className={INPUT}
+                    >
+                      <option value="">Sama dengan Kamera 1</option>
+                      {cameraDevices.map((d, idx) => (
+                        <option key={d.deviceId || idx} value={d.deviceId}>
+                          {d.label || `Kamera ${idx + 1}`}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <input
+                    type="text"
+                    value={camera.streamUrl || ''}
+                    onChange={(e) => updateCamera({ streamUrl: e.target.value })}
+                    placeholder="Opsional: URL IP Camera / MJPEG"
+                    className={`${INPUT} flex-1 min-w-[220px]`}
+                  />
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(camera.mirror)}
+                      onChange={(e) => updateCamera({ mirror: e.target.checked })}
+                      className="accent-[#167BFF]"
+                    />
+                    Cermin (Mirror)
+                  </label>
+                </div>
+
+                {cameraDetectMsg && <div className="text-xs text-sky-300">{cameraDetectMsg}</div>}
+              </div>
+            )}
+          </div>
+
+          {/* Card Footer: Unified Navigation & Primary CTA */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] bg-[#0B111F] px-5 py-3 rounded-b-2xl">
+            <button
+              type="button"
+              onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
+              disabled={stepIdx === 0}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <ArrowLeft size={13} /> Kembali
+            </button>
+
+            <div className="flex items-center gap-2">
+              {!isLastStep && (
+                <button
+                  type="button"
+                  onClick={() => setStepIdx((i) => Math.min(STEPS.length - 1, i + 1))}
+                  className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-400 hover:text-white cursor-pointer"
+                >
+                  Lewati
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleNext}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold cursor-pointer ${
+                  isLastStep
+                    ? 'bg-[#10B981] hover:bg-emerald-500 text-slate-950'
+                    : 'bg-[#167BFF] hover:bg-blue-500 text-white'
                 }`}
               >
-                {done ? <Check size={14} /> : <Icon size={14} />}
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate text-xs font-bold">{s.label}</span>
-                <span className="block truncate text-[11px] text-slate-500">{s.hint}</span>
-              </span>
-            </button>
-          )
-        })}
-      </nav>
-
-      {/* Step content */}
-      <div>{STEP_RENDERERS[stepIdx]()}</div>
-
-      {/* Footer navigation */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#0F172A] px-4 py-3">
-        <button
-          type="button"
-          onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
-          disabled={stepIdx === 0}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#101828] px-3 py-2 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <ArrowLeft size={13} /> Kembali
-        </button>
-        <span className="text-[11px] text-slate-500">
-          Langkah {stepIdx + 1} dari {STEPS.length}: {step.label.replace(/^\d+\.\s*/, '')}
-        </span>
-        <div className="flex items-center gap-2">
-          {!isLastStep && (
-            <button
-              type="button"
-              onClick={() => setStepIdx((i) => Math.min(STEPS.length - 1, i + 1))}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#167BFF]/50 bg-[#167BFF]/15 px-3 py-2 text-xs font-bold text-sky-200 hover:bg-[#167BFF]/25 cursor-pointer"
-            >
-              Lanjut <ArrowRight size={13} />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => onEnterLiveBroadcast?.()}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold text-white cursor-pointer ${
-              isLastStep
-                ? 'bg-[#E11D23] hover:bg-red-500 shadow-[0_0_18px_rgba(225,29,35,0.35)]'
-                : 'bg-[#167BFF] hover:bg-blue-500'
-            }`}
-          >
-            Masuk ke Live Broadcast <ArrowRight size={13} />
-          </button>
-        </div>
+                {isLastStep ? 'Masuk ke Live Broadcast' : 'Simpan & Lanjut'}
+                <ArrowRight size={13} />
+              </button>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   )

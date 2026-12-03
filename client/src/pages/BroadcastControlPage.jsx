@@ -1877,6 +1877,7 @@ function BroadcastControlPage() {
           setOperatorMode('simple')
           setSetupPhase('setup')
         }}
+        hideContextBar={operatorMode === 'simple' && setupPhase === 'setup'}
         mainView={mainView}
         onChangeMainView={setMainView}
         socketConnected={socketConnected}

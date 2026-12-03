@@ -33,7 +33,7 @@ function ChoicePills({ label, options, value, onChange }) {
 }
 
 export function StudioHeaderBar({
-  operatorMode = 'simple', onChangeOperatorMode, onOpenSetupWizard,
+  operatorMode = 'simple', onChangeOperatorMode, onOpenSetupWizard, hideContextBar = false,
   mainView, onChangeMainView, socketConnected, obsConnected, currentObsScene,
   fullStudioMode, onToggleFullStudio, onOpenSettings, onBackDashboard, userLabel,
   branding, activeCategory, onChangeCategory, competitions = [], competitionId,
@@ -138,6 +138,7 @@ export function StudioHeaderBar({
         </div>
       </div>
 
+      {!hideContextBar && (
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-white/[0.07] bg-[#0E1626] px-3.5 py-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2.5">
           <div className="flex min-w-0 items-center gap-2">
@@ -181,6 +182,7 @@ export function StudioHeaderBar({
           </a>
         </div>
       </div>
+      )}
     </header>
   )
 }
