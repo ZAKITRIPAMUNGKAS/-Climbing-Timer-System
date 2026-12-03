@@ -60,6 +60,10 @@ const BACKGROUNDS = [
   ['chroma', 'Hijau', 'bg-[#00FF00]']
 ]
 
+const CARD = 'rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_8px_28px_rgba(15,23,42,0.05)]'
+const INPUT =
+  'w-full rounded-xl border border-slate-200/80 bg-[#F4F6FA] px-3 py-2 text-xs font-medium text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:border-[#2538EB] focus:outline-none'
+
 export function StudioSimpleMode({
   monitorContainerRef,
   monitorScale = 1,
@@ -109,37 +113,39 @@ export function StudioSimpleMode({
         {/* Live Output Monitor */}
         <section
           aria-label="Layar siaran langsung"
-          className="rounded-xl border-2 border-[#E11D23]/80 bg-[#070B14] p-3 shadow-[0_0_24px_rgba(239,68,68,0.12)]"
+          className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-[0_10px_32px_rgba(15,23,42,0.06)]"
         >
           <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded border border-red-500/50 bg-red-500/15 px-2 py-0.5 text-[11px] font-bold tracking-wider text-red-300">
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-bold tracking-wider text-red-600">
                 <Radio size={12} /> TAYANG LIVE
               </span>
-              <span className="font-mono text-xs font-semibold tabular-nums text-slate-300">
+              <span className="font-mono text-xs font-semibold tabular-nums text-slate-600">
                 {liveClock}
               </span>
               {activeBlockingLabel && (
                 <button
                   type="button"
                   onClick={onClearOverlays}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-amber-400 px-2.5 py-0.5 text-[11px] font-bold text-slate-950 hover:bg-amber-300 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100 cursor-pointer"
                 >
                   <span>Sedang Tayang: {activeBlockingLabel}</span>
-                  <span className="rounded bg-slate-950 px-1 text-amber-300">Tutup</span>
+                  <span className="rounded bg-amber-600 px-1.5 py-0.5 text-[10px] text-white">Tutup</span>
                 </button>
               )}
             </div>
 
             <div className="flex items-center gap-1.5">
-              <div className="flex rounded-lg border border-white/10 bg-[#101828] p-0.5">
+              <div className="flex rounded-lg border border-slate-200 bg-[#F4F6FA] p-0.5">
                 {BACKGROUNDS.map(([id, label]) => (
                   <button
                     key={id}
                     type="button"
                     onClick={() => onChangeMonitorBg(id)}
-                    className={`rounded-md px-2 py-1 text-[11px] font-semibold cursor-pointer ${
-                      monitorBg === id ? 'bg-[#167BFF] text-white' : 'text-slate-400 hover:text-white'
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition-colors ${
+                      monitorBg === id
+                        ? 'bg-[#2538EB] text-white shadow-xs'
+                        : 'text-slate-500 hover:text-slate-900'
                     }`}
                   >
                     {label}
@@ -151,7 +157,7 @@ export function StudioSimpleMode({
                 onClick={onReloadPreview}
                 title="Muat ulang layar"
                 aria-label="Muat ulang layar"
-                className="inline-flex size-8 items-center justify-center rounded-lg border border-white/10 bg-[#101828] text-slate-300 hover:text-white cursor-pointer"
+                className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
               >
                 <RotateCcw size={14} />
               </button>
@@ -160,7 +166,7 @@ export function StudioSimpleMode({
                 onClick={onTogglePgmExpanded}
                 title={pgmExpanded ? 'Ukuran Normal' : 'Perbesar Layar'}
                 aria-label={pgmExpanded ? 'Ukuran Normal' : 'Perbesar Layar'}
-                className="inline-flex size-8 items-center justify-center rounded-lg border border-white/10 bg-[#101828] text-slate-300 hover:text-white cursor-pointer"
+                className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
               >
                 {pgmExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
               </button>
@@ -169,7 +175,7 @@ export function StudioSimpleMode({
 
           <div
             ref={monitorContainerRef}
-            className={`relative aspect-video w-full overflow-hidden rounded-lg ring-1 ring-inset ring-white/10 ${activeBgClass}`}
+            className={`relative aspect-video w-full overflow-hidden rounded-xl ring-1 ring-inset ring-slate-900/10 ${activeBgClass}`}
           >
             {previewStageUrl && (
               <iframe
@@ -184,7 +190,7 @@ export function StudioSimpleMode({
               />
             )}
             {previewLoading && (
-              <div className="absolute inset-0 z-10 grid place-content-center bg-[#070B14]/90 text-xs font-semibold text-slate-300">
+              <div className="absolute inset-0 z-10 grid place-content-center bg-slate-900/90 text-xs font-semibold text-slate-200">
                 Memuat pratinjau siaran...
               </div>
             )}
@@ -192,16 +198,16 @@ export function StudioSimpleMode({
         </section>
 
         {/* 1-Click Template Scene Switcher */}
-        <section className="rounded-xl border border-white/[0.08] bg-[#0F172A] p-3.5 space-y-3">
+        <section className={`${CARD} space-y-3`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-bold text-white">1. Pilih Template Tampilan</h2>
-              <p className="text-xs text-slate-400">Klik salah satu kotak untuk langsung memindahkan tampilan siaran.</p>
+              <h2 className="text-sm font-bold text-slate-900">1. Pilih Template Tampilan</h2>
+              <p className="text-xs text-slate-500">Klik salah satu kartu untuk memindahkan tampilan dengan animasi.</p>
             </div>
             <button
               type="button"
               onClick={onTriggerStinger}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#E11D23] hover:bg-red-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-700 px-3 py-1.5 text-xs font-bold text-white cursor-pointer shadow-xs"
             >
               <Zap size={13} /> Putar Transisi
             </button>
@@ -218,35 +224,35 @@ export function StudioSimpleMode({
                   onClick={() => onSelectTemplateScene(tpl.id)}
                   className={`rounded-xl border p-3 text-left transition-all cursor-pointer flex flex-col gap-1.5 ${
                     isActive
-                      ? 'border-[#167BFF] bg-[#162747] text-white shadow-[0_0_16px_rgba(22,123,255,0.22)]'
-                      : 'border-white/[0.08] bg-[#101828] text-slate-300 hover:border-white/25 hover:text-white'
+                      ? 'border-[#2538EB] bg-blue-50/70 text-slate-900 ring-2 ring-blue-500/15'
+                      : 'border-slate-200/80 bg-[#F8FAFC] text-slate-700 hover:border-slate-300 hover:bg-white'
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <Icon size={16} className={isActive ? 'text-sky-300' : 'text-slate-400'} />
+                    <Icon size={16} className={isActive ? 'text-[#2538EB]' : 'text-slate-400'} />
                     {isActive && (
-                      <span className="rounded-full bg-[#167BFF] px-2 py-0.5 text-[10px] font-bold text-white">
+                      <span className="rounded-full bg-[#2538EB] px-2 py-0.5 text-[10px] font-bold text-white">
                         AKTIF
                       </span>
                     )}
                   </div>
                   <div className="text-xs font-bold leading-tight">{tpl.label}</div>
-                  <div className="text-[11px] text-slate-400 leading-tight">{tpl.sub}</div>
+                  <div className="text-[11px] text-slate-500 leading-tight">{tpl.sub}</div>
                 </button>
               )
             })}
           </div>
 
           {(activeSceneId === 'break' || stageState?.layers?.bumper?.visible) && onStartBreakCountdown && (
-            <div className="pt-2 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-amber-300">Hitung Mundur Layar Jeda:</span>
+            <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-amber-700">Hitung Mundur Layar Jeda:</span>
               <div className="flex items-center gap-1.5">
                 {[3, 5, 10].map((mins) => (
                   <button
                     key={mins}
                     type="button"
                     onClick={() => onStartBreakCountdown(mins)}
-                    className="rounded-lg border border-amber-400/40 bg-amber-400/15 hover:bg-amber-400/25 px-3 py-1 text-xs font-bold text-amber-200 cursor-pointer"
+                    className="rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800 cursor-pointer"
                   >
                     {mins} Menit
                   </button>
@@ -260,16 +266,16 @@ export function StudioSimpleMode({
       {/* RIGHT: Simple Daily Controls */}
       <div className={`${pgmExpanded ? 'xl:col-span-12' : 'xl:col-span-5'} space-y-4`}>
         {/* 2. Jalur, Atlet & Timer */}
-        <section className="rounded-xl border border-white/[0.08] bg-[#0F172A] p-3.5 space-y-3">
-          <h2 className="text-sm font-bold text-white">2. Kontrol Lomba &amp; Timer</h2>
+        <section className={`${CARD} space-y-3`}>
+          <h2 className="text-sm font-bold text-slate-900">2. Kontrol Lomba &amp; Timer</h2>
 
           {isBoulder ? (
             <>
               {(activeSceneId === 'split-2' || activeSceneId === 'split-4') ? (
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-sky-300">
-                      Atur Jalur &amp; Atlet tiap Layar ({activeSceneId === 'split-4' ? '4 Layar' : 'Kiri & Kanan'}):
+                    <span className="text-xs font-semibold text-slate-600">
+                      Atur Jalur &amp; Atlet ({activeSceneId === 'split-4' ? '4 Layar' : 'Kiri & Kanan'}):
                     </span>
                     <div className="flex items-center gap-1.5">
                       {activeSceneId === 'split-2' && (
@@ -280,7 +286,7 @@ export function StudioSimpleMode({
                             const next = [cur[1] || 2, cur[0] || 1, cur[2] || 3, cur[3] || 4]
                             onUpdateStage({ splitRoutes: next })
                           }}
-                          className="rounded-md border border-sky-400/40 bg-sky-500/15 hover:bg-sky-500/25 px-2 py-1 text-[11px] font-bold text-sky-200 cursor-pointer"
+                          className="rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 text-[11px] font-bold text-[#2538EB] cursor-pointer"
                         >
                           ⇄ Tukar Kiri-Kanan
                         </button>
@@ -294,14 +300,14 @@ export function StudioSimpleMode({
                             }
                           })
                         }
-                        className="rounded-md border border-white/15 bg-[#101828] hover:border-white/30 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer"
+                        className="rounded-lg border border-slate-200 bg-[#F8FAFC] hover:bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600 cursor-pointer"
                       >
                         ↻ Semua Otomatis
                       </button>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {Array.from({ length: activeSceneId === 'split-4' ? 4 : 2 }, (_, slotIdx) => {
                       const splitRoutes = stageState?.splitRoutes || [1, 2, 3, 4]
                       const routeNum = Number(splitRoutes[slotIdx] || slotIdx + 1)
@@ -316,10 +322,10 @@ export function StudioSimpleMode({
                       return (
                         <div
                           key={`simple-split-slot-${slotIdx}`}
-                          className="rounded-lg border border-white/10 bg-[#101828] p-2.5 space-y-2"
+                          className="rounded-xl border border-slate-200/80 bg-[#F8FAFC] p-2.5 space-y-2"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-sky-300">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-[#2538EB]">
                               {slotTitle}
                             </span>
                             <select
@@ -329,7 +335,7 @@ export function StudioSimpleMode({
                                 nextRoutes[slotIdx] = parseInt(e.target.value, 10) || slotIdx + 1
                                 onUpdateStage({ splitRoutes: nextRoutes })
                               }}
-                              className="rounded border border-white/15 bg-[#070B14] px-2 py-0.5 text-[11px] font-bold text-white"
+                              className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-800"
                             >
                               {Array.from({ length: Math.min(8, totalBoulders) }, (_, i) => i + 1).map((r) => (
                                 <option key={r} value={r}>
@@ -351,7 +357,7 @@ export function StudioSimpleMode({
                                 }
                               })
                             }}
-                            className="w-full rounded-lg border border-white/15 bg-[#070B14] px-2.5 py-1.5 text-xs text-slate-100 font-semibold"
+                            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 font-semibold"
                           >
                             <option value="">B{routeNum}: Otomatis (Antrean)</option>
                             {boulderClimbers.map((c) => (
@@ -368,7 +374,9 @@ export function StudioSimpleMode({
               ) : (
                 <>
                   <div>
-                    <div className="text-xs text-slate-400 mb-1.5">Pilih Jalur yang Sedang Ditampilkan:</div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                      Pilih Jalur Ditampilkan
+                    </div>
                     <div className="grid grid-cols-4 gap-2">
                       {Array.from({ length: Math.min(8, totalBoulders) }, (_, i) => i + 1).map((r) => {
                         const active = Number(stageState?.boulderFocusRoute || 1) === r
@@ -377,10 +385,10 @@ export function StudioSimpleMode({
                             key={r}
                             type="button"
                             onClick={() => onUpdateStage({ boulderFocusRoute: r, boulderFocusMode: 'route' })}
-                            className={`rounded-lg border py-2 text-xs font-bold cursor-pointer transition-colors ${
+                            className={`rounded-xl border py-2 text-xs font-bold cursor-pointer transition-colors ${
                               active
-                                ? 'border-[#167BFF] bg-[#167BFF] text-white'
-                                : 'border-white/10 bg-[#101828] text-slate-300 hover:text-white'
+                                ? 'border-[#2538EB] bg-[#2538EB] text-white shadow-xs'
+                                : 'border-slate-200 bg-[#F8FAFC] text-slate-600 hover:bg-white hover:text-slate-900'
                             }`}
                           >
                             Boulder {r}
@@ -391,7 +399,9 @@ export function StudioSimpleMode({
                   </div>
 
                   <label className="block text-xs">
-                    <span className="block text-slate-400 mb-1">Atau Kunci ke Atlet Tertentu (Opsional):</span>
+                    <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                      Atau Kunci ke Atlet Tertentu (Opsional)
+                    </span>
                     <select
                       value={stageState?.boulderFocusMode === 'climber' ? (stageState?.boulderFocusClimberId || '') : ''}
                       onChange={(e) => {
@@ -402,7 +412,7 @@ export function StudioSimpleMode({
                           onUpdateStage({ boulderFocusMode: 'climber', boulderFocusClimberId: parseInt(val, 10) })
                         }
                       }}
-                      className="w-full rounded-lg border border-white/15 bg-[#070B14] px-3 py-2 text-xs text-slate-100 font-semibold"
+                      className={INPUT}
                     >
                       <option value="">Otomatis Ikuti Jalur Aktif</option>
                       {boulderClimbers.map((c) => (
@@ -419,41 +429,41 @@ export function StudioSimpleMode({
                 <button
                   type="button"
                   onClick={() => onTimerPreset({ action: 'start' })}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#10B981] hover:bg-emerald-500 py-2.5 text-xs font-bold text-slate-950 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 py-2.5 text-xs font-bold text-white cursor-pointer shadow-xs"
                 >
                   <Play size={14} /> Mulai
                 </button>
                 <button
                   type="button"
                   onClick={() => onTimerPreset({ action: 'pause' })}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 py-2.5 text-xs font-bold text-slate-950 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 py-2.5 text-xs font-bold text-slate-950 cursor-pointer shadow-xs"
                 >
                   <Pause size={14} /> Jeda
                 </button>
                 <button
                   type="button"
                   onClick={() => onTimerPreset({ action: 'reset' })}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-[#101828] hover:bg-[#162747] py-2.5 text-xs font-bold text-white cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 py-2.5 text-xs font-bold text-slate-700 cursor-pointer"
                 >
                   <RotateCcw size={14} /> Reset
                 </button>
               </div>
             </>
           ) : (
-            <p className="rounded-lg border border-white/10 bg-[#101828] px-3 py-2.5 text-xs text-slate-300">
+            <p className="rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2.5 text-xs text-slate-600">
               Mode <strong>Speed Climbing</strong> aktif — nama dan waktu pelari otomatis mengikuti sistem timer Speed.
             </p>
           )}
         </section>
 
         {/* 3. Saklar Elemen Layar */}
-        <section className="rounded-xl border border-white/[0.08] bg-[#0F172A] p-3.5 space-y-3">
+        <section className={`${CARD} space-y-3`}>
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-white">3. Tampilkan / Sembunyikan</h2>
+            <h2 className="text-sm font-bold text-slate-900">3. Tampilkan / Sembunyikan</h2>
             <button
               type="button"
               onClick={onClearOverlays}
-              className="rounded-md border border-white/10 bg-[#101828] px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer"
+              className="rounded-lg border border-slate-200 bg-[#F8FAFC] hover:bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600 cursor-pointer"
             >
               Bersihkan Layar
             </button>
@@ -468,17 +478,17 @@ export function StudioSimpleMode({
                   key={item.key}
                   type="button"
                   onClick={() => onToggleLayer(item.key)}
-                  className={`flex items-center justify-between rounded-lg border px-3 py-2.5 text-xs font-semibold cursor-pointer transition-colors ${
+                  className={`flex items-center justify-between rounded-xl border px-3 py-2.5 text-xs font-semibold cursor-pointer transition-colors ${
                     isOn
-                      ? 'border-emerald-500/50 bg-emerald-500/15 text-white'
-                      : 'border-white/[0.08] bg-[#101828] text-slate-400 hover:text-white'
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                      : 'border-slate-200/80 bg-[#F8FAFC] text-slate-500 hover:bg-white hover:text-slate-800'
                   }`}
                 >
                   <span className="flex items-center gap-2 truncate">
-                    <Icon size={14} className={isOn ? 'text-emerald-300' : 'text-slate-500'} />
+                    <Icon size={14} className={isOn ? 'text-emerald-600' : 'text-slate-400'} />
                     <span className="truncate">{item.label}</span>
                   </span>
-                  {isOn ? <Eye size={14} className="text-emerald-300 shrink-0" /> : <EyeOff size={14} className="text-slate-500 shrink-0" />}
+                  {isOn ? <Eye size={14} className="text-emerald-600 shrink-0" /> : <EyeOff size={14} className="text-slate-400 shrink-0" />}
                 </button>
               )
             })}
@@ -486,10 +496,10 @@ export function StudioSimpleMode({
             <button
               type="button"
               onClick={onToggleReplay}
-              className={`flex items-center justify-between rounded-lg border px-3 py-2.5 text-xs font-semibold cursor-pointer transition-colors ${
+              className={`flex items-center justify-between rounded-xl border px-3 py-2.5 text-xs font-semibold cursor-pointer transition-colors ${
                 stageState?.layers?.replay?.active
-                  ? 'border-amber-400 bg-amber-400/20 text-amber-200'
-                  : 'border-white/[0.08] bg-[#101828] text-slate-400 hover:text-white'
+                  ? 'border-amber-300 bg-amber-50 text-amber-800'
+                  : 'border-slate-200/80 bg-[#F8FAFC] text-slate-500 hover:bg-white hover:text-slate-800'
               }`}
             >
               <span className="flex items-center gap-2 truncate">
@@ -503,18 +513,18 @@ export function StudioSimpleMode({
           </div>
 
           {onUpdateTicker && (
-            <div className="pt-2 border-t border-white/[0.08] flex gap-2">
+            <div className="pt-2.5 border-t border-slate-100 flex gap-2">
               <input
                 type="text"
                 value={tickerDraft}
                 onChange={(e) => onChangeTickerDraft?.(e.target.value)}
                 placeholder="Tulis teks berjalan di bawah layar..."
-                className="flex-1 min-w-0 rounded-lg border border-white/15 bg-[#070B14] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-400"
+                className={INPUT}
               />
               <button
                 type="button"
                 onClick={() => onUpdateTicker(tickerDraft)}
-                className="rounded-lg bg-[#167BFF] hover:bg-blue-500 px-3 py-1.5 text-xs font-bold text-white shrink-0 cursor-pointer"
+                className="rounded-xl bg-[#2538EB] hover:bg-blue-700 px-3.5 py-2 text-xs font-bold text-white shrink-0 cursor-pointer"
               >
                 Tayangkan
               </button>
@@ -523,14 +533,14 @@ export function StudioSimpleMode({
         </section>
 
         {/* 4. Gaya & Kontrol Cepat */}
-        <section className="rounded-xl border border-white/[0.08] bg-[#0F172A] p-3.5 space-y-3">
+        <section className={`${CARD} space-y-3`}>
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-white">4. Gaya &amp; Kontrol Cepat</h2>
+            <h2 className="text-sm font-bold text-slate-900">4. Gaya &amp; Kontrol Cepat</h2>
             {openSetup && (
               <button
                 type="button"
                 onClick={openSetup}
-                className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#101828] px-2.5 py-1 text-[11px] font-semibold text-sky-300 hover:text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 text-[11px] font-bold text-[#2538EB] cursor-pointer"
               >
                 <Settings2 size={12} /> Setup Awal
               </button>
@@ -538,7 +548,9 @@ export function StudioSimpleMode({
           </div>
 
           <div>
-            <div className="text-xs text-slate-400 mb-1.5">Gaya Nama Atlet:</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+              Gaya Nama Atlet
+            </div>
             <div className="grid grid-cols-2 gap-2">
               {LT_VARIANTS.map((v) => {
                 const active = selectedLtVariant === v.id
@@ -547,10 +559,10 @@ export function StudioSimpleMode({
                     key={v.id}
                     type="button"
                     onClick={() => onSelectLtVariant(v.id)}
-                    className={`rounded-lg border px-3 py-2 text-xs font-semibold cursor-pointer transition-colors ${
+                    className={`rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer transition-colors ${
                       active
-                        ? 'border-[#167BFF] bg-[#167BFF]/20 text-white'
-                        : 'border-white/[0.08] bg-[#101828] text-slate-300 hover:text-white'
+                        ? 'border-[#2538EB] bg-blue-50/70 text-[#2538EB]'
+                        : 'border-slate-200/80 bg-[#F8FAFC] text-slate-600 hover:bg-white hover:text-slate-900'
                     }`}
                   >
                     {v.label}
@@ -560,7 +572,7 @@ export function StudioSimpleMode({
             </div>
           </div>
 
-          <div className="pt-2 border-t border-white/[0.08] grid grid-cols-3 gap-2">
+          <div className="pt-2.5 border-t border-slate-100 grid grid-cols-3 gap-2">
             <button
               type="button"
               onClick={() => {
@@ -572,8 +584,8 @@ export function StudioSimpleMode({
                 })
               }}
               title={bgmPlaying ? `Stop: ${bgm.title || 'Musik Latar'}` : 'Putar musik latar'}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-bold text-white cursor-pointer ${
-                bgmPlaying ? 'bg-[#E11D23] hover:bg-red-500' : 'bg-emerald-600 hover:bg-emerald-500'
+              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-bold text-white cursor-pointer ${
+                bgmPlaying ? 'bg-red-600 hover:bg-red-700' : 'bg-emerald-600 hover:bg-emerald-700'
               }`}
             >
               {bgmPlaying ? <Square size={12} /> : <Music size={12} />}
@@ -588,16 +600,18 @@ export function StudioSimpleMode({
               }
               disabled={!bgmPlaying}
               title={bgmPlaying ? 'Munculkan judul lagu di layar' : 'Putar musik dulu'}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-400/40 bg-sky-500/15 hover:bg-sky-500/25 px-2 py-2 text-xs font-bold text-sky-200 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 px-2 py-2 text-xs font-bold text-[#2538EB] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Info size={12} />
-              <span className="leading-tight">Tampilkan Info Lagu</span>
+              <span className="leading-tight">Info Lagu</span>
             </button>
             <button
               type="button"
               onClick={() => onUpdateStage({ layers: { camera: { ...camera, enabled: !cameraEnabled } } })}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-bold text-white cursor-pointer ${
-                cameraEnabled ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-slate-700 hover:bg-slate-600'
+              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-bold cursor-pointer ${
+                cameraEnabled
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                  : 'border border-slate-200 bg-[#F8FAFC] hover:bg-slate-100 text-slate-600'
               }`}
             >
               {cameraEnabled ? <Video size={12} /> : <VideoOff size={12} />}

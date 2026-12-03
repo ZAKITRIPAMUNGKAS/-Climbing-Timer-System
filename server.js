@@ -5704,6 +5704,7 @@
             next.stinger = {
                 ...next.stinger,
                 nonce: (next.stinger?.nonce || 0) + 1,
+                clientId: st.clientId || null,
                 style: st.style || next.stinger?.style || 'diagonal-wipe',
                 label: st.label || next.stinger?.label,
                 sublabel: st.sublabel ?? next.stinger?.sublabel,

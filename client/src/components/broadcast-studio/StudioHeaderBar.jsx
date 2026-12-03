@@ -12,17 +12,29 @@ const control = `inline-flex min-h-8 items-center justify-center gap-1.5 rounded
 const neutral = 'border-white/10 bg-[#101828] text-slate-200'
 const selected = 'border-[#167BFF]/60 bg-[#162747] text-white shadow-[0_0_12px_rgba(22,123,255,0.16)]'
 
-function ChoicePills({ label, options, value, onChange }) {
+function ChoicePills({ label, options, value, onChange, lightTheme = false }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex rounded-lg border border-white/[0.08] bg-[#070B14] p-0.5">
+    <div
+      role="group"
+      aria-label={label}
+      className={`inline-flex rounded-lg border p-0.5 ${
+        lightTheme ? 'border-slate-200 bg-slate-100' : 'border-white/[0.08] bg-[#070B14]'
+      }`}
+    >
       {options.map(([id, text]) => (
         <button
           key={id}
           type="button"
           aria-pressed={value === id}
           onClick={() => onChange(id)}
-          className={`min-h-7 whitespace-nowrap rounded-md border px-2 text-[11px] font-semibold transition-colors ${focusRing} ${
-            value === id ? selected : 'border-transparent text-slate-400 hover:bg-white/5 hover:text-white'
+          className={`min-h-7 whitespace-nowrap rounded-md border px-2 text-[11px] font-semibold transition-colors cursor-pointer ${focusRing} ${
+            value === id
+              ? lightTheme
+                ? 'border-[#2538EB] bg-[#2538EB] text-white shadow-xs'
+                : selected
+              : lightTheme
+              ? 'border-transparent text-slate-500 hover:text-slate-900'
+              : 'border-transparent text-slate-400 hover:bg-white/5 hover:text-white'
           }`}
         >
           {text}
@@ -161,20 +173,26 @@ export function StudioHeaderBar({
       </div>
 
       {!hideContextBar && (
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-white/[0.07] bg-[#0E1626] px-3.5 py-2">
+      <div className={`mt-2.5 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-2 ${
+        lightTheme
+          ? 'border-slate-200/80 bg-white/95 shadow-[0_4px_16px_rgba(15,23,42,0.04)]'
+          : 'border-white/[0.07] bg-[#0E1626]'
+      }`}>
         <div className="flex min-w-0 flex-wrap items-center gap-2.5">
           <div className="flex min-w-0 items-center gap-2">
             <span aria-hidden="true" className="h-4 w-1 shrink-0 -skew-x-12 rounded-sm bg-[#E11D23]" />
-            <p className="min-w-0 break-words text-xs font-bold leading-tight text-white">
+            <p className={`min-w-0 break-words text-xs font-bold leading-tight ${lightTheme ? 'text-slate-900' : 'text-white'}`}>
               {branding?.eventTitle || 'Sirkuit Panjat Tebing Solo Raya 2026'}
             </p>
           </div>
-          <ChoicePills label="Kategori lomba" options={categories} value={activeCategory} onChange={onChangeCategory} />
+          <ChoicePills label="Kategori lomba" options={categories} value={activeCategory} onChange={onChangeCategory} lightTheme={lightTheme} />
           <select
             aria-label="Pilih kompetisi siaran"
             value={competitionId ?? ''}
             onChange={(event) => onChangeCompetition(event.target.value === '' ? null : Number(event.target.value))}
-            className={`min-h-8 min-w-0 max-w-full rounded-md border border-white/15 bg-[#070B14] py-1 pl-2 pr-1.5 text-xs text-slate-100 sm:max-w-52 ${focusRing}`}
+            className={`min-h-8 min-w-0 max-w-full rounded-lg border py-1 pl-2.5 pr-2 text-xs sm:max-w-52 ${focusRing} ${
+              lightTheme ? 'border-slate-200 bg-[#F4F6FA] text-slate-900 font-medium' : 'border-white/15 bg-[#070B14] text-slate-100'
+            }`}
           >
             <option value="">Otomatis (Event Aktif)</option>
             {competitions.map(({ id, name, status }) => (
@@ -184,22 +202,23 @@ export function StudioHeaderBar({
         </div>
 
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="text-xs text-slate-400">{branding?.eventSubtitle || 'Venue Boulder FPTI Karanganyar'}</span>
+          <span className={`text-xs ${lightTheme ? 'text-slate-500' : 'text-slate-400'}`}>{branding?.eventSubtitle || 'Venue Boulder FPTI Karanganyar'}</span>
           <ChoicePills
             label={isSpeed ? 'Babak kecepatan' : 'Format boulder'}
             options={isSpeed ? speedRounds : boulderFormats}
             value={isSpeed ? speedRound : boulderFormat}
             onChange={isSpeed ? onChangeSpeedRound : onChangeBoulderFormat}
+            lightTheme={lightTheme}
           />
-          <label className={`${control} ${neutral} cursor-pointer focus-within:border-[#167BFF]`}>
-            <input type="checkbox" checked={chromaPreview} onChange={(event) => onToggleChroma(event.target.checked)} className={`size-3.5 accent-[#167BFF] ${focusRing}`} />
+          <label className={`${barBtn} cursor-pointer focus-within:border-[#2538EB]`}>
+            <input type="checkbox" checked={chromaPreview} onChange={(event) => onToggleChroma(event.target.checked)} className={`size-3.5 accent-[#2538EB] ${focusRing}`} />
             Chroma
           </label>
-          <button type="button" onClick={onCopyStageUrl} className={`${control} ${neutral}`}>
+          <button type="button" onClick={onCopyStageUrl} className={barBtn}>
             {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
             <span aria-live="polite">{copied ? 'URL Disalin' : ['failed', 'error'].includes(copyStatus) ? 'Gagal Menyalin' : 'Copy Stage URL'}</span>
           </button>
-          <a href={masterStageUrl} target="_blank" rel="noopener noreferrer" className={`${control} ${neutral}`}>
+          <a href={masterStageUrl} target="_blank" rel="noopener noreferrer" className={barBtn}>
             <ExternalLink size={14} aria-hidden="true" /> Buka Stage
           </a>
         </div>

@@ -832,6 +832,7 @@ function BroadcastControlPage() {
       ...(willTriggerStinger
         ? {
             _triggerStinger: {
+              clientId: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               style: stingerStyle || 'diagonal-wipe',
               label: stingerLabelDraft || 'SOLO RAYA 2026',
               sublabel: stingerSublabelDraft,
@@ -1455,6 +1456,7 @@ function BroadcastControlPage() {
     const stingerPayload = withTransition
       ? {
           _triggerStinger: {
+            clientId: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             style: stingerStyle || 'diagonal-wipe',
             label: stingerLabelDraft || 'SOLO RAYA 2026',
             sublabel: stingerSublabelDraft,
@@ -1868,13 +1870,14 @@ function BroadcastControlPage() {
   }, [])
 
   const isSetupView = operatorMode === 'simple' && setupPhase === 'setup'
+  const isCleanLightMode = operatorMode === 'simple'
 
   return (
     <div
       className={
         fullStudioMode
-          ? `fixed inset-0 z-50 overflow-y-auto p-3 sm:p-4 space-y-3 ${isSetupView ? 'bg-[#EEF2F9] text-slate-900' : 'bg-[#070B14] text-slate-100'}`
-          : `min-h-screen px-3 sm:px-4 py-3 space-y-3 ${isSetupView ? 'bg-[#EEF2F9] text-slate-900' : 'bg-[#070B14] text-slate-100'}`
+          ? `fixed inset-0 z-50 overflow-y-auto p-3 sm:p-4 space-y-3 ${isCleanLightMode ? 'bg-[#EEF2F9] text-slate-900' : 'bg-[#070B14] text-slate-100'}`
+          : `min-h-screen px-3 sm:px-4 py-3 space-y-3 ${isCleanLightMode ? 'bg-[#EEF2F9] text-slate-900' : 'bg-[#070B14] text-slate-100'}`
       }
     >
       <StudioHeaderBar
@@ -1888,7 +1891,7 @@ function BroadcastControlPage() {
           setSetupPhase('setup')
         }}
         hideContextBar={isSetupView}
-        lightTheme={isSetupView}
+        lightTheme={isCleanLightMode}
         mainView={mainView}
         onChangeMainView={setMainView}
         socketConnected={socketConnected}
@@ -3711,6 +3714,7 @@ function BroadcastControlPage() {
           obsConnected={obsConnected}
           liveClock={liveClock}
           streamActive={streamActive}
+          lightTheme={isCleanLightMode}
           onOpenGuide={() => setShowGuideModal(true)}
         />
       )}

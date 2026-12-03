@@ -194,6 +194,7 @@ function MasterStageOverlay() {
   const lastStingerNonceRef = useRef(0)
   const lastEphemeralStingerRef = useRef('')
   const lastStingerFiredAtRef = useRef(0)
+  const seenClientStingerIdsRef = useRef(new Set())
   const prevReplayActiveRef = useRef(false)
   const hasLoadedInitialStateRef = useRef(false)
   const flashTimerRef = useRef(null)
@@ -350,6 +351,13 @@ function MasterStageOverlay() {
       if (event.data?.type === 'broadcast-preview-patch' && event.data.patch) {
         const patch = event.data.patch
         if (patch._triggerStinger) {
+          if (patch._triggerStinger.clientId) {
+            seenClientStingerIdsRef.current.add(patch._triggerStinger.clientId)
+            if (seenClientStingerIdsRef.current.size > 30) {
+              const firstKey = seenClientStingerIdsRef.current.values().next().value
+              seenClientStingerIdsRef.current.delete(firstKey)
+            }
+          }
           if (pendingSwapTimerRef.current) {
             clearTimeout(pendingSwapTimerRef.current)
             pendingSwapTimerRef.current = null
@@ -401,13 +409,15 @@ function MasterStageOverlay() {
       }
 
       if (hasNewExplicitStinger) {
+        const isEmbeddedPreview = typeof window !== 'undefined' && window.self !== window.top
+        const alreadyPlayedClientId = Boolean(
+          nextState.stinger?.clientId && seenClientStingerIdsRef.current.has(nextState.stinger.clientId)
+        )
         const recentlyPlayedInPreview =
-          typeof window !== 'undefined' &&
-          window.self !== window.top &&
-          Date.now() - lastStingerFiredAtRef.current < 1200
+          isEmbeddedPreview && Date.now() - lastStingerFiredAtRef.current < 4000
 
         lastStingerNonceRef.current = nextState.stinger.nonce
-        if (recentlyPlayedInPreview) {
+        if (alreadyPlayedClientId || recentlyPlayedInPreview) {
           applyStageState(nextState, false)
           return
         }
