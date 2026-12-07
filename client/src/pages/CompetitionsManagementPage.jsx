@@ -356,13 +356,13 @@ function CompetitionsManagementPage() {
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
                     {comp.round === 'qualification' && (
                       <button
                         type="button"
                         onClick={() => handleGenerateFinal(comp.id)}
                         disabled={generatingFinal[comp.id]}
-                        className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                        className="col-span-2 inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-[36px] px-3 py-1.5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                       >
                         <Zap size={14} />
                         <span>{generatingFinal[comp.id] ? 'Memproses...' : 'Buat Final (Top 8 + Ties)'}</span>
@@ -456,13 +456,13 @@ function CompetitionsManagementPage() {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
                     {comp.status === 'qualification' && (
                       <button
                         type="button"
                         onClick={() => handleGenerateBracket(comp.id)}
                         disabled={generatingBracket}
-                        className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                        className="col-span-2 inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-[36px] px-3 py-1.5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                       >
                         <Zap size={14} />
                         <span>{generatingBracket ? 'Memproses...' : 'Buat Bracket'}</span>

@@ -148,27 +148,27 @@ function DashboardPage() {
       )}
 
       {/* KPI Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {statCards.map((card) => {
           const Icon = card.icon
           return (
             <Link
               key={card.title}
               to={card.link}
-              className="group admin-card rounded-xl p-5 hover:border-slate-300 hover:shadow-md transition-all"
+              className="group admin-card rounded-xl p-3.5 sm:p-5 hover:border-slate-300 hover:shadow-md transition-all"
             >
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start justify-between gap-2 sm:gap-3">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="text-xs font-medium text-slate-600 truncate">{card.title}</p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <p className="text-[11px] sm:text-xs font-medium text-slate-600 truncate">{card.title}</p>
                     {card.badge}
                   </div>
-                  <p className="text-2xl font-bold text-slate-900 mt-2 admin-num">
+                  <p className="text-xl sm:text-2xl font-bold text-slate-900 mt-1.5 sm:mt-2 admin-num">
                     {loading ? '—' : card.value}
                   </p>
                 </div>
-                <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 group-hover:bg-blue-50 group-hover:text-blue-700 transition-colors">
-                  <Icon size={19} />
+                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 group-hover:bg-blue-50 group-hover:text-blue-700 transition-colors">
+                  <Icon size={17} className="sm:w-[19px] sm:h-[19px]" />
                 </div>
               </div>
             </Link>
@@ -177,7 +177,7 @@ function DashboardPage() {
       </div>
 
       {/* Quick Actions */}
-      <section className="admin-card rounded-xl p-5">
+      <section className="admin-card rounded-xl p-4 sm:p-5">
         <div className="mb-4">
           <h2 className="text-base font-semibold text-slate-900">Akses Cepat</h2>
           <p className="text-xs text-slate-600 mt-0.5">
@@ -225,7 +225,7 @@ function DashboardPage() {
       </section>
 
       {/* OBS Overlay Links Section */}
-      <section className="admin-card rounded-xl p-5">
+      <section className="admin-card rounded-xl p-4 sm:p-5">
         <div className="flex items-center gap-2.5 mb-1">
           <Monitor size={18} className="text-slate-600 shrink-0" />
           <h2 className="text-base font-semibold text-slate-900">Tautan OBS Overlay</h2>

@@ -27,6 +27,7 @@ import {
   Zap
 } from 'lucide-react'
 import { NO_COPYRIGHT_TRACKS } from '../../lib/broadcastAudio'
+import { HoldToConfirmButton } from './StudioMonitorsPanel'
 
 const SCENE_TEMPLATES = [
   { id: 'opening', label: 'Opening', sub: 'Layar pembuka', icon: Clapperboard },
@@ -60,9 +61,9 @@ const BACKGROUNDS = [
   ['chroma', 'Hijau', 'bg-[#00FF00]']
 ]
 
-const CARD = 'rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_8px_28px_rgba(15,23,42,0.05)]'
+const CARD = 'rounded-2xl border border-slate-300 bg-white p-4'
 const INPUT =
-  'w-full rounded-xl border border-slate-200/80 bg-[#F4F6FA] px-3 py-2 text-xs font-medium text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:border-[#2538EB] focus:outline-none'
+  'w-full rounded-xl border border-slate-300 bg-[#F4F6FA] px-3 py-2 text-sm font-medium text-slate-900 placeholder:text-slate-500 transition-colors focus:bg-white focus:border-[#2538EB] focus:outline-none'
 
 export function StudioSimpleMode({
   monitorContainerRef,
@@ -77,6 +78,7 @@ export function StudioSimpleMode({
   onTogglePgmExpanded,
   activeBlockingLabel,
   onClearOverlays,
+  onCloseBlocking,
   liveClock = '00:00:00',
   activeSceneId,
   onSelectTemplateScene,
@@ -94,10 +96,18 @@ export function StudioSimpleMode({
   onStartBreakCountdown,
   tickerDraft = '',
   onChangeTickerDraft,
-  onUpdateTicker,
-  onOpenSetupWizard
+  streamActive = false,
+  outputUnknown = false,
+  recordActive = false
 }) {
-  const activeBgClass = BACKGROUNDS.find(([id]) => id === monitorBg)?.[2] || BACKGROUNDS[0][2]
+  const selectedBg = monitorBg === 'wall' ? 'studio' : monitorBg
+  const activeBgClass = BACKGROUNDS.find(([id]) => id === selectedBg)?.[2] || BACKGROUNDS[0][2]
+  // Opening / Bumper menutup layar penuh: layer yang ON belum terlihat penonton (ARMED).
+  const coveringLabel = stageState?.layers?.introSlate?.visible
+    ? 'Opening'
+    : stageState?.layers?.bumper?.visible
+    ? 'Bumper'
+    : null
   const isBoulder = stageState?.activeCategory !== 'speed'
   const bgm = stageState?.layers?.bgm || {}
   const bgmPlaying = Boolean(bgm.playing)
@@ -113,24 +123,35 @@ export function StudioSimpleMode({
         {/* Live Output Monitor */}
         <section
           aria-label="Layar siaran langsung"
-          className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-[0_10px_32px_rgba(15,23,42,0.06)]"
+          className="rounded-2xl border border-slate-300 bg-white p-3.5"
         >
           <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-bold tracking-wider text-red-600">
-                <Radio size={12} /> TAYANG LIVE
-              </span>
-              <span className="font-mono text-xs font-semibold tabular-nums text-slate-600">
+              {outputUnknown ? (
+                <span role="status" className="inline-flex items-center gap-1.5 rounded-lg border border-amber-700 bg-amber-50 px-2.5 py-1 text-xs font-bold tracking-wide text-amber-900">
+                  <Radio size={12} aria-hidden="true" /> OUTPUT TIDAK DIKETAHUI
+                </span>
+              ) : streamActive ? (
+                <span role="status" className="inline-flex items-center gap-1.5 rounded-lg border border-red-700 bg-red-700 px-2.5 py-1 text-xs font-bold tracking-wide text-white">
+                  <span aria-hidden="true" className="size-1.5 rounded-full bg-white motion-safe:animate-pulse" /> ON AIR
+                </span>
+              ) : (
+                <span role="status" title="Stream belum berjalan — layar ini belum tayang ke penonton" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-bold tracking-wide text-slate-800">
+                  <Radio size={12} aria-hidden="true" /> STANDBY
+                </span>
+              )}
+              {recordActive && <span role="status" className="inline-flex items-center rounded-lg border border-red-700 bg-white px-2.5 py-1 text-xs font-bold tracking-wide text-red-800">REC</span>}
+              <span className="font-mono text-sm font-semibold tabular-nums text-slate-700">
                 {liveClock}
               </span>
               {activeBlockingLabel && (
                 <button
                   type="button"
-                  onClick={onClearOverlays}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100 cursor-pointer"
+                  onClick={onCloseBlocking}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100 cursor-pointer"
                 >
                   <span>Sedang Tayang: {activeBlockingLabel}</span>
-                  <span className="rounded bg-amber-600 px-1.5 py-0.5 text-[10px] text-white">Tutup</span>
+                  <span className="rounded bg-amber-700 px-1.5 py-0.5 text-xs text-white">Tutup</span>
                 </button>
               )}
             </div>
@@ -142,10 +163,11 @@ export function StudioSimpleMode({
                     key={id}
                     type="button"
                     onClick={() => onChangeMonitorBg(id)}
-                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition-colors ${
-                      monitorBg === id
-                        ? 'bg-[#2538EB] text-white shadow-xs'
-                        : 'text-slate-500 hover:text-slate-900'
+                    aria-pressed={selectedBg === id}
+                    className={`min-h-9 rounded-md px-3 py-1 text-xs font-semibold cursor-pointer transition-colors ${
+                      selectedBg === id
+                        ? 'bg-[#2538EB] text-white'
+                        : 'text-slate-700 hover:text-slate-950'
                     }`}
                   >
                     {label}
@@ -335,7 +357,8 @@ export function StudioSimpleMode({
                                 nextRoutes[slotIdx] = parseInt(e.target.value, 10) || slotIdx + 1
                                 onUpdateStage({ splitRoutes: nextRoutes })
                               }}
-                              className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-800"
+                              aria-label={`Pilih jalur untuk ${slotTitle}`}
+                              className="min-h-9 rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm font-bold text-slate-900"
                             >
                               {Array.from({ length: Math.min(8, totalBoulders) }, (_, i) => i + 1).map((r) => (
                                 <option key={r} value={r}>
@@ -351,13 +374,12 @@ export function StudioSimpleMode({
                               const val = e.target.value
                               onUpdateStage({
                                 boulderRotation: {
-                                  routeAssignments: {
-                                    [routeNum]: val ? parseInt(val, 10) : null
-                                  }
+                                  routeAssignments: { [routeNum]: val ? parseInt(val, 10) : null }
                                 }
                               })
                             }}
-                            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 font-semibold"
+                            aria-label={`Pilih atlet untuk ${slotTitle}, Boulder ${routeNum}`}
+                            className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 font-semibold"
                           >
                             <option value="">B{routeNum}: Otomatis (Antrean)</option>
                             {boulderClimbers.map((c) => (
@@ -440,13 +462,15 @@ export function StudioSimpleMode({
                 >
                   <Pause size={14} /> Jeda
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onTimerPreset({ action: 'reset' })}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 py-2.5 text-xs font-bold text-slate-700 cursor-pointer"
+                <HoldToConfirmButton
+                  title="Reset timer lomba"
+                  aria-label="Reset timer lomba (tahan untuk konfirmasi)"
+                  onConfirm={() => onTimerPreset({ action: 'reset' })}
+                  fillClassName="bg-red-200"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 py-2.5 text-xs font-bold text-slate-800 cursor-pointer"
                 >
                   <RotateCcw size={14} /> Reset
-                </button>
+                </HoldToConfirmButton>
               </div>
             </>
           ) : (
@@ -460,35 +484,58 @@ export function StudioSimpleMode({
         <section className={`${CARD} space-y-3`}>
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-slate-900">3. Tampilkan / Sembunyikan</h2>
-            <button
-              type="button"
-              onClick={onClearOverlays}
-              className="rounded-lg border border-slate-200 bg-[#F8FAFC] hover:bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600 cursor-pointer"
+            <HoldToConfirmButton
+              title="Bersihkan semua overlay di layar"
+              aria-label="Bersihkan semua overlay di layar (tahan untuk konfirmasi)"
+              onConfirm={onClearOverlays}
+              fillClassName="bg-amber-200/80"
+              className="rounded-lg border border-slate-300 bg-[#F8FAFC] hover:bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 cursor-pointer"
             >
-              Bersihkan Layar
-            </button>
+              Bersihkan Layar (tahan)
+            </HoldToConfirmButton>
           </div>
+          <p className="text-sm text-slate-700">Kontrol Simple langsung mengubah program siaran; perubahan tidak masuk tahap pratinjau.</p>
+
+          {coveringLabel && (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-800">
+              <strong>{coveringLabel}</strong> sedang menutup layar. Elemen bertanda <strong>ARMED</strong> sudah siap dan
+              akan terlihat setelah {coveringLabel} ditutup.
+            </p>
+          )}
 
           <div className="grid grid-cols-2 gap-2">
             {SIMPLE_LAYERS.map((item) => {
               const Icon = item.icon
               const isOn = Boolean(stageState?.layers?.[item.key]?.visible)
+              const isArmed = isOn && Boolean(coveringLabel)
               return (
                 <button
                   key={item.key}
                   type="button"
+                  aria-pressed={isOn}
                   onClick={() => onToggleLayer(item.key)}
-                  className={`flex items-center justify-between rounded-xl border px-3 py-2.5 text-xs font-semibold cursor-pointer transition-colors ${
-                    isOn
+                  title={isArmed ? `Siap (ARMED) — tertutup ${coveringLabel}` : isOn ? 'Tampil di layar' : 'Tersembunyi'}
+                  className={`flex items-center justify-between gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold cursor-pointer transition-colors ${
+                    isArmed
+                      ? 'border-amber-300 bg-amber-50 text-amber-800'
+                      : isOn
                       ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
                       : 'border-slate-200/80 bg-[#F8FAFC] text-slate-500 hover:bg-white hover:text-slate-800'
                   }`}
                 >
-                  <span className="flex items-center gap-2 truncate">
-                    <Icon size={14} className={isOn ? 'text-emerald-600' : 'text-slate-400'} />
+                  <span className="flex min-w-0 items-center gap-2 truncate">
+                    <Icon size={14} className={isArmed ? 'text-amber-600' : isOn ? 'text-emerald-600' : 'text-slate-400'} />
                     <span className="truncate">{item.label}</span>
                   </span>
-                  {isOn ? <Eye size={14} className="text-emerald-600 shrink-0" /> : <EyeOff size={14} className="text-slate-400 shrink-0" />}
+                  {isArmed ? (
+                    <span className="shrink-0 rounded-md bg-amber-500 px-1.5 py-0.5 text-[9px] font-black tracking-wider text-white">
+                      ARMED
+                    </span>
+                  ) : isOn ? (
+                    <Eye size={14} className="text-emerald-600 shrink-0" />
+                  ) : (
+                    <EyeOff size={14} className="text-slate-400 shrink-0" />
+                  )}
                 </button>
               )
             })}
@@ -512,24 +559,23 @@ export function StudioSimpleMode({
             </button>
           </div>
 
-          {onUpdateTicker && (
             <div className="pt-2.5 border-t border-slate-100 flex gap-2">
               <input
                 type="text"
                 value={tickerDraft}
                 onChange={(e) => onChangeTickerDraft?.(e.target.value)}
                 placeholder="Tulis teks berjalan di bawah layar..."
+                aria-label="Teks ticker yang akan ditayangkan"
                 className={INPUT}
               />
               <button
                 type="button"
                 onClick={() => onUpdateTicker(tickerDraft)}
-                className="rounded-xl bg-[#2538EB] hover:bg-blue-700 px-3.5 py-2 text-xs font-bold text-white shrink-0 cursor-pointer"
+                className="min-h-10 rounded-xl bg-[#2538EB] hover:bg-blue-700 px-3.5 py-2 text-sm font-bold text-white shrink-0 cursor-pointer"
               >
                 Tayangkan
               </button>
             </div>
-          )}
         </section>
 
         {/* 4. Gaya & Kontrol Cepat */}
@@ -589,7 +635,7 @@ export function StudioSimpleMode({
               }`}
             >
               {bgmPlaying ? <Square size={12} /> : <Music size={12} />}
-              <span className="truncate">{bgmPlaying ? 'Stop Musik' : 'Putar Musik'}</span>
+              <span className="truncate">{bgmPlaying ? 'Stop BGM' : 'Putar BGM'}</span>
             </button>
             <button
               type="button"

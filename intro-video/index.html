@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      :root {
+        --ground: #0b0b0d;
+        --surface: #141418;
+        --ink: #ffffff;
+        --muted: #a1a1aa;
+        --crimson: #dc2626;
+        --amber: #f59e0b;
+        --font-display: Arial, Helvetica, sans-serif;
+      }
+
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--ground);
+        font-family: var(--font-display);
+        color: var(--ink);
+      }
+
+      #root {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--ground);
+      }
+
+      .scene-layer {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+      }
+
+      .bg-photo-wrap {
+        position: absolute;
+        inset: -40px;
+      }
+
+      .bg-photo {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .vignette-dark {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          115deg,
+          rgba(11, 11, 13, 0.92) 0%,
+          rgba(11, 11, 13, 0.65) 55%,
+          rgba(11, 11, 13, 0.85) 100%
+        );
+      }
+
+      .vignette-bottom {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          0deg,
+          rgba(11, 11, 13, 0.95) 0%,
+          rgba(11, 11, 13, 0.25) 45%,
+          rgba(11, 11, 13, 0.75) 100%
+        );
+      }
+
+      /* Safe zone container (80% title safe = 192px horizontal, 108px vertical) */
+      .safe-frame {
+        position: absolute;
+        inset: 108px 192px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+
+      /* Beat 1: Precision Ignition */
+      #beat1-content {
+        justify-content: space-between;
+      }
+
+      .top-tag-row {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+      }
+
+      .crimson-bar-h {
+        width: 56px;
+        height: 4px;
+        background: var(--crimson);
+      }
+
+      .eyebrow-text {
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        color: var(--amber);
+      }
+
+      .beat1-hero {
+        border-left: 8px solid var(--crimson);
+        padding-left: 36px;
+      }
+
+      .beat1-kicker {
+        font-size: 26px;
+        font-weight: 700;
+        letter-spacing: 0.24em;
+        text-transform: uppercase;
+        color: #e4e4e7;
+        margin-bottom: 18px;
+      }
+
+      .beat1-title {
+        font-size: 104px;
+        font-weight: 900;
+        line-height: 0.96;
+        letter-spacing: -0.02em;
+        text-transform: uppercase;
+        color: var(--ink);
+      }
+
+      .beat1-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-top: 1px solid rgba(255, 255, 255, 0.16);
+        padding-top: 24px;
+      }
+
+      .beat1-meta {
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: #d4d4d8;
+      }
+
+      .beat1-badge {
+        font-size: 20px;
+        font-weight: 800;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: #ffffff;
+        background: var(--crimson);
+        padding: 10px 22px;
+      }
+
+      /* Beat 2: Speed & Boulder Arena */
+      #beat2-content {
+        justify-content: center;
+        align-items: flex-start;
+      }
+
+      .discipline-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .discipline-eyebrow {
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        color: var(--amber);
+        margin-bottom: 8px;
+      }
+
+      .discipline-word-main {
+        font-size: 148px;
+        font-weight: 900;
+        line-height: 0.9;
+        letter-spacing: -0.03em;
+        text-transform: uppercase;
+        color: #ffffff;
+      }
+
+      .discipline-word-accent {
+        font-size: 148px;
+        font-weight: 900;
+        line-height: 0.9;
+        letter-spacing: -0.03em;
+        text-transform: uppercase;
+        color: var(--crimson);
+      }
+
+      .discipline-sub {
+        margin-top: 28px;
+        font-size: 28px;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #e4e4e7;
+        border-top: 2px solid rgba(255, 255, 255, 0.22);
+        padding-top: 20px;
+      }
+
+      /* Beat 3: Presisi di Setiap Lintasan */
+      #beat3-content {
+        justify-content: flex-end;
+      }
+
+      .beat3-card {
+        border-left: 8px solid var(--amber);
+        padding-left: 36px;
+        max-width: 1180px;
+      }
+
+      .beat3-eyebrow {
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: 0.25em;
+        text-transform: uppercase;
+        color: var(--amber);
+        margin-bottom: 14px;
+      }
+
+      .beat3-headline {
+        font-size: 92px;
+        font-weight: 900;
+        line-height: 1;
+        letter-spacing: -0.02em;
+        text-transform: uppercase;
+        color: #ffffff;
+      }
+
+      .beat3-specs {
+        margin-top: 26px;
+        display: flex;
+        align-items: center;
+        gap: 32px;
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: #e4e4e7;
+      }
+
+      .spec-dot {
+        width: 8px;
+        height: 8px;
+        background: var(--crimson);
+        border-radius: 50%;
+      }
+
+      /* Beat 4: Official End Slate */
+      #beat4-content {
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+      }
+
+      .logo-box {
+        width: 176px;
+        height: 176px;
+        background: #ffffff;
+        border-radius: 24px;
+        padding: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 4px solid var(--crimson);
+        margin: 0 auto 36px auto;
+      }
+
+      .logo-img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        display: block;
+      }
+
+      .end-brand {
+        font-size: 86px;
+        font-weight: 900;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: #ffffff;
+        line-height: 1.05;
+      }
+
+      .end-divider {
+        width: 140px;
+        height: 5px;
+        background: var(--crimson);
+        margin: 26px auto;
+      }
+
+      .end-sub {
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        color: var(--amber);
+      }
+
+      .end-caption {
+        margin-top: 18px;
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: #d4d4d8;
+      }
+
+      /* Top Broadcast Frame Accent Bar */
+      #accent-top-line {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 6px;
+        background: var(--crimson);
+        transform-origin: left center;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="10"
+      data-width="1920"
+      data-height="1080"
+    >
+      <!-- BEAT 1: 0.0s - 2.5s -->
+      <section
+        id="scene-beat1"
+        class="clip scene-layer"
+        data-start="0"
+        data-duration="2.6"
+        data-track-index="0"
+        data-track-kind="graphics"
+        style="z-index: 1"
+      >
+        <div id="beat1-bg" class="bg-photo-wrap">
+          <img src="assets/hero-carabiner.jpg" alt="Carabiner Panjat Tebing" class="bg-photo" />
+        </div>
+        <div class="vignette-dark"></div>
+        <div id="beat1-content" class="safe-frame">
+          <div id="beat1-top" class="top-tag-row">
+            <span class="crimson-bar-h"></span>
+            <span class="eyebrow-text">Federasi Panjat Tebing Indonesia</span>
+          </div>
+          <div id="beat1-hero" class="beat1-hero">
+            <div class="beat1-kicker">Kabupaten Karanganyar</div>
+            <h1 class="beat1-title">Arena Panjat<br />Tebing Resmi</h1>
+          </div>
+          <div id="beat1-footer" class="beat1-footer">
+            <span class="beat1-meta">Timing &bull; Judging &bull; Live Broadcast</span>
+            <span class="beat1-badge">Official System</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- BEAT 2: 2.4s - 5.4s -->
+      <section
+        id="scene-beat2"
+        class="clip scene-layer"
+        data-start="2.4"
+        data-duration="3.0"
+        data-track-index="1"
+        data-track-kind="graphics"
+        style="z-index: 2"
+      >
+        <div id="beat2-bg" class="bg-photo-wrap">
+          <img src="assets/hero-livescore.jpg" alt="Kompetisi Panjat Tebing" class="bg-photo" />
+        </div>
+        <div class="vignette-dark"></div>
+        <div id="beat2-content" class="safe-frame">
+          <div id="beat2-eyebrow" class="discipline-eyebrow">Kategori Pertandingan</div>
+          <div class="discipline-stack">
+            <div id="beat2-speed" class="discipline-word-main">Speed</div>
+            <div id="beat2-boulder" class="discipline-word-accent">&amp; Boulder</div>
+          </div>
+          <div id="beat2-sub" class="discipline-sub">
+            Kualifikasi Hingga Babak Final Secara Real-Time
+          </div>
+        </div>
+      </section>
+
+      <!-- BEAT 3: 5.2s - 7.7s -->
+      <section
+        id="scene-beat3"
+        class="clip scene-layer"
+        data-start="5.2"
+        data-duration="2.5"
+        data-track-index="2"
+        data-track-kind="graphics"
+        style="z-index: 3"
+      >
+        <div id="beat3-bg" class="bg-photo-wrap">
+          <img src="assets/hero-landing.jpg" alt="Atlet FPTI Karanganyar" class="bg-photo" />
+        </div>
+        <div class="vignette-bottom"></div>
+        <div id="beat3-content" class="safe-frame">
+          <div id="beat3-card" class="beat3-card">
+            <div id="beat3-eyebrow" class="beat3-eyebrow">FPTI Kab. Karanganyar</div>
+            <h2 id="beat3-headline" class="beat3-headline">
+              Presisi di Setiap<br />Lintasan.
+            </h2>
+            <div id="beat3-specs" class="beat3-specs">
+              <span>15M Speed Track</span>
+              <span class="spec-dot"></span>
+              <span>Boulder Finals</span>
+              <span class="spec-dot"></span>
+              <span>OBS Live Sync</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- BEAT 4: 7.3s - 10.0s -->
+      <section
+        id="scene-beat4"
+        class="clip scene-layer"
+        data-start="7.3"
+        data-duration="2.7"
+        data-track-index="3"
+        data-track-kind="graphics"
+        style="z-index: 4"
+      >
+        <div id="beat4-bg" class="bg-photo-wrap">
+          <img src="assets/simwall.jpg" alt="Dinding Panjat Tebing" class="bg-photo" />
+        </div>
+        <div
+          style="
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(
+              circle at center,
+              rgba(20, 20, 24, 0.84) 0%,
+              rgba(11, 11, 13, 0.96) 75%
+            );
+          "
+        ></div>
+        <div id="beat4-content" class="safe-frame">
+          <div id="beat4-logo" class="logo-box">
+            <img src="assets/logo.jpeg" alt="Logo FPTI Karanganyar" class="logo-img" />
+          </div>
+          <h2 id="beat4-brand" class="end-brand">FPTI Karanganyar</h2>
+          <div id="beat4-divider" class="end-divider"></div>
+          <p id="beat4-sub" class="end-sub">Competition Control System</p>
+          <p id="beat4-caption" class="end-caption">Jawa Tengah &bull; Indonesia</p>
+        </div>
+      </section>
+
+      <!-- Top crimson progress bar across full intro -->
+      <div
+        id="accent-top-clip"
+        class="clip"
+        data-start="0"
+        data-duration="10"
+        data-track-index="4"
+        data-track-kind="graphics"
+        style="position: absolute; top: 0; left: 0; width: 100%; height: 6px; z-index: 10"
+      >
+        <div id="accent-top-line"></div>
+      </div>
+    </div>
+
+    <script>
+      const tl = gsap.timeline({ paused: true });
+
+      // Global top progress bar (0 -> 10s)
+      tl.fromTo(
+        "#accent-top-line",
+        { scaleX: 0 },
+        { scaleX: 1, duration: 10, ease: "none" },
+        0
+      );
+
+      // BEAT 1 (0.0s - 2.6s)
+      tl.fromTo(
+        "#beat1-bg",
+        { scale: 1.12 },
+        { scale: 1.0, duration: 2.6, ease: "power2.out" },
+        0
+      );
+      tl.fromTo(
+        "#beat1-top",
+        { opacity: 0, x: -30 },
+        { opacity: 1, x: 0, duration: 0.45, ease: "power3.out" },
+        0.1
+      );
+      tl.fromTo(
+        "#beat1-hero",
+        { opacity: 0, x: -45 },
+        { opacity: 1, x: 0, duration: 0.55, ease: "expo.out" },
+        0.22
+      );
+      tl.fromTo(
+        "#beat1-footer",
+        { opacity: 0, y: 18 },
+        { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" },
+        0.45
+      );
+      tl.to(
+        "#beat1-content",
+        { opacity: 0, y: -16, duration: 0.25, ease: "power2.in" },
+        2.3
+      );
+
+      // BEAT 2 (2.4s - 5.4s) — Diagonal sweep reveal
+      tl.fromTo(
+        "#scene-beat2",
+        { clipPath: "inset(0 0 0 100%)" },
+        { clipPath: "inset(0 0 0 0%)", duration: 0.42, ease: "power4.out" },
+        2.4
+      );
+      tl.fromTo(
+        "#beat2-bg",
+        { scale: 1.1, x: 24 },
+        { scale: 1.0, x: 0, duration: 3.0, ease: "power2.out" },
+        2.4
+      );
+      tl.fromTo(
+        "#beat2-eyebrow",
+        { opacity: 0, y: 14 },
+        { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" },
+        2.6
+      );
+      tl.fromTo(
+        "#beat2-speed",
+        { opacity: 0, x: -60 },
+        { opacity: 1, x: 0, duration: 0.48, ease: "expo.out" },
+        2.72
+      );
+      tl.fromTo(
+        "#beat2-boulder",
+        { opacity: 0, x: -60 },
+        { opacity: 1, x: 0, duration: 0.48, ease: "expo.out" },
+        2.86
+      );
+      tl.fromTo(
+        "#beat2-sub",
+        { opacity: 0, y: 16 },
+        { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" },
+        3.1
+      );
+      tl.to(
+        "#beat2-content",
+        { opacity: 0, x: -24, duration: 0.25, ease: "power2.in" },
+        5.1
+      );
+
+      // BEAT 3 (5.2s - 7.7s) — Bottom-up shutter reveal
+      tl.fromTo(
+        "#scene-beat3",
+        { clipPath: "inset(100% 0 0 0)" },
+        { clipPath: "inset(0% 0 0 0)", duration: 0.42, ease: "power4.out" },
+        5.2
+      );
+      tl.fromTo(
+        "#beat3-bg",
+        { scale: 1.08, y: 20 },
+        { scale: 1.0, y: 0, duration: 2.5, ease: "power2.out" },
+        5.2
+      );
+      tl.fromTo(
+        "#beat3-eyebrow",
+        { opacity: 0, x: -24 },
+        { opacity: 1, x: 0, duration: 0.35, ease: "power3.out" },
+        5.42
+      );
+      tl.fromTo(
+        "#beat3-headline",
+        { opacity: 0, y: 32 },
+        { opacity: 1, y: 0, duration: 0.5, ease: "expo.out" },
+        5.52
+      );
+      tl.fromTo(
+        "#beat3-specs",
+        { opacity: 0, y: 16 },
+        { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" },
+        5.78
+      );
+      tl.to(
+        "#beat3-content",
+        { opacity: 0, y: -16, duration: 0.22, ease: "power2.in" },
+        7.45
+      );
+
+      // BEAT 4 (7.3s - 10.0s) — Official End Slate Lockup (holds clean >2.1s)
+      tl.fromTo(
+        "#scene-beat4",
+        { clipPath: "inset(0 100% 0 0)" },
+        { clipPath: "inset(0 0% 0 0)", duration: 0.38, ease: "power4.out" },
+        7.3
+      );
+      tl.fromTo(
+        "#beat4-bg",
+        { scale: 1.06 },
+        { scale: 1.0, duration: 2.7, ease: "power2.out" },
+        7.3
+      );
+      tl.fromTo(
+        "#beat4-logo",
+        { opacity: 0, scale: 0.82 },
+        { opacity: 1, scale: 1, duration: 0.42, ease: "back.out(1.4)" },
+        7.45
+      );
+      tl.fromTo(
+        "#beat4-brand",
+        { opacity: 0, y: 22 },
+        { opacity: 1, y: 0, duration: 0.4, ease: "expo.out" },
+        7.58
+      );
+      tl.fromTo(
+        "#beat4-divider",
+        { scaleX: 0 },
+        { scaleX: 1, duration: 0.32, ease: "power3.out" },
+        7.68
+      );
+      tl.fromTo(
+        "#beat4-sub",
+        { opacity: 0, y: 14 },
+        { opacity: 1, y: 0, duration: 0.32, ease: "power3.out" },
+        7.74
+      );
+      tl.fromTo(
+        "#beat4-caption",
+        { opacity: 0 },
+        { opacity: 1, duration: 0.3, ease: "power2.out" },
+        7.82
+      );
+
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

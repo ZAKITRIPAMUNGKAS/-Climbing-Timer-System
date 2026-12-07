@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { io } from '../utils/realtimeSocket'
-import { BroadcastBgmPlayer } from '../lib/broadcastAudio'
+import { BroadcastBgmPlayer, NO_COPYRIGHT_TRACKS } from '../lib/broadcastAudio'
+import { getCueScene, getObsOutputStatus, getStudioCommand, mergeStudioPatch } from '../utils/broadcastStudio'
 import {
   Radio,
   Tv,
@@ -48,7 +49,8 @@ import ObsWebSocketClient from '../utils/obsWebSocket'
 import StudioHeaderBar from '../components/broadcast-studio/StudioHeaderBar'
 import StudioMonitorsPanel from '../components/broadcast-studio/StudioMonitorsPanel'
 import StudioSwitcherDeck from '../components/broadcast-studio/StudioSwitcherDeck'
-import StudioRightSidebar from '../components/broadcast-studio/StudioRightSidebar'
+import StudioRightSidebar, { StudioObsAudio } from '../components/broadcast-studio/StudioRightSidebar'
+import { useStudioObsAudio } from '../components/broadcast-studio/useStudioObsAudio'
 import StudioGraphicsGallery from '../components/broadcast-studio/StudioGraphicsGallery'
 import StudioPlaylistPanel from '../components/broadcast-studio/StudioPlaylistPanel'
 import StudioStatusFooter from '../components/broadcast-studio/StudioStatusFooter'
@@ -210,19 +212,7 @@ const DEFAULT_STAGE_STATE = {
       showQrNote: '',
       autoCycle: true
     },
-    introSlate: {
-      visible: false,
-      durationSec: 12,
-      theme: 'cobalt-rush',
-      eyebrow: 'SIRKUIT PANJAT TEBING',
-      headline: 'SOLO RAYA 2026',
-      subheadline: 'GRAND FINAL — BOULDER & SPEED CHAMPIONSHIP',
-      venue: 'FPTI KARANGANYAR • JAWA TENGAH',
-      dateLabel: 'LIVE STREAMING RESMI',
-      ctaBadge: 'PERTANDINGAN SEGERA DIMULAI',
-      showLogos: true,
-      showSponsors: true
-    },
+    introSlate: { visible: false },
     ticker: { visible: false, text: 'SIRKUIT PANJAT TEBING SOLO RAYA 2026 — LIVE STREAMING RESMI FPTI KARANGANYAR', showSponsors: true },
     bumper: { visible: false, title: 'SEGERA DIMULAI', subtitle: 'Sirkuit Panjat Tebing Solo Raya 2026', countdownEndTime: null, showSponsors: true },
     replay: { active: false, mode: 'replay', label: 'INSTANT REPLAY', sublabel: '', speedLabel: 'SLOW-MO', savedPath: '', clipTimestamp: null, durationSec: 0 }
@@ -256,12 +246,6 @@ const DEFAULT_RUNDOWN_CUES = [
   { id: 'cue-lt', title: 'Lower Third – Atlet', duration: '--:--', sceneId: 'single-athlete' },
   { id: 'cue-break', title: 'Intermission', duration: '00:30', sceneId: 'break' },
   { id: 'cue-closing', title: 'Closing', duration: '00:20', sceneId: 'closing' }
-]
-
-const DEFAULT_AUDIO_CHANNELS = [
-  { id: 'mic', label: 'Mic Commentary', db: 0.0, level: 78, muted: false },
-  { id: 'master', label: 'Master (PGM)', db: 0.0, level: 82, muted: false },
-  { id: 'bgm', label: 'BGM', db: -18.0, level: 48, muted: false }
 ]
 
 const DEFAULT_SPONSOR_FORM = {
@@ -303,15 +287,13 @@ function BroadcastControlPage() {
   })
   const [mainView, setMainView] = useState('studio') // 'studio' | 'graphics' | 'assets' | 'playlist'
   const [userLabel, setUserLabel] = useState('Operator')
-  const [studioMode, setStudioMode] = useState(true)
-  const [previewSceneId, setPreviewSceneId] = useState('opening')
-  const [lockedSources, setLockedSources] = useState({})
+  const [workTab, setWorkTab] = useState('scenes')
+  const [prepared, setPrepared] = useState(null)
   const [splitMapperOpen, setSplitMapperOpen] = useState(false)
-  const [audioChannels, setAudioChannels] = useState(DEFAULT_AUDIO_CHANNELS)
-  const [monitorAudioVolume, setMonitorAudioVolume] = useState(72)
-  const [streamActive, setStreamActive] = useState(false)
-  const [recordActive, setRecordActive] = useState(false)
-  const [liveElapsedSec, setLiveElapsedSec] = useState(0)
+  const [obsStream, setStreamActive] = useState(null)
+  const [obsRecord, setRecordActive] = useState(null)
+  const [obsPending, setObsPending] = useState(null)
+  const obsRequestRef = useRef(null)
   const [graphicsTab, setGraphicsTab] = useState('lower-third')
   const [graphicsSearch, setGraphicsSearch] = useState('')
   const [selectedTemplateId, setSelectedTemplateId] = useState('lt-default')
@@ -327,7 +309,7 @@ function BroadcastControlPage() {
     }
     return DEFAULT_RUNDOWN_CUES
   })
-  const [activeCueId, setActiveCueId] = useState('cue-lt')
+  const [activeCueId, setActiveCueId] = useState(null)
   const [chromaPreview, setChromaPreview] = useState(false)
   const [monitorBg, setMonitorBg] = useState('dark') // 'dark' | 'studio' | 'chroma'
   const [copyStatus, setCopyStatus] = useState('idle')
@@ -338,13 +320,6 @@ function BroadcastControlPage() {
   const [pgmExpanded, setPgmExpanded] = useState(false)
   const [showGuideModal, setShowGuideModal] = useState(false)
   const [localServerModalOpen, setLocalServerModalOpen] = useState(false)
-
-  useEffect(() => {
-    const id = setInterval(() => {
-      setLiveElapsedSec((prev) => prev + 1)
-    }, 1000)
-    return () => clearInterval(id)
-  }, [])
 
   useEffect(() => {
     try {
@@ -378,13 +353,13 @@ function BroadcastControlPage() {
   const [stingerLabelDraft, setStingerLabelDraft] = useState('SOLO RAYA 2026')
   const [stingerSublabelDraft, setStingerSublabelDraft] = useState('LIVE BROADCAST')
   const [stingerStyle, setStingerStyle] = useState('diagonal-wipe')
+  const [transitionMode, setTransitionMode] = useState('stinger')
   const [stingerSpeed, setStingerSpeed] = useState('normal')
   const [stingerAccent, setStingerAccent] = useState('cobalt')
   const [stingerAutoOnLayout, setStingerAutoOnLayout] = useState(true)
   const [bgmMonitorLocal, setBgmMonitorLocal] = useState(true)
   const bgmMonitorPlayerRef = useRef(null)
   const [brandingDraft, setBrandingDraft] = useState(DEFAULT_STAGE_STATE.branding)
-  const [introDraft, setIntroDraft] = useState(DEFAULT_STAGE_STATE.layers.introSlate)
   const [sponsorShowcaseDraft, setSponsorShowcaseDraft] = useState(DEFAULT_STAGE_STATE.layers.sponsorShowcase)
   const [uploadingLogo, setUploadingLogo] = useState(false)
   const [brandingFeedback, setBrandingFeedback] = useState(null)
@@ -399,6 +374,7 @@ function BroadcastControlPage() {
   const [obsUrl, setObsUrl] = useState('ws://127.0.0.1:4455')
   const [obsPassword, setObsPassword] = useState('')
   const [obsConnected, setObsConnected] = useState(false)
+  const [obsTelemetry, setObsTelemetry] = useState(null)
   const [obsConnecting, setObsConnecting] = useState(false)
   const [obsError, setObsError] = useState('')
   const [obsScenes, setObsScenes] = useState([])
@@ -411,9 +387,13 @@ function BroadcastControlPage() {
   const [manualClipTag, setManualClipTag] = useState('')
   const [recapRunning, setRecapRunning] = useState(false)
   const [obsFeedback, setObsFeedback] = useState('')
+  const { streamActive, recordActive, outputUnknown } = getObsOutputStatus(obsConnected, obsStream, obsRecord)
+  const showPreFlightSetup = operatorMode === 'simple' && setupPhase === 'setup'
+  const studioStatus = streamActive ? 'on-air' : showPreFlightSetup ? 'setup' : outputUnknown ? 'unknown' : 'rehearsal'
 
   const socketRef = useRef(null)
   const obsClientRef = useRef(null)
+  const obsAudio = useStudioObsAudio(obsClientRef, obsConnected)
   const monitorContainerRef = useRef(null)
   const replayReturnTimerRef = useRef(null)
   const recapStepTimerRef = useRef(null)
@@ -423,6 +403,29 @@ function BroadcastControlPage() {
   const stageStateRef = useRef(stageState)
   const boulderClimbersRef = useRef(boulderClimbers)
   const replayDurationRef = useRef(replayDurationSec)
+
+  useEffect(() => {
+    const client = obsClientRef.current
+    if (!obsConnected || !client) {
+      setObsTelemetry(null)
+      return
+    }
+    let cancelled = false
+    let nextPoll
+    let previousStream = null
+    const poll = async () => {
+      const result = await client.getTelemetry(previousStream)
+      if (cancelled || obsClientRef.current !== client) return
+      previousStream = result.stream
+      setObsTelemetry(result)
+      nextPoll = setTimeout(poll, 2000)
+    }
+    poll()
+    return () => {
+      cancelled = true
+      clearTimeout(nextPoll)
+    }
+  }, [obsConnected, streamActive])
 
   useEffect(() => {
     stageStateRef.current = stageState
@@ -520,9 +523,6 @@ function BroadcastControlPage() {
           if (stData.branding) {
             setBrandingDraft({ ...DEFAULT_STAGE_STATE.branding, ...stData.branding })
           }
-          if (stData.layers?.introSlate) {
-            setIntroDraft({ ...DEFAULT_STAGE_STATE.layers.introSlate, ...stData.layers.introSlate })
-          }
           if (stData.layers?.sponsorShowcase) {
             setSponsorShowcaseDraft({ ...DEFAULT_STAGE_STATE.layers.sponsorShowcase, ...stData.layers.sponsorShowcase })
           }
@@ -594,7 +594,9 @@ function BroadcastControlPage() {
       autoClipTimersRef.current.forEach((t) => clearTimeout(t))
       autoClipTimersRef.current = []
       socket.disconnect()
-      obsClientRef.current?.disconnect()
+      const obsClient = obsClientRef.current
+      obsClientRef.current = null
+      obsClient?.disconnect()
     }
   }, [fetchSponsors, fetchHighlights])
 
@@ -610,11 +612,13 @@ function BroadcastControlPage() {
       .catch(() => setBoulderClimbers([]))
   }, [stageState.activeCategory, stageState.competitionId])
 
-  const postPreviewPatch = useCallback((patch) => {
+  const postProgramPatch = useCallback((patch) => {
     try {
       const frames = document.querySelectorAll('iframe')
       frames.forEach((frame) => {
-        if (frame.contentWindow && (frame.src || '').includes('/stage')) {
+        const url = new URL(frame.src, window.location.href)
+        if (frame.contentWindow && url.origin === window.location.origin &&
+          url.pathname === '/overlay/stage' && url.searchParams.get('pv') !== '1') {
           frame.contentWindow.postMessage({ type: 'broadcast-preview-patch', patch }, window.location.origin)
         }
       })
@@ -658,16 +662,16 @@ function BroadcastControlPage() {
       })
     }
     if (patch) {
-      postPreviewPatch(patch)
+      postProgramPatch(patch)
     }
     socketRef.current?.emit('broadcast:update', patch)
-  }, [postPreviewPatch])
+  }, [postProgramPatch])
 
   const toggleLayer = useCallback((layerName, explicitVisible = undefined) => {
     const current = Boolean(stageState.layers?.[layerName]?.visible)
     const nextVisible = explicitVisible !== undefined ? Boolean(explicitVisible) : !current
     const patch = { layers: { [layerName]: { visible: nextVisible } } }
-    postPreviewPatch(patch)
+    postProgramPatch(patch)
     setStageState((prev) => ({
       ...prev,
       layers: {
@@ -679,7 +683,7 @@ function BroadcastControlPage() {
       layer: layerName,
       visible: nextVisible
     })
-  }, [postPreviewPatch, stageState.layers])
+  }, [postProgramPatch, stageState.layers])
 
   const triggerStinger = useCallback((override = {}) => {
     socketRef.current?.emit('broadcast:trigger-stinger', {
@@ -694,35 +698,23 @@ function BroadcastControlPage() {
     })
   }, [stingerStyle, stingerLabelDraft, stingerSublabelDraft, stingerAccent, stingerSpeed])
 
-  const handleSaveIntro = (showNow = false) => {
-    emitUpdate({
-      layers: {
-        introSlate: {
-          ...introDraft,
-          ...(showNow === true ? { visible: true } : {})
-        }
-      }
-    })
-  }
-
-  const handleSaveSponsorShowcase = (showNow = false) => {
-    emitUpdate({
-      layers: {
-        sponsorShowcase: {
-          ...sponsorShowcaseDraft,
-          ...(showNow ? { visible: true } : {})
-        }
-      }
-    })
-  }
+  const prepareSponsorShowcase = () => stageGraphics('Layar Sponsor', {
+    layers: {
+      sponsorShowcase: { ...sponsorShowcaseDraft, visible: true },
+      introSlate: { visible: false },
+      bumper: { visible: false, countdownEndTime: null }
+    }
+  })
 
   const handleTimerPreset = (payload) => {
+    if (payload.action === 'reset' &&
+        !window.confirm('Reset timer lomba sekarang? Waktu berjalan akan hilang.')) return
     socketRef.current?.emit('broadcast:timer-preset', payload)
   }
 
   const handleNextRotationRoute = () => {
     const nextRoute = ((stageState.boulderFocusRoute || 1) % totalBoulders) + 1
-    emitUpdate({
+    editPreview({
       boulderFocusRoute: nextRoute,
       boulderRotation: { roundPhase: 'climbing' }
     })
@@ -810,22 +802,10 @@ function BroadcastControlPage() {
       }
     }
 
-    // Optimistic UI update
-    setStageState((prev) => ({
-      ...prev,
-      layoutMode: mode,
-      ...(isMultiCamSplit && prev.boulderFormat !== 'concurrent' ? { boulderFormat: 'concurrent' } : {}),
-      layers: {
-        ...prev.layers,
-        splitHud: { ...(prev.layers?.splitHud || {}), visible: splitActive },
-        introSlate: { ...(prev.layers?.introSlate || {}), visible: false },
-        bumper: { ...(prev.layers?.bumper || {}), visible: false, countdownEndTime: null },
-        podium: { ...(prev.layers?.podium || {}), visible: false },
-        leaderboard: { ...(prev.layers?.leaderboard || {}), visible: false },
-        startList: { ...(prev.layers?.startList || {}), visible: false },
-        sponsorShowcase: { ...(prev.layers?.sponsorShowcase || {}), visible: false }
-      }
-    }))
+    if (operatorMode === 'advance') {
+      setPrepared({ label: `Layout ${mode}`, sceneId: isMultiCamSplit ? 'split-screen' : null, patch: previewPatch })
+      return
+    }
 
     emitUpdate({
       ...previewPatch,
@@ -837,7 +817,7 @@ function BroadcastControlPage() {
               label: stingerLabelDraft || 'SOLO RAYA 2026',
               sublabel: stingerSublabelDraft,
               accent: stingerAccent || 'cobalt',
-              speed: 'fast',
+              speed: stingerSpeed || 'normal',
               mode: 'wipe'
             }
           }
@@ -944,41 +924,57 @@ function BroadcastControlPage() {
   }
 
   // OBS WebSocket Connection
+  const clearObsConnection = (client) => {
+    if (obsClientRef.current !== client) return
+    obsClientRef.current = null
+    setObsConnected(false)
+    setObsTelemetry(null)
+    setStreamActive(null)
+    setRecordActive(null)
+    obsRequestRef.current = null
+    setObsPending(null)
+    setReplayBufferActive(false)
+    setCurrentObsScene('')
+    setObsScenes([])
+    client?.disconnect()
+  }
+
   const handleConnectObs = async (e) => {
     e?.preventDefault()
     setObsConnecting(true)
     setObsError('')
+    const client = new ObsWebSocketClient()
+    clearObsConnection(obsClientRef.current)
+    obsClientRef.current = client
     try {
-      const client = new ObsWebSocketClient()
       await client.connect(obsUrl, obsPassword)
-      obsClientRef.current = client
+      if (obsClientRef.current !== client) return
+      client.on('ConnectionClosed', () => clearObsConnection(client))
       setObsConnected(true)
       emitUpdate({ obsSettings: { host: obsUrl } })
 
-      const [sceneRes, replayRes, streamRes, recordRes] = await Promise.all([
-        client.call('GetSceneList'),
-        client.call('GetReplayBufferStatus').catch(() => ({ outputActive: false })),
-        client.call('GetStreamStatus').catch(() => ({ outputActive: false })),
-        client.call('GetRecordStatus').catch(() => ({ outputActive: false }))
-      ])
-      setObsScenes(sceneRes.scenes || [])
-      setCurrentObsScene(sceneRes.currentProgramSceneName || '')
-      setReplayBufferActive(Boolean(replayRes.outputActive))
-      setStreamActive(Boolean(streamRes.outputActive))
-      setRecordActive(Boolean(recordRes.outputActive))
-
+      let sceneChanged = false
       client.on('CurrentProgramSceneChanged', (data) => {
-        if (data?.sceneName) setCurrentObsScene(data.sceneName)
+        if (obsClientRef.current === client && data?.sceneName) {
+          sceneChanged = true
+          setCurrentObsScene(data.sceneName)
+        }
       })
-      client.on('ReplayBufferStateChanged', (data) => {
-        setReplayBufferActive(Boolean(data?.outputActive))
-      })
-      client.on('StreamStateChanged', (data) => {
-        setStreamActive(Boolean(data?.outputActive))
-      })
-      client.on('RecordStateChanged', (data) => {
-        setRecordActive(Boolean(data?.outputActive))
-      })
+      const watchOutput = (eventName, request, setActive) => {
+        let eventReceived = false
+        const update = (data) => {
+          if (obsClientRef.current === client && typeof data?.outputActive === 'boolean') {
+            setActive(data.outputActive)
+          }
+        }
+        client.on(eventName, (data) => {
+          eventReceived = true
+          update(data)
+        })
+        return client.call(request).then((data) => {
+          if (!eventReceived) update(data)
+        }).catch(() => {})
+      }
       client.on('ReplayBufferSaved', async (data) => {
         const savedPath = data?.savedReplayPath || 'Clip saved'
         const clip = {
@@ -1019,28 +1015,36 @@ function BroadcastControlPage() {
           }
         }
       })
-      client.on('ConnectionClosed', () => {
-        setObsConnected(false)
-      })
+      await Promise.all([
+        client.call('GetSceneList').then((sceneRes) => {
+          if (obsClientRef.current !== client) return
+          setObsScenes(sceneRes.scenes || [])
+          if (!sceneChanged) setCurrentObsScene(sceneRes.currentProgramSceneName || '')
+        }).catch(() => {}),
+        watchOutput('ReplayBufferStateChanged', 'GetReplayBufferStatus', setReplayBufferActive),
+        watchOutput('StreamStateChanged', 'GetStreamStatus', setStreamActive),
+        watchOutput('RecordStateChanged', 'GetRecordStatus', setRecordActive)
+      ])
     } catch (err) {
-      setObsError(err.message)
-      setObsConnected(false)
+      if (obsClientRef.current === client) {
+        clearObsConnection(client)
+        setObsError(err.message)
+      }
     } finally {
       setObsConnecting(false)
     }
   }
 
   const handleDisconnectObs = () => {
-    obsClientRef.current?.disconnect()
-    obsClientRef.current = null
-    setObsConnected(false)
+    clearObsConnection(obsClientRef.current)
   }
 
   const handleSaveReplayClip = async () => {
-    if (!obsConnected || !obsClientRef.current) {
-      setObsError('Hubungkan ke OBS WebSocket terlebih dahulu untuk menyimpan klip.')
-      return
-    }
+    if (!obsConnected || !replayBufferActive || !obsClientRef.current || obsRequestRef.current) return
+    const client = obsClientRef.current
+    const request = { kind: 'replay' }
+    obsRequestRef.current = request
+    setObsPending('replay')
     try {
       setObsError('')
       const st = stageStateRef.current
@@ -1057,11 +1061,18 @@ function BroadcastControlPage() {
         isStarred: true
       })
       setManualClipTag('')
-      await obsClientRef.current.call('SaveReplayBuffer')
-      setObsFeedback('Perintah SaveReplayBuffer dikirim ke OBS...')
+      await client.call('SaveReplayBuffer')
+      if (obsClientRef.current === client) setObsFeedback('OBS menerima perintah simpan klip.')
     } catch (err) {
-      pendingClipMetaRef.current.pop()
-      setObsError(err.message)
+      if (obsClientRef.current === client) {
+        pendingClipMetaRef.current.pop()
+        setObsError(`Gagal menyimpan klip: ${err.message}`)
+      }
+    } finally {
+      if (obsRequestRef.current === request) {
+        obsRequestRef.current = null
+        setObsPending(null)
+      }
     }
   }
 
@@ -1363,7 +1374,7 @@ function BroadcastControlPage() {
     stageState.activeCategory === 'speed' ? speedCompetitions : boulderCompetitions
 
   const layerTallyItems = [
-    { key: 'introSlate', label: 'Intro Video', desc: 'Pembuka kejuaraan animasi', icon: Clapperboard },
+    { key: 'introSlate', label: 'Opening', desc: 'Pembuka kejuaraan animasi', icon: Clapperboard },
     { key: 'startList', label: 'Start List', desc: 'Urutan atlet & rotasi', icon: ListChecks },
     { key: 'headerBar', label: 'Header Logo', desc: 'Logo event atas kanan', icon: ImageIcon },
     { key: 'lowerThird', label: 'Lower Third', desc: 'Nama atlet & skor live', icon: Tv },
@@ -1381,23 +1392,25 @@ function BroadcastControlPage() {
   const handleClearOverlays = () => {
     emitUpdate({
       layers: {
-        introSlate: { visible: false },
-        startList: { visible: false },
-        leaderboard: { visible: false },
-        podium: { visible: false },
-        sponsorShowcase: { visible: false },
+        ...Object.fromEntries(layerTallyItems.map(({ key }) => [key, { visible: false }])),
         bumper: { visible: false, countdownEndTime: null },
         replay: { active: false }
       }
     })
   }
 
-  const liveClock = useMemo(() => {
-    const hrs = String(Math.floor(liveElapsedSec / 3600)).padStart(2, '0')
-    const mins = String(Math.floor((liveElapsedSec % 3600) / 60)).padStart(2, '0')
-    const secs = String(liveElapsedSec % 60).padStart(2, '0')
-    return `${hrs}:${mins}:${secs}`
-  }, [liveElapsedSec])
+  const handleCloseBlocking = () => {
+    const key = ['bumper', 'introSlate', 'leaderboard', 'sponsorShowcase', 'startList', 'podium']
+      .find((name) => stageState.layers?.[name]?.visible)
+    if (key) emitUpdate({ layers: { [key]: { visible: false, ...(key === 'bumper' ? { countdownEndTime: null } : {}) } } })
+  }
+
+  const liveClock = streamActive && Number.isFinite(obsTelemetry?.stream?.outputDuration)
+    ? [3600, 60, 1].map((unit, i) => {
+        const value = Math.floor(obsTelemetry.stream.outputDuration / 1000 / unit)
+        return String(i ? value % 60 : value).padStart(2, '0')
+      }).join(':')
+    : '—'
 
   const activeClimberSample = useMemo(() => {
     const locked = stageState.boulderFocusClimberId
@@ -1438,339 +1451,261 @@ function BroadcastControlPage() {
     return 'frame-standings'
   }, [stageState.layers, stageState.layoutMode])
 
-  const stagedSceneObj = useMemo(() => {
-    const found = studioScenes.find((s) => s.id === previewSceneId) || studioScenes[0]
-    return {
-      id: found.id,
-      label: found.label,
-      sublabel: stageState.branding?.eventSubtitle || found.category,
-      previewType: found.id,
-      athleteName: activeClimberSample.name,
-      athleteClub: activeClimberSample.club,
-      bibNumber: activeClimberSample.bib,
-      routeLabel: activeClimberSample.routeLabel
-    }
-  }, [previewSceneId, studioScenes, stageState.branding?.eventSubtitle, activeClimberSample])
+  const previewSceneId = prepared?.sceneId || programSceneId
+  const programLabel = studioScenes.find(({ id }) => id === programSceneId)?.label
 
-  const applySceneLive = async (sceneId, withTransition = false) => {
-    const stingerPayload = withTransition
-      ? {
-          _triggerStinger: {
-            clientId: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            style: stingerStyle || 'diagonal-wipe',
-            label: stingerLabelDraft || 'SOLO RAYA 2026',
-            sublabel: stingerSublabelDraft,
-            accent: stingerAccent || 'cobalt',
-            speed: 'fast',
-            mode: 'wipe'
-          }
-        }
-      : {}
-
-    const applyOptimisticPatch = (patch) => {
-      setStageState((prev) => {
-        const mergedLayers = { ...prev.layers }
-        if (patch.layers) {
-          for (const [k, v] of Object.entries(patch.layers)) {
-            mergedLayers[k] = { ...(prev.layers?.[k] || {}), ...v }
-          }
-        }
-        return {
-          ...prev,
-          ...(patch.layoutMode ? { layoutMode: patch.layoutMode } : {}),
-          layers: mergedLayers
-        }
-      })
-      emitUpdate({ ...patch, ...stingerPayload })
-    }
-    if (sceneId === 'opening') {
-      applyOptimisticPatch({
-        layers: {
-          introSlate: { visible: true },
-          bumper: { visible: false },
-          leaderboard: { visible: false },
-          podium: { visible: false },
-          startList: { visible: false },
-          sponsorShowcase: { visible: false }
-        }
-      })
-      return
+  const buildScenePatch = useCallback((sceneId) => {
+    const layers = {
+      introSlate: { visible: sceneId === 'opening' },
+      bumper: { visible: sceneId === 'break' },
+      podium: { visible: sceneId === 'closing' },
+      leaderboard: { visible: sceneId === 'leaderboard' },
+      startList: { visible: false },
+      sponsorShowcase: { visible: false }
     }
     if (sceneId === 'break') {
-      applyOptimisticPatch({
-        layers: {
-          bumper: {
-            visible: true,
-            title: bumperTitleDraft || 'SEGERA DIMULAI',
-            subtitle: bumperSubtitleDraft || 'Sirkuit Panjat Tebing Solo Raya 2026'
-          },
-          introSlate: { visible: false },
-          podium: { visible: false },
-          leaderboard: { visible: false },
-          startList: { visible: false },
-          sponsorShowcase: { visible: false }
-        }
-      })
-      return
+      layers.bumper.title = bumperTitleDraft || 'SEGERA DIMULAI'
+      layers.bumper.subtitle = bumperSubtitleDraft || 'Sirkuit Panjat Tebing Solo Raya 2026'
     }
-    if (sceneId === 'closing') {
-      applyOptimisticPatch({
-        layers: {
-          podium: { visible: true },
-          introSlate: { visible: false },
-          bumper: { visible: false },
-          leaderboard: { visible: false },
-          startList: { visible: false },
-          sponsorShowcase: { visible: false }
-        }
-      })
-      return
-    }
-    if (sceneId === 'leaderboard') {
-      applyOptimisticPatch({
-        layoutMode: 'frame-leaderboard',
-        layers: {
-          leaderboard: { visible: true },
-          introSlate: { visible: false },
-          bumper: { visible: false },
-          podium: { visible: false },
-          startList: { visible: false },
-          sponsorShowcase: { visible: false }
-        }
-      })
-      return
-    }
+    if (['opening', 'break', 'closing'].includes(sceneId)) return { layers }
+    if (sceneId === 'leaderboard') return { layoutMode: 'frame-leaderboard', layers }
     if (sceneId === 'single-athlete') {
-      applyOptimisticPatch({
+      return {
         layoutMode: 'single',
-        layers: {
-          lowerThird: { visible: true },
-          introSlate: { visible: false },
-          bumper: { visible: false },
-          leaderboard: { visible: false },
-          podium: { visible: false },
-          startList: { visible: false },
-          sponsorShowcase: { visible: false },
-          splitHud: { visible: false }
-        }
-      })
-      await syncObsLayoutScene('single')
-      return
+        layers: { ...layers, lowerThird: { visible: true }, splitHud: { visible: false } }
+      }
     }
     if (sceneId === 'split-screen') {
-      const splitTarget = ['split-2', 'split-3', 'split-4'].includes(stageState.layoutMode)
+      const layoutMode = ['split-2', 'split-3', 'split-4'].includes(stageState.layoutMode)
         ? stageState.layoutMode
         : 'split-2'
-      setSplitMapperOpen(true)
-      applyOptimisticPatch({
-        layoutMode: splitTarget,
-        layers: {
-          splitHud: { visible: true },
-          introSlate: { visible: false },
-          bumper: { visible: false },
-          leaderboard: { visible: false },
-          podium: { visible: false }
-        }
-      })
-      await syncObsLayoutScene(splitTarget)
-      return
+      return { layoutMode, layers: { ...layers, splitHud: { visible: true } } }
     }
-    // Default: frame-standings
-    applyOptimisticPatch({
+    return {
       layoutMode: 'frame-leaderboard',
       layers: {
+        ...layers,
         headerBar: { visible: true },
         lowerThird: { visible: true },
-        introSlate: { visible: false },
-        bumper: { visible: false },
-        leaderboard: { visible: false },
-        podium: { visible: false },
-        sponsorShowcase: { visible: false },
         splitHud: { visible: false }
       }
-    })
-    await syncObsLayoutScene('frame-leaderboard')
-  }
+    }
+  }, [bumperTitleDraft, bumperSubtitleDraft, stageState.layoutMode])
 
+  const preparedPatch = useMemo(() => prepared && (prepared.patch || buildScenePatch(prepared.sceneId)), [prepared, buildScenePatch])
+  const previewPatch = useMemo(() => preparedPatch ? mergeStudioPatch(stageState, preparedPatch) : stageState, [preparedPatch, stageState])
+
+  const commitProgram = useCallback(async (patch, transitionStyle, sceneId) => {
+    patch = { ...patch }
+    if (transitionStyle) {
+      patch._triggerStinger = {
+        clientId: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        style: transitionStyle,
+        label: stingerLabelDraft || 'SOLO RAYA 2026',
+        sublabel: stingerSublabelDraft,
+        accent: stingerAccent || 'cobalt',
+        speed: stingerSpeed || 'normal',
+        mode: 'wipe'
+      }
+    }
+    if (sceneId === 'split-screen') setSplitMapperOpen(true)
+    emitUpdate(patch)
+    if (patch.layoutMode && sceneId !== 'leaderboard') {
+      await syncObsLayoutScene(patch.layoutMode)
+    }
+  }, [emitUpdate, stingerLabelDraft, stingerSublabelDraft, stingerAccent, stingerSpeed, syncObsLayoutScene])
+
+  const applySceneLive = (sceneId, style) => commitProgram(buildScenePatch(sceneId), style, sceneId)
   const handleSelectScene = (sceneId) => {
-    setPreviewSceneId(sceneId)
-    if (!studioMode) {
-      applySceneLive(sceneId, Boolean(stingerAutoOnLayout))
+    setPrepared({ sceneId, label: studioScenes.find(({ id }) => id === sceneId)?.label || sceneId })
+  }
+  const stageGraphics = (label, patch) => setPrepared({ label, patch })
+  const editPreview = (patch, label = 'Elemen layar') => {
+    setPrepared((prev) => ({
+      ...prev,
+      sceneId: prev?.sceneId || programSceneId,
+      inheritedScene: prev?.sceneId ? Boolean(prev.inheritedScene) : true,
+      label: prev?.label || label,
+      patch: mergeStudioPatch(prev?.patch || (prev?.sceneId ? buildScenePatch(prev.sceneId) : {}), patch)
+    }))
+  }
+  const setPreviewLayer = (key, visible) =>
+    editPreview({ layers: { [key]: { visible: visible ?? !previewPatch.layers?.[key]?.visible } } })
+
+  const canTake = Boolean(preparedPatch && socketConnected)
+  const transitionLabel = transitionMode === 'cut' ? 'Cut' : transitionMode === 'fade' ? 'Fade'
+    : transitionMode === 'slide' ? 'Slide' : 'Stinger'
+  const takePrepared = useCallback((cut = false) => {
+    if (!canTake) return
+    const style = cut || transitionMode === 'cut' ? null : transitionMode === 'fade' ? 'fade'
+      : transitionMode === 'slide' ? 'vertical-shutter' : stingerStyle
+    const patch = prepared.breakMinutes
+      ? mergeStudioPatch(preparedPatch, { layers: { bumper: { countdownEndTime: Date.now() + prepared.breakMinutes * 60000 } } })
+      : preparedPatch
+    commitProgram(patch, style, prepared.inheritedScene ? undefined : prepared.sceneId)
+    setActiveCueId(prepared.cueId || null)
+    setPrepared(null)
+  }, [canTake, commitProgram, prepared, preparedPatch, stingerStyle, transitionMode])
+
+  useEffect(() => {
+    if (operatorMode !== 'advance' || mainView !== 'studio' || showGuideModal || localServerModalOpen || !canTake) return
+    const onKeyDown = (event) => {
+      if (getStudioCommand(event) !== 'take') return
+      event.preventDefault()
+      takePrepared()
     }
-  }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [operatorMode, mainView, showGuideModal, localServerModalOpen, canTake, takePrepared])
 
-  const handleTake = () => {
-    applySceneLive(previewSceneId || programSceneId, true)
-  }
-
-  const handleCut = () => {
-    applySceneLive(previewSceneId || programSceneId, false)
-  }
-
-  const handleQuickAction = (actionId) => {
-    if (actionId === 'flash-event') {
-      socketRef.current?.emit('broadcast:flash-event', {
-        discipline: stageState.activeCategory,
-        type: stageState.activeCategory === 'speed' ? 'PB' : 'TOP',
-        routeNumber: stageState.boulderFocusRoute || 1,
-        lane: 'A',
-        attempts: 1,
-        athleteName: activeClimberSample.name,
-        value: stageState.activeCategory === 'speed' ? '05.840' : 'TOP'
-      })
-    } else if (actionId === 'next-route') {
-      handleNextRotationRoute()
-    } else if (actionId === 'start-break') {
-      startBumperCountdown(5)
-    } else if (actionId === 'show-podium') {
-      emitUpdate({ layers: { podium: { visible: true } } })
-    } else if (actionId === 'reset-timer') {
-      handleTimerPreset({ action: 'reset' })
-    }
-  }
-
-  const handleToggleStream = async () => {
-    if (obsConnected && obsClientRef.current) {
-      try {
-        await obsClientRef.current.call(streamActive ? 'StopStream' : 'StartStream')
-        setStreamActive((v) => !v)
-        return
-      } catch (err) {
-        setObsError(err.message)
+  const toggleObsOutput = async (kind) => {
+    const client = obsClientRef.current
+    const isStream = kind === 'stream'
+    const active = isStream ? obsStream : obsRecord
+    if (!obsConnected || !client || active === null || obsRequestRef.current) return
+    const request = { kind }
+    obsRequestRef.current = request
+    setObsPending(kind)
+    setObsError('')
+    try {
+      const output = isStream ? 'Stream' : 'Record'
+      await client.call(`${active ? 'Stop' : 'Start'}${output}`)
+      const status = await client.call(`Get${output}Status`)
+      if (obsClientRef.current === client && typeof status?.outputActive === 'boolean') {
+        if (isStream) setStreamActive(status.outputActive)
+        else setRecordActive(status.outputActive)
+      }
+    } catch (err) {
+      if (obsClientRef.current === client) setObsError(`Gagal mengonfirmasi status ${isStream ? 'siaran' : 'rekaman'}: ${err.message}`)
+    } finally {
+      if (obsRequestRef.current === request) {
+        obsRequestRef.current = null
+        setObsPending(null)
       }
     }
-    setStreamActive((v) => !v)
   }
 
-  const handleToggleRecord = async () => {
-    if (obsConnected && obsClientRef.current) {
-      try {
-        await obsClientRef.current.call(recordActive ? 'StopRecord' : 'StartRecord')
-        setRecordActive((v) => !v)
-        return
-      } catch (err) {
-        setObsError(err.message)
-      }
-    }
-    setRecordActive((v) => !v)
-  }
+  const bgmVolume = stageState.layers?.bgm?.volume ?? 0.35
+  const bgmMuted = Boolean(stageState.layers?.bgm?.muted)
 
-  const handleChangeAudioChannel = (id, patch) => {
-    setAudioChannels((prev) =>
-      prev.map((ch) => {
-        if (ch.id !== id) return ch
-        const nextLevel = patch.level !== undefined ? patch.level : ch.level
-        const nextMuted = patch.muted !== undefined ? patch.muted : ch.muted
-        const nextDb = nextLevel === 0 ? -60 : Number(((nextLevel - 75) * 0.4).toFixed(1))
-        return { ...ch, ...patch, level: nextLevel, muted: nextMuted, db: nextDb }
-      })
-    )
-  }
-
-  const transitionDurationMs = stingerSpeed === 'fast' ? 250 : (stingerSpeed === 'cinematic' || stingerSpeed === 'dramatic') ? 700 : 300
-  const handleChangeTransitionDuration = (ms) => {
-    setStingerSpeed(ms <= 260 ? 'fast' : ms >= 600 ? 'cinematic' : 'normal')
-  }
-
-  const handleTriggerTransitionPreset = (preset) => {
-    if (preset === 'cut') {
-      handleCut()
-      return
-    }
-    const nextStyle =
-      preset === 'fade'
-        ? 'fade'
-        : preset === 'slide'
-        ? 'vertical-shutter'
-        : 'diagonal-wipe'
-    setStingerStyle(nextStyle)
-    if (studioMode) {
-      applySceneLive(previewSceneId || programSceneId, true)
-    } else {
-      triggerStinger({ style: nextStyle })
+  const handleSelectTransitionMode = (mode) => {
+    setTransitionMode(mode)
+    if (mode === 'fade') setStingerStyle('fade')
+    if (mode === 'slide') setStingerStyle('vertical-shutter')
+    if (mode === 'stinger') {
+      setStingerStyle((style) => style === 'fade' || style === 'vertical-shutter' ? 'diagonal-wipe' : style)
     }
   }
 
-  const studioSources = useMemo(
-    () => [
-      { key: 'headerBar', label: 'Overlay - Event', visible: Boolean(stageState.layers?.headerBar?.visible), locked: Boolean(lockedSources.headerBar) },
-      { key: 'lowerThird', label: 'Lower Third (Athlete)', visible: Boolean(stageState.layers?.lowerThird?.visible), locked: Boolean(lockedSources.lowerThird) },
-      { key: 'leaderboard', label: 'Score Panel / Standings', visible: Boolean(stageState.layers?.leaderboard?.visible), locked: Boolean(lockedSources.leaderboard) },
-      { key: 'timer', label: 'Live Timer', visible: Boolean(stageState.layers?.timer?.visible), locked: Boolean(lockedSources.timer) },
-      { key: 'splitHud', label: 'Camera / Split HUD', visible: Boolean(stageState.layers?.splitHud?.visible), locked: Boolean(lockedSources.splitHud) },
-      { key: 'sponsorBug', label: 'Sponsor Bug', visible: Boolean(stageState.layers?.sponsorBug?.visible), locked: Boolean(lockedSources.sponsorBug) },
-      { key: 'ticker', label: 'Running Ticker', visible: Boolean(stageState.layers?.ticker?.visible), locked: Boolean(lockedSources.ticker) }
-    ],
-    [stageState.layers, lockedSources]
-  )
-
-  const handleToggleSource = (key) => {
-    if (lockedSources[key]) return
-    toggleLayer(key)
-  }
-
-  const handleToggleSourceLock = (key) => {
-    setLockedSources((prev) => ({ ...prev, [key]: !prev[key] }))
-  }
+  const studioSources = layerTallyItems.map(({ key, label }) => ({
+    key, label,
+    visible: Boolean(previewPatch.layers?.[key]?.visible),
+    programVisible: Boolean(stageState.layers?.[key]?.visible)
+  }))
 
   const handleSelectGraphicsTemplate = (tpl) => {
     setSelectedTemplateId(tpl.id)
+    const apply = (patch) => operatorMode === 'advance'
+      ? stageGraphics(tpl.title || tpl.label || 'Grafis', patch)
+      : emitUpdate(patch)
+    const clearBlockingSlates = {
+      introSlate: { visible: false },
+      bumper: { visible: false, countdownEndTime: null },
+      sponsorShowcase: { visible: false }
+    }
     switch (tpl.id) {
       case 'lt-default':
       case 'lt-simple':
       case 'lt-club':
       case 'lt-category':
-        emitUpdate({
+        apply({
+          layoutMode: stageState.layoutMode === 'pip-leaderboard' ? 'single' : stageState.layoutMode,
           layers: {
+            ...clearBlockingSlates,
+            podium: { visible: false },
+            leaderboard: { visible: false },
+            startList: { visible: false },
             lowerThird: { visible: true, variant: tpl.id }
           }
         })
         break
       case 'sb-full':
-        emitUpdate({ layers: { leaderboard: { visible: true }, podium: { visible: false } } })
+        apply({
+          layoutMode: 'single',
+          layers: {
+            ...clearBlockingSlates,
+            splitHud: { visible: false },
+            leaderboard: { visible: true },
+            startList: { visible: false },
+            podium: { visible: false }
+          }
+        })
         break
       case 'sb-pip':
         handleSelectLayout('pip-leaderboard')
         break
       case 'sb-startlist':
-        emitUpdate({ layers: { startList: { visible: true } } })
+        apply({
+          layoutMode: 'single',
+          layers: {
+            ...clearBlockingSlates,
+            splitHud: { visible: false },
+            leaderboard: { visible: false },
+            startList: { visible: true },
+            podium: { visible: false }
+          }
+        })
         break
       case 'sb-podium':
-        emitUpdate({ layers: { podium: { visible: true } } })
+        apply({
+          layoutMode: 'single',
+          layers: {
+            ...clearBlockingSlates,
+            splitHud: { visible: false },
+            leaderboard: { visible: false },
+            startList: { visible: false },
+            podium: { visible: true }
+          }
+        })
         break
       case 'hd-soloraya':
-        toggleLayer('headerBar', true)
+        apply({ layers: { headerBar: { visible: true } } })
         break
       case 'hd-timer':
-        toggleLayer('timer', true)
+        apply({ layers: { timer: { visible: true } } })
         break
       case 'hd-replay':
-        handleToggleReplayQuick()
+        apply({ layers: { replay: { active: true } } })
         break
       case 'hd-athlete':
-        toggleLayer('athleteIntro', true)
+        apply({ layers: { athleteIntro: { visible: true } } })
         break
       case 'tr-wipe':
-        setStingerStyle('diagonal-wipe')
-        triggerStinger({ style: 'diagonal-wipe' })
-        break
       case 'tr-shutter':
-        setStingerStyle('vertical-shutter')
-        triggerStinger({ style: 'vertical-shutter' })
-        break
       case 'tr-split':
-        setStingerStyle('center-split')
-        triggerStinger({ style: 'center-split' })
+      case 'tr-fade': {
+        const style = { 'tr-wipe': 'diagonal-wipe', 'tr-shutter': 'vertical-shutter', 'tr-split': 'center-split', 'tr-fade': 'fade' }[tpl.id]
+        setTransitionMode(style === 'fade' ? 'fade' : style === 'vertical-shutter' ? 'slide' : 'stinger')
+        setStingerStyle(style)
         break
-      case 'tr-fade':
-        setStingerStyle('fade')
-        triggerStinger({ style: 'fade' })
-        break
+      }
       case 'bg-intro':
-        emitUpdate({ layers: { introSlate: { visible: true }, bumper: { visible: false } } })
+        apply({
+          layers: {
+            introSlate: { visible: true },
+            bumper: { visible: false, countdownEndTime: null },
+            sponsorShowcase: { visible: false }
+          }
+        })
         break
       case 'bg-bumper':
-        emitUpdate({ layers: { bumper: { visible: true }, introSlate: { visible: false } } })
+        apply({
+          layers: {
+            bumper: { visible: true },
+            introSlate: { visible: false },
+            sponsorShowcase: { visible: false }
+          }
+        })
         break
       case 'bg-chroma':
         setChromaPreview(true)
@@ -1781,13 +1716,19 @@ function BroadcastControlPage() {
         setMonitorBg('studio')
         break
       case 'sp-bug':
-        toggleLayer('sponsorBug', true)
+        apply({ layers: { sponsorBug: { visible: true } } })
         break
       case 'sp-showcase':
-        emitUpdate({ layers: { sponsorShowcase: { visible: true } } })
+        apply({
+          layers: {
+            sponsorShowcase: { visible: true },
+            introSlate: { visible: false },
+            bumper: { visible: false, countdownEndTime: null }
+          }
+        })
         break
       case 'sp-ticker':
-        emitUpdate({ layers: { ticker: { visible: true, showSponsors: true } } })
+        apply({ layers: { ticker: { visible: true, showSponsors: true } } })
         break
       default:
         break
@@ -1795,23 +1736,13 @@ function BroadcastControlPage() {
   }
 
   const handleRunPlaylistCue = (item) => {
-    setActiveCueId(item.id)
-    if (item.sceneId) {
-      if (item.sceneId === 'intro') {
-        applySceneLive('opening', true)
-        setPreviewSceneId('frame-standings')
-      } else if (item.sceneId === 'live') {
-        applySceneLive('single-athlete', true)
-      } else if (item.sceneId === 'scoreboard') {
-        applySceneLive('leaderboard', true)
-      } else if (item.sceneId === 'podium') {
-        applySceneLive('closing', true)
-      } else if (item.sceneId === 'replay') {
-        handleToggleReplayQuick()
-      } else {
-        applySceneLive(item.sceneId, true)
-      }
+    const sceneId = getCueScene(item.sceneId)
+    if (!sceneId) {
+      setActiveCueId(item.id)
+      return
     }
+    const patch = sceneId === 'replay' ? { layers: { replay: { active: true } } } : undefined
+    setPrepared({ label: item.title, sceneId, cueId: item.id, patch })
   }
 
   const handleAddPlaylistCue = ({ title, duration, sceneId }) => {
@@ -1832,9 +1763,9 @@ function BroadcastControlPage() {
   }
 
   const activeBlockingLabel = stageState.layers?.bumper?.visible
-    ? 'Break Bumper'
+    ? 'Layar Jeda'
     : stageState.layers?.introSlate?.visible
-    ? 'Intro Video'
+    ? 'Opening'
     : stageState.layers?.leaderboard?.visible
     ? 'Leaderboard'
     : stageState.layers?.sponsorShowcase?.visible
@@ -1851,15 +1782,18 @@ function BroadcastControlPage() {
       bgmMonitorPlayerRef.current = new BroadcastBgmPlayer()
     }
     if (bgmMonitorLocal && bgm?.playing) {
-      bgmMonitorPlayerRef.current.start(bgm.trackId || 'summit-horizon', bgm.volume ?? 0.35, bgm.customUrl || '')
+      const player = bgmMonitorPlayerRef.current
+      player.start(bgm.trackId || 'summit-horizon', bgmVolume, bgm.customUrl || '')
+      player.setVolume(bgmMuted ? 0 : bgmVolume)
     } else {
       bgmMonitorPlayerRef.current.stop()
     }
   }, [
     bgmMonitorLocal,
+    bgmVolume,
+    bgmMuted,
     stageState.layers?.bgm?.playing,
     stageState.layers?.bgm?.trackId,
-    stageState.layers?.bgm?.volume,
     stageState.layers?.bgm?.customUrl
   ])
 
@@ -1869,12 +1803,22 @@ function BroadcastControlPage() {
     }
   }, [])
 
-  const isSetupView = operatorMode === 'simple' && setupPhase === 'setup'
+  const telemetry = obsConnected ? obsTelemetry : null
+  const fpsValue = telemetry?.fps == null ? null : Number(telemetry.fps.toFixed(1))
+  const cpuPercent = telemetry?.cpuPercent == null ? null : Number(telemetry.cpuPercent.toFixed(1))
+  const droppedFrames = telemetry?.droppedFrames ?? null
+  const bitrateLabel = streamActive && telemetry?.bitrateKbps != null
+    ? `${telemetry.bitrateKbps.toLocaleString('id-ID')} kbps`
+    : '—'
+  const cpuLabel = cpuPercent == null ? '—' : `${cpuPercent}%`
+  const droppedFramesText = droppedFrames == null ? '—' : telemetry.totalFrames > 0
+    ? `${droppedFrames} (${(droppedFrames / telemetry.totalFrames * 100).toFixed(1)}%)`
+    : String(droppedFrames)
 
   return (
     <div
-      className={`space-y-3 bg-[#EEF2F9] text-slate-900 ${
-        fullStudioMode ? 'fixed inset-0 z-50 overflow-y-auto p-3 sm:p-4' : 'min-h-screen px-3 sm:px-4 py-3'
+      className={`space-y-2 bg-[#EEF2F9] text-slate-900 ${
+        fullStudioMode ? 'fixed inset-0 z-50 overflow-y-auto p-2 sm:p-3' : 'min-h-screen px-3 sm:px-4 py-2'
       }`}
     >
       <StudioHeaderBar
@@ -1888,10 +1832,12 @@ function BroadcastControlPage() {
           setSetupPhase('setup')
         }}
         onOpenLocalServer={() => setLocalServerModalOpen(true)}
-        hideContextBar={isSetupView}
-        lightTheme
+        hideContextBar={showPreFlightSetup}
+        studioStatus={studioStatus}
+        lightTheme={showPreFlightSetup || mainView !== 'studio'}
         mainView={mainView}
         onChangeMainView={setMainView}
+        recordActive={recordActive}
         socketConnected={socketConnected}
         obsConnected={obsConnected}
         currentObsScene={currentObsScene}
@@ -1920,8 +1866,10 @@ function BroadcastControlPage() {
         masterStageUrl={masterStageUrl}
       />
 
-      {operatorMode === 'simple' && setupPhase === 'setup' && (
+      {showPreFlightSetup && (
         <StudioPreFlightSetup
+          obsConnected={obsConnected}
+          socketConnected={socketConnected}
           stageState={stageState}
           competitions={activeEventsList}
           totalBoulders={totalBoulders}
@@ -1936,9 +1884,6 @@ function BroadcastControlPage() {
           onUploadHeaderLogo={handleUploadHeaderLogo}
           onRemoveHeaderLogo={handleRemoveHeaderLogo}
           uploadingLogo={uploadingLogo}
-          introDraft={introDraft}
-          onChangeIntroDraft={setIntroDraft}
-          onSaveIntro={handleSaveIntro}
           sponsors={sponsors}
           sponsorForm={sponsorForm}
           onChangeSponsorForm={setSponsorForm}
@@ -1978,6 +1923,10 @@ function BroadcastControlPage() {
           onTogglePgmExpanded={() => setPgmExpanded((v) => !v)}
           activeBlockingLabel={activeBlockingLabel}
           onClearOverlays={handleClearOverlays}
+          onCloseBlocking={handleCloseBlocking}
+          streamActive={streamActive}
+          outputUnknown={outputUnknown}
+          recordActive={recordActive}
           liveClock={liveClock}
           activeSceneId={
             ['split-2', 'split-4'].includes(stageState.layoutMode) && !activeBlockingLabel
@@ -1985,12 +1934,10 @@ function BroadcastControlPage() {
               : programSceneId
           }
           onSelectTemplateScene={(sceneId) => {
-            const mapped = sceneId === 'split-2' || sceneId === 'split-4' ? 'split-screen' : sceneId
-            setPreviewSceneId(mapped)
             if (sceneId === 'split-2' || sceneId === 'split-4') {
               handleSelectLayout(sceneId, true)
             } else {
-              applySceneLive(sceneId, true)
+              applySceneLive(sceneId, stingerStyle)
             }
           }}
           stageState={stageState}
@@ -2018,8 +1965,8 @@ function BroadcastControlPage() {
 
       {/* VIEW 1: ADVANCE BROADCAST STUDIO */}
       {operatorMode === 'advance' && mainView === 'studio' && (
-        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_285px] 2xl:grid-cols-[minmax(0,1fr)_305px] gap-3.5 items-start">
-          <div className="min-w-0 space-y-3.5">
+        <div className="space-y-2">
+          <div className="grid min-w-0 items-start gap-2 bg-[#EEF2F9] lg:grid-cols-[minmax(0,1fr)_264px]">
             <StudioMonitorsPanel
               monitorContainerRef={monitorContainerRef}
               monitorScale={monitorScale}
@@ -2032,44 +1979,73 @@ function BroadcastControlPage() {
               pgmExpanded={pgmExpanded}
               onTogglePgmExpanded={() => setPgmExpanded((v) => !v)}
               activeBlockingLabel={activeBlockingLabel}
-              onClearOverlays={handleClearOverlays}
+              onClearOverlays={socketConnected ? handleClearOverlays : undefined}
+              onCloseBlocking={socketConnected ? handleCloseBlocking : undefined}
               liveClock={liveClock}
-              stagedScene={stagedSceneObj}
-              onTake={handleTake}
-              onCut={handleCut}
-              onQuickAction={handleQuickAction}
+              previewLabel={prepared?.label}
+              previewSynced={!prepared}
+              programLabel={activeBlockingLabel || programLabel}
+              hasPending={Boolean(preparedPatch)}
+              canTake={canTake}
+              transitionLabel={transitionLabel}
+              previewPatch={previewPatch}
+              onTake={() => takePrepared()}
+              onCut={() => takePrepared(true)}
+              outputUnknown={outputUnknown}
               streamActive={streamActive}
-              onToggleStream={handleToggleStream}
               recordActive={recordActive}
-              onToggleRecord={handleToggleRecord}
-              onSaveSnapshotClip={handleSaveReplayClip}
-              studioMode={studioMode}
             />
+            <StudioRightSidebar
+              obsConnected={obsConnected}
+              obsConnecting={obsConnecting}
+              outputUnknown={outputUnknown}
+              streamActive={streamActive}
+              recordActive={recordActive}
+              streamPending={obsPending === 'stream'}
+              recordPending={obsPending === 'record'}
+              onToggleStream={() => toggleObsOutput('stream')}
+              onToggleRecord={() => toggleObsOutput('record')}
+              obsActionError={obsError}
+              obsFeedback={obsFeedback}
+              replayBufferActive={replayBufferActive}
+              replayPending={obsPending === 'replay'}
+              onSaveReplayClip={handleSaveReplayClip}
+              obsAudio={obsAudio}
+            />
+            <nav aria-label="Panel kerja siaran" className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 lg:col-span-2">
+              {[['scenes', 'Adegan'], ['graphics', 'Grafis'], ['rundown', 'Rundown'], ['audio', 'Audio'], ['controls', 'Kontrol Lomba']].map(([id, label]) => (
+                <button key={id} type="button" aria-pressed={workTab === id} onClick={() => setWorkTab(id)}
+                  className={`min-h-9 rounded-lg px-3 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 ${workTab === id ? 'bg-blue-50 text-blue-800' : 'text-slate-700 hover:bg-slate-100'}`}>
+                  {label}
+                </button>
+              ))}
+              {prepared && <button type="button" onClick={() => setPrepared(null)} className="ml-auto min-h-9 rounded-lg px-3 text-sm font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline">Batalkan Preview</button>}
+            </nav>
+          </div>
 
+          {workTab === 'scenes' && (
             <StudioSwitcherDeck
-              stageState={stageState}
-              onUpdateStage={emitUpdate}
               scenes={studioScenes}
               programSceneId={programSceneId}
               previewSceneId={previewSceneId}
               onSelectScene={handleSelectScene}
               onOpenSplitMapper={() => setSplitMapperOpen((v) => !v)}
               sources={studioSources}
-              onToggleSource={handleToggleSource}
-              onToggleSourceLock={handleToggleSourceLock}
-              onClearOverlays={handleClearOverlays}
-              audioChannels={audioChannels}
-              onChangeAudioChannel={handleChangeAudioChannel}
+              onToggleSource={setPreviewLayer}
+              transitionMode={transitionMode}
               transitionStyle={stingerStyle}
-              transitionDurationMs={transitionDurationMs}
-              onChangeTransitionStyle={setStingerStyle}
-              onChangeTransitionDuration={handleChangeTransitionDuration}
-              onTriggerTransition={handleTriggerTransitionPreset}
+              transitionSpeed={stingerSpeed}
+              onChangeTransition={(style) => {
+                setTransitionMode(style === 'cut' ? 'cut' : 'stinger')
+                if (style !== 'cut') setStingerStyle(style)
+              }}
+              onChangeTransitionSpeed={setStingerSpeed}
             />
+          )}
 
             {/* Contextual Layout & Split Screen Camera Mapper */}
-            {(splitMapperOpen || ['split-2', 'split-3', 'split-4', 'pip-leaderboard', 'observation'].includes(stageState.layoutMode)) && (
-              <div className="rounded-2xl bg-white border border-slate-200/80 shadow-[0_8px_28px_rgba(15,23,42,0.05)] p-3.5 space-y-3">
+            {workTab === 'scenes' && splitMapperOpen && (
+              <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
                     <Columns2 size={15} className="text-[#2538EB]" />
@@ -2094,7 +2070,7 @@ function BroadcastControlPage() {
                     { id: 'split-4', label: '4-Split Quad' },
                     { id: 'pip-leaderboard', label: 'PiP + Standings' }
                   ].map((preset) => {
-                    const active = stageState.layoutMode === preset.id
+                    const active = previewPatch.layoutMode === preset.id
                     return (
                       <button
                         key={preset.id}
@@ -2114,18 +2090,18 @@ function BroadcastControlPage() {
                 </div>
 
                 {stageState.activeCategory === 'boulder' &&
-                  (stageState.layoutMode === 'split-2' || stageState.layoutMode === 'split-3' || stageState.layoutMode === 'split-4') && (
+                  ['split-2', 'split-3', 'split-4'].includes(previewPatch.layoutMode) && (
                     <div className="pt-2.5 border-t border-slate-200 flex flex-wrap items-end gap-3">
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 flex-1">
-                        {[0, 1, ...(stageState.layoutMode === 'split-3' ? [2] : stageState.layoutMode === 'split-4' ? [2, 3] : [])].map((slotIdx) => (
+                        {[0, 1, ...(previewPatch.layoutMode === 'split-3' ? [2] : previewPatch.layoutMode === 'split-4' ? [2, 3] : [])].map((slotIdx) => (
                           <label key={slotIdx} className="text-xs">
                             <span className="block text-slate-500 mb-1 text-[11px]">Slot Kamera {slotIdx + 1}</span>
                             <select
-                              value={(stageState.splitRoutes || [1, 2, 3, 4])[slotIdx] || slotIdx + 1}
+                              value={(previewPatch.splitRoutes || [1, 2, 3, 4])[slotIdx] || slotIdx + 1}
                               onChange={(e) => {
-                                const updated = [...(stageState.splitRoutes || [1, 2, 3, 4])]
+                                const updated = [...(previewPatch.splitRoutes || [1, 2, 3, 4])]
                                 updated[slotIdx] = parseInt(e.target.value, 10)
-                                emitUpdate({ splitRoutes: updated })
+                                editPreview({ splitRoutes: updated }, 'Pemetaan kamera')
                               }}
                               className="w-full px-2.5 py-1.5 rounded-md border border-slate-200 bg-[#F4F6FA] text-slate-900 text-xs font-semibold"
                             >
@@ -2141,9 +2117,9 @@ function BroadcastControlPage() {
                       <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[#F4F6FA] border border-slate-200 cursor-pointer text-xs text-slate-700">
                         <input
                           type="checkbox"
-                          checked={stageState.layers?.splitHud?.maskEmptySlots !== false}
+                          checked={previewPatch.layers?.splitHud?.maskEmptySlots !== false}
                           onChange={(e) =>
-                            emitUpdate({ layers: { splitHud: { maskEmptySlots: e.target.checked } } })
+                            editPreview({ layers: { splitHud: { maskEmptySlots: e.target.checked } } }, 'Pemetaan kamera')
                           }
                           className="accent-[#2538EB]"
                         />
@@ -2154,69 +2130,71 @@ function BroadcastControlPage() {
               </div>
             )}
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
-              <div className="lg:col-span-7">
+          {workTab === 'graphics' && (
                 <StudioGraphicsGallery
                   activeCategoryTab={graphicsTab}
                   onChangeCategoryTab={setGraphicsTab}
                   searchQuery={graphicsSearch}
                   onChangeSearchQuery={setGraphicsSearch}
-                  selectedTemplateId={selectedTemplateId}
+                  selectedTemplateId={prepared ? selectedTemplateId : null}
                   onSelectTemplate={handleSelectGraphicsTemplate}
                   sampleAthleteName={activeClimberSample.name}
                   sampleAthleteClub={activeClimberSample.club}
                   sampleBib={activeClimberSample.bib}
                   sampleCategoryBadge={activeClimberSample.routeLabel}
-                  activeCategory={stageState.activeCategory}
-                  boulderFocusMode={stageState.boulderFocusMode || 'route'}
-                  onChangeBoulderFocusMode={(mode) => emitUpdate({ boulderFocusMode: mode })}
-                  boulderFocusRoute={stageState.boulderFocusRoute || 1}
-                  totalBoulders={totalBoulders}
-                  onChangeBoulderFocusRoute={(route) => emitUpdate({ boulderFocusRoute: route })}
-                  onNextRotationRoute={handleNextRotationRoute}
-                  onTimerPreset={handleTimerPreset}
                 />
-              </div>
-              <div className="lg:col-span-5">
+          )}
+          {workTab === 'rundown' && (
                 <StudioPlaylistPanel
                   items={playlistItems}
                   activeItemId={activeCueId}
+                  stagedItemId={prepared?.cueId}
                   onSelectCue={handleRunPlaylistCue}
                   onAddCue={handleAddPlaylistCue}
                   onRemoveCue={handleRemovePlaylistCue}
                 />
-              </div>
+          )}
+          {workTab === 'audio' && (
+            <div className="grid gap-3 lg:grid-cols-2">
+              <section aria-label="Musik overlay" className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+                <h2 className="text-sm font-semibold">Musik overlay</h2>
+                <p className="text-xs text-slate-600">Perubahan musik masuk Preview. Suara lokal mengikuti musik Program dan tidak mengubah volume siaran.</p>
+                <label className="grid gap-1 text-sm">
+                  Lagu
+                  <select value={previewPatch.layers?.bgm?.trackId || NO_COPYRIGHT_TRACKS[0].id} className="min-h-10 rounded-lg border border-slate-300 px-3"
+                    onChange={(e) => {
+                      const track = NO_COPYRIGHT_TRACKS.find(({ id }) => id === e.target.value)
+                      if (track) editPreview({ layers: { bgm: { trackId: track.id, title: track.title, artist: track.artist, customUrl: '' } } }, 'Musik overlay')
+                    }}>
+                    {NO_COPYRIGHT_TRACKS.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+                  </select>
+                </label>
+                <label className="grid gap-1 text-sm">
+                  Volume Program {Math.round((previewPatch.layers?.bgm?.volume ?? 0.35) * 100)}%
+                  <input type="range" min="0" max="1" step="0.01" value={previewPatch.layers?.bgm?.volume ?? 0.35}
+                    onChange={(e) => editPreview({ layers: { bgm: { volume: e.target.valueAsNumber } } }, 'Musik overlay')} />
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" aria-pressed={Boolean(previewPatch.layers?.bgm?.playing)} onClick={() => editPreview({ layers: { bgm: { playing: !previewPatch.layers?.bgm?.playing } } }, 'Musik overlay')} className="min-h-10 rounded-lg border border-slate-300 px-3 text-sm font-semibold focus-visible:outline">
+                    {previewPatch.layers?.bgm?.playing ? 'Siapkan henti musik' : 'Siapkan putar musik'}
+                  </button>
+                  <button type="button" aria-pressed={Boolean(previewPatch.layers?.bgm?.muted)} onClick={() => editPreview({ layers: { bgm: { muted: !previewPatch.layers?.bgm?.muted } } }, 'Musik overlay')} className="min-h-10 rounded-lg border border-slate-300 px-3 text-sm font-semibold focus-visible:outline">
+                    {previewPatch.layers?.bgm?.muted ? 'Siapkan aktifkan suara' : 'Siapkan bisukan musik'}
+                  </button>
+                </div>
+                <label className="flex min-h-10 items-center gap-2 border-t border-slate-200 pt-2 text-sm">
+                  <input type="checkbox" checked={bgmMonitorLocal} onChange={(e) => setBgmMonitorLocal(e.target.checked)} /> Dengar musik Program di perangkat ini
+                </label>
+              </section>
+              <StudioObsAudio {...obsAudio} connected={obsConnected} />
             </div>
-          </div>
-
-          <div className="xl:sticky xl:top-3">
-            <StudioRightSidebar
-              streamActive={streamActive}
-              onToggleStream={handleToggleStream}
-              recordActive={recordActive}
-              onToggleRecord={handleToggleRecord}
-              obsConnected={obsConnected}
-              bitrateLabel="6.000 kbps"
-              fpsValue={60}
-              resolutionLabel="1920 × 1080"
-              monitorAudioVolume={monitorAudioVolume}
-              onChangeMonitorAudioVolume={setMonitorAudioVolume}
-              studioMode={studioMode}
-              onToggleStudioMode={setStudioMode}
-              multiViewActive={pgmExpanded}
-              onToggleMultiView={() => setPgmExpanded((v) => !v)}
-              copyStatus={copyStatus}
-              onCopyStageUrl={handleCopyStageUrl}
-              onOpenObsSettings={() => setMainView('playlist')}
-            />
-          </div>
+          )}
         </div>
       )}
 
-      {/* SECONDARY STUDIO WORKSPACES (GRAPHICS / ASSETS / PLAYLIST & OBS) */}
-      {operatorMode === 'advance' && mainView !== 'studio' && (
+      {operatorMode === 'advance' && (mainView !== 'studio' || workTab === 'controls') && (
         <div className="space-y-4">
-          {mainView === 'graphics' && (
+          {mainView === 'studio' && workTab === 'controls' && (
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
               <div className="rounded-2xl bg-white border border-slate-200/80 shadow-[0_8px_28px_rgba(15,23,42,0.05)] p-4 space-y-4">
                 {/* Boulder Focus Control */}
@@ -2229,7 +2207,7 @@ function BroadcastControlPage() {
                         </span>
                         <ToggleSwitch
                           checked={Boolean(stageState.layers?.lowerThird?.visible)}
-                          onChange={(nextVal) => toggleLayer('lowerThird', nextVal)}
+                          onChange={(nextVal) => setPreviewLayer('lowerThird', nextVal)}
                           label={stageState.layers?.lowerThird?.visible ? 'Aktif' : 'Mati'}
                           ariaLabel="Toggle Lower Third Boulder"
                         />
@@ -2243,7 +2221,7 @@ function BroadcastControlPage() {
                           <button
                             key={m.id}
                             type="button"
-                            onClick={() => emitUpdate({ boulderFocusMode: m.id })}
+                            onClick={() => editPreview({ boulderFocusMode: m.id }, 'Fokus atlet')}
                             className={`py-2 px-3 rounded-xl text-xs font-bold cursor-pointer transition-all ${
                               stageState.boulderFocusMode === m.id
                                 ? 'bg-[#2538EB] text-white shadow-sm shadow-[#2538EB]/20'
@@ -2260,7 +2238,7 @@ function BroadcastControlPage() {
                           <span className="block text-slate-500 font-medium mb-1">Jalur Aktif</span>
                           <select
                             value={stageState.boulderFocusRoute || 1}
-                            onChange={(e) => emitUpdate({ boulderFocusRoute: parseInt(e.target.value, 10) })}
+                            onChange={(e) => editPreview({ boulderFocusRoute: parseInt(e.target.value, 10) }, 'Fokus atlet')}
                             className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-[#F4F6FA] text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#2538EB]/30 text-slate-900"
                           >
                             {Array.from({ length: totalBoulders }, (_, i) => i + 1).map((r) => (
@@ -2275,7 +2253,7 @@ function BroadcastControlPage() {
                           <span className="block text-slate-500 font-medium mb-1">Posisi Timer</span>
                           <select
                             value={stageState.layers?.timer?.position || 'top-right'}
-                            onChange={(e) => emitUpdate({ layers: { timer: { position: e.target.value } } })}
+                            onChange={(e) => editPreview({ layers: { timer: { position: e.target.value } } }, 'Posisi timer')}
                             className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-[#F4F6FA] text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#2538EB]/30 text-slate-900"
                           >
                             <option value="top-right">Top Right</option>
@@ -2290,7 +2268,7 @@ function BroadcastControlPage() {
                         <select
                           value={stageState.boulderFocusClimberId || ''}
                           onChange={(e) =>
-                            emitUpdate({
+                            editPreview({
                               boulderFocusClimberId: e.target.value ? parseInt(e.target.value, 10) : null
                             })
                           }
@@ -2334,7 +2312,7 @@ function BroadcastControlPage() {
                             <button
                               key={ph.id}
                               type="button"
-                              onClick={() => emitUpdate({ boulderRotation: { roundPhase: ph.id } })}
+                              onClick={() => editPreview({ boulderRotation: { roundPhase: ph.id } }, 'Fase rotasi')}
                               className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer transition-all ${
                                 activePhase
                                   ? 'bg-[#2538EB] text-white shadow-sm'
@@ -2408,7 +2386,7 @@ function BroadcastControlPage() {
                                 key={r}
                                 value={stageState.boulderRotation?.routeAssignments?.[r] || ''}
                                 onChange={(e) =>
-                                  emitUpdate({
+                                  editPreview({
                                     boulderRotation: {
                                       routeAssignments: {
                                         [r]: e.target.value ? parseInt(e.target.value, 10) : null
@@ -2443,7 +2421,7 @@ function BroadcastControlPage() {
                     </div>
                     <ToggleSwitch
                       checked={Boolean(stageState.layers?.lowerThird?.visible)}
-                      onChange={(nextVal) => toggleLayer('lowerThird', nextVal)}
+                      onChange={(nextVal) => setPreviewLayer('lowerThird', nextVal)}
                       label={stageState.layers?.lowerThird?.visible ? 'Aktif' : 'Mati'}
                       ariaLabel="Toggle Lower Third Speed"
                     />
@@ -2459,7 +2437,7 @@ function BroadcastControlPage() {
                     <ToggleSwitch
                       checked={Boolean(stageState.layers?.ticker?.showSponsors)}
                       onChange={(nextVal) =>
-                        emitUpdate({ layers: { ticker: { showSponsors: nextVal } } })
+                        editPreview({ layers: { ticker: { showSponsors: nextVal } } }, 'Teks berjalan')
                       }
                       label="Logo Sponsor"
                       ariaLabel="Tampilkan Logo Sponsor di Ticker"
@@ -2475,12 +2453,12 @@ function BroadcastControlPage() {
                   <button
                     type="button"
                     onClick={() =>
-                      emitUpdate({ layers: { ticker: { text: tickerDraft, visible: true } } })
+                      editPreview({ layers: { ticker: { text: tickerDraft, visible: true } } }, 'Teks berjalan')
                     }
                     className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#2538EB] hover:bg-[#1D2DC4] text-white text-xs font-bold cursor-pointer transition-colors"
                   >
                     <RotateCcw size={13} />
-                    <span>Update & Tampilkan Ticker</span>
+                    <span>Siapkan Teks Berjalan</span>
                   </button>
                 </div>
 
@@ -2497,7 +2475,7 @@ function BroadcastControlPage() {
                       type="button"
                       onClick={(e) => {
                         e.preventDefault()
-                        toggleLayer('bumper')
+                        setPreviewLayer('bumper')
                       }}
                       className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[10px] font-bold cursor-pointer transition-colors ${
                         stageState.layers?.bumper?.visible
@@ -2529,10 +2507,10 @@ function BroadcastControlPage() {
                         <button
                           key={mins}
                           type="button"
-                          onClick={() => startBumperCountdown(mins)}
+                          onClick={() => setPrepared({ label: `Layar Jeda · ${mins} menit`, sceneId: 'break', breakMinutes: mins })}
                           className="py-1.5 px-2 rounded-lg bg-[#2538EB] hover:bg-[#1D2DC4] text-white text-xs font-bold cursor-pointer transition-colors"
                         >
-                          +{mins} Menit
+                          {mins} menit
                         </button>
                       ))}
                     </div>
@@ -2540,72 +2518,24 @@ function BroadcastControlPage() {
                       <button
                         type="button"
                         onClick={() =>
-                          emitUpdate({ layers: { bumper: { visible: false, countdownEndTime: null } } })
+                          editPreview({ layers: { bumper: { visible: false, countdownEndTime: null } } }, 'Tutup layar jeda')
                         }
                         className="w-full py-2 px-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold cursor-pointer transition-colors"
                       >
-                        Tutup Break Bumper
+                        Siapkan penutupan layar jeda
                       </button>
                     )}
                   </div>
                 </details>
 
-                {/* Stinger & Flash Controls (Collapsible) */}
-                <details className="group rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-                  <summary className="flex items-center justify-between gap-2 cursor-pointer list-none select-none">
-                    <div className="flex items-center gap-2">
-                      <ChevronDown size={14} className="text-slate-500 transition-transform group-open:rotate-180" />
-                      <span className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                        Transisi Stinger & Test Flash
-                      </span>
-                    </div>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200/80 text-slate-600">
-                      {stingerAutoOnLayout ? 'Auto' : 'Manual'}
-                    </span>
+                <details className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <summary className="cursor-pointer text-sm font-semibold text-slate-900">
+                    Label dan warna transisi
                   </summary>
                   <div className="mt-3 space-y-2.5">
-                    <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={stingerAutoOnLayout}
-                        onChange={(e) => {
-                          setStingerAutoOnLayout(e.target.checked)
-                          emitUpdate({ stinger: { autoOnLayout: e.target.checked } })
-                        }}
-                        className="rounded border-slate-300 text-[#2538EB]"
-                      />
-                      <span>Putar stinger otomatis saat ganti layout</span>
-                    </label>
 
                     <div className="grid grid-cols-2 gap-2 text-xs">
-                      <select
-                        value={stingerStyle}
-                        onChange={(e) => {
-                          setStingerStyle(e.target.value)
-                          emitUpdate({ stinger: { style: e.target.value } })
-                        }}
-                        className="px-2.5 py-2 rounded-xl border border-slate-200 bg-[#F4F6FA] font-semibold text-slate-900"
-                      >
-                        <option value="diagonal-wipe">Style: Diagonal Wipe</option>
-                        <option value="replay-wipe">Style: Instant Replay Kinetic Wipe</option>
-                        <option value="shutter-split">Style: Shutter Split</option>
-                        <option value="peak-reveal">Style: Mountain Peak Reveal</option>
-                        <option value="kinetic-slam">Style: Kinetic Brand Slam</option>
-                      </select>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <select
-                          value={stingerSpeed}
-                          onChange={(e) => {
-                            setStingerSpeed(e.target.value)
-                            emitUpdate({ stinger: { speed: e.target.value } })
-                          }}
-                          className="px-2 py-2 rounded-xl border border-slate-200 bg-[#F4F6FA] font-semibold text-slate-900"
-                        >
-                          <option value="fast">Fast 0.55s</option>
-                          <option value="normal">Normal</option>
-                          <option value="cinematic">Slow 1.25s</option>
-                        </select>
-                        <select
+                        <select aria-label="Warna aksen transisi"
                           value={stingerAccent}
                           onChange={(e) => {
                             setStingerAccent(e.target.value)
@@ -2618,7 +2548,6 @@ function BroadcastControlPage() {
                           <option value="gold">Gold</option>
                           <option value="emerald">Emerald</option>
                         </select>
-                      </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
@@ -2638,167 +2567,23 @@ function BroadcastControlPage() {
                       />
                     </div>
 
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => triggerStinger()}
-                        className="flex-1 py-2.5 px-3 rounded-xl bg-[#2538EB] hover:bg-[#1D2DC4] text-white text-xs font-bold cursor-pointer transition-colors"
-                      >
-                        Putar Transisi Sekarang
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          socketRef.current?.emit('broadcast:flash-event', {
-                            discipline: stageState.activeCategory,
-                            type: stageState.activeCategory === 'speed' ? 'PB' : 'TOP',
-                            routeNumber: stageState.boulderFocusRoute || 1,
-                            lane: 'A',
-                            attempts: 1,
-                            athleteName: 'HIGHLIGHT MOMENT',
-                            value: '05.840'
-                          })
-                        }
-                        className="py-2.5 px-3 rounded-xl bg-[#F59E0B] hover:bg-amber-600 text-slate-950 text-xs font-bold cursor-pointer transition-colors"
-                      >
-                        Test Flash
-                      </button>
-                    </div>
                   </div>
                 </details>
               </div>
 
               <div className="rounded-2xl bg-white border border-slate-200/80 shadow-[0_8px_28px_rgba(15,23,42,0.05)] p-4 space-y-4">
               <div className="space-y-4">
-                {/* Generator Video Intro Animasi */}
-                <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-[#0A2472] uppercase tracking-wider flex items-center gap-1.5">
-                      <Clapperboard size={15} />
-                      Generator Intro Pembuka (Custom)
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => toggleLayer('introSlate')}
-                      className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer ${
-                        stageState.layers?.introSlate?.visible
-                          ? 'bg-red-600 text-white'
-                          : 'bg-white text-[#0A2472] border border-blue-300'
-                      }`}
-                    >
-                      {stageState.layers?.introSlate?.visible ? 'ON AIR' : 'MATI'}
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <label>
-                      <span className="block font-semibold text-[#0A2472] mb-1">Tema Visual Intro</span>
-                      <select
-                        value={introDraft.theme || 'cobalt-rush'}
-                        onChange={(e) => setIntroDraft((p) => ({ ...p, theme: e.target.value }))}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] font-semibold text-slate-900"
-                      >
-                        <option value="cobalt-rush">Cobalt Rush (Solo Raya)</option>
-                        <option value="championship-gold">Championship Gold</option>
-                        <option value="midnight-neon">Midnight Neon Cyan</option>
-                        <option value="clean-studio">Clean White Studio</option>
-                      </select>
-                    </label>
-                    <label>
-                      <span className="block font-semibold text-[#0A2472] mb-1">Eyebrow Atas</span>
-                      <input
-                        type="text"
-                        value={introDraft.eyebrow || ''}
-                        onChange={(e) => setIntroDraft((p) => ({ ...p, eyebrow: e.target.value }))}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
-                      />
-                    </label>
-                    <label className="col-span-2">
-                      <span className="block font-semibold text-[#0A2472] mb-1">Headline Utama</span>
-                      <input
-                        type="text"
-                        value={introDraft.headline || ''}
-                        onChange={(e) => setIntroDraft((p) => ({ ...p, headline: e.target.value }))}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] font-bold text-slate-900"
-                      />
-                    </label>
-                    <label className="col-span-2">
-                      <span className="block font-semibold text-[#0A2472] mb-1">Subheadline Babak / Kategori</span>
-                      <input
-                        type="text"
-                        value={introDraft.subheadline || ''}
-                        onChange={(e) => setIntroDraft((p) => ({ ...p, subheadline: e.target.value }))}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
-                      />
-                    </label>
-                    <label>
-                      <span className="block font-semibold text-[#0A2472] mb-1">Lokasi / Venue</span>
-                      <input
-                        type="text"
-                        value={introDraft.venue || ''}
-                        onChange={(e) => setIntroDraft((p) => ({ ...p, venue: e.target.value }))}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
-                      />
-                    </label>
-                    <label>
-                      <span className="block font-semibold text-[#0A2472] mb-1">Badge Kanan Atas</span>
-                      <input
-                        type="text"
-                        value={introDraft.dateLabel || ''}
-                        onChange={(e) => setIntroDraft((p) => ({ ...p, dateLabel: e.target.value }))}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
-                      />
-                    </label>
-                    <label className="col-span-2">
-                      <span className="block font-semibold text-[#0A2472] mb-1">Tombol/Pill Aksi Bawah</span>
-                      <input
-                        type="text"
-                        value={introDraft.ctaBadge || ''}
-                        onChange={(e) => setIntroDraft((p) => ({ ...p, ctaBadge: e.target.value }))}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#F4F6FA] text-slate-900"
-                      />
-                    </label>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-4 text-xs text-[#0A2472] font-semibold">
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={introDraft.showLogos !== false}
-                        onChange={(e) => setIntroDraft((p) => ({ ...p, showLogos: e.target.checked }))}
-                        className="rounded border-blue-300"
-                      />
-                      <span>Tampilkan Logo Event</span>
-                    </label>
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={introDraft.showSponsors !== false}
-                        onChange={(e) => setIntroDraft((p) => ({ ...p, showSponsors: e.target.checked }))}
-                        className="rounded border-blue-300"
-                      />
-                      <span>Tampilkan Bar Sponsor</span>
-                    </label>
-                  </div>
-
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleSaveIntro(true)}
-                      className="flex-1 py-2 px-3 rounded-lg bg-[#2538EB] hover:bg-[#1D2DC4] text-white text-xs font-black uppercase cursor-pointer"
-                    >
-                      Terapkan & Tayangkan Intro
-                    </button>
-                    {stageState.layers?.introSlate?.visible && (
-                      <button
-                        type="button"
-                        onClick={() => toggleLayer('introSlate', false)}
-                        className="py-2 px-3 rounded-lg bg-gray-200 hover:bg-gray-300 text-gray-800 text-xs font-bold cursor-pointer"
-                      >
-                        Tutup
-                      </button>
-                    )}
-                  </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4">
+                  <span className="flex items-center gap-2 text-xs font-bold text-[#0A2472]">
+                    <Clapperboard size={15} aria-hidden="true" /> Opening
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewLayer('introSlate')}
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-900 hover:bg-slate-100 focus-visible:outline"
+                  >
+                    {previewPatch.layers?.introSlate?.visible ? 'Siapkan tutup Opening' : 'Siapkan Opening'}
+                  </button>
                 </div>
 
                 {/* Generator Sponsor Board Custom */}
@@ -2810,7 +2595,7 @@ function BroadcastControlPage() {
                     </span>
                     <button
                       type="button"
-                      onClick={() => toggleLayer('sponsorShowcase')}
+                      onClick={() => setPreviewLayer('sponsorShowcase')}
                       className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer ${
                         stageState.layers?.sponsorShowcase?.visible
                           ? 'bg-red-600 text-white'
@@ -2908,18 +2693,18 @@ function BroadcastControlPage() {
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={() => handleSaveSponsorShowcase(true)}
+                      onClick={prepareSponsorShowcase}
                       className="flex-1 py-2 px-3 rounded-lg bg-[#2538EB] hover:bg-[#1D2DC4] text-white text-xs font-black uppercase cursor-pointer"
                     >
-                      Terapkan & Tayangkan Sponsor
+                      Siapkan Layar Sponsor
                     </button>
                     {stageState.layers?.sponsorShowcase?.visible && (
                       <button
                         type="button"
-                        onClick={() => toggleLayer('sponsorShowcase', false)}
+                        onClick={() => setPreviewLayer('sponsorShowcase', false)}
                         className="py-2 px-3 rounded-lg bg-gray-200 hover:bg-gray-300 text-gray-800 text-xs font-bold cursor-pointer"
                       >
-                        Tutup
+                        Siapkan tutup
                       </button>
                     )}
                   </div>
@@ -3303,17 +3088,8 @@ function BroadcastControlPage() {
           )}
 
           {mainView === 'playlist' && (
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-              <div className="xl:col-span-5">
-                <StudioPlaylistPanel
-                  items={playlistItems}
-                  activeItemId={activeCueId}
-                  onSelectCue={handleRunPlaylistCue}
-                  onAddCue={handleAddPlaylistCue}
-                  onRemoveCue={handleRemovePlaylistCue}
-                />
-              </div>
-              <div className="xl:col-span-7 rounded-2xl bg-white border border-slate-200/80 shadow-[0_8px_28px_rgba(15,23,42,0.05)] p-4 space-y-4">
+            <div className="mx-auto max-w-4xl">
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
               <div className="space-y-4">
                 <form onSubmit={handleConnectObs} className="p-4 rounded-xl bg-white border border-slate-200 space-y-2.5">
                   <div className="flex items-center justify-between">
@@ -3324,6 +3100,7 @@ function BroadcastControlPage() {
                   </div>
                   <input
                     type="text"
+                    aria-label="URL OBS WebSocket"
                     value={obsUrl}
                     onChange={(e) => setObsUrl(e.target.value)}
                     placeholder="ws://127.0.0.1:4455"
@@ -3331,6 +3108,7 @@ function BroadcastControlPage() {
                   />
                   <input
                     type="password"
+                    aria-label="Kata sandi OBS WebSocket"
                     value={obsPassword}
                     onChange={(e) => setObsPassword(e.target.value)}
                     placeholder="Password OBS WebSocket (kosongkan jika nonaktif)"
@@ -3704,16 +3482,20 @@ function BroadcastControlPage() {
         </div>
       )}
 
-      {!isSetupView && (
+      {!showPreFlightSetup && (
         <StudioStatusFooter
-          cpuPercent={8}
-          fpsValue={60}
-          droppedFramesText="0 (0.0%)"
-          bitrateText="6.000 kbps"
+          cpuPercent={cpuPercent}
+          cpuLabel={cpuLabel}
+          fpsValue={fpsValue}
+          droppedFrames={droppedFrames}
+          droppedFramesText={droppedFramesText}
+          bitrateLabel={bitrateLabel}
+          bitrateText={bitrateLabel}
           socketConnected={socketConnected}
           obsConnected={obsConnected}
           liveClock={liveClock}
           streamActive={streamActive}
+          recordActive={recordActive}
           lightTheme
           onOpenGuide={() => setShowGuideModal(true)}
         />

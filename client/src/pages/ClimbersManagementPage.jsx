@@ -1,6 +1,8 @@
-import { useState, useEffect } from 'react'
-import { Plus, Search, Edit, Trash2, User, Users, Trophy, Building2, Hash } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
+import { Link } from 'react-router-dom'
+import { Plus, Search, Edit, Trash2, User, Users, Trophy, Building2, Hash, FileSpreadsheet, Copy, Image as ImageIcon, CheckCircle2, AlertCircle, X } from 'lucide-react'
 import Swal from 'sweetalert2'
+import ClimbersUploadModal from '../components/ClimbersUploadModal'
 import PageHeader from '../components/admin/PageHeader'
 import StatusBadge from '../components/admin/StatusBadge'
 import EmptyState from '../components/admin/EmptyState'
@@ -20,6 +22,16 @@ function ClimbersManagementPage() {
     bib_number: '',
     team: ''
   })
+  const [saving, setSaving] = useState(false)
+  const [modalError, setModalError] = useState('')
+  const [modalNotice, setModalNotice] = useState('')
+  const [addedInSession, setAddedInSession] = useState(0)
+  const nameInputRef = useRef(null)
+  const [showUploadModal, setShowUploadModal] = useState(false)
+  const [showCopyModal, setShowCopyModal] = useState(false)
+  const [copySourceKey, setCopySourceKey] = useState('')
+  const [copying, setCopying] = useState(false)
+  const [copyError, setCopyError] = useState('')
 
   useEffect(() => {
     fetchCompetitions()
@@ -110,6 +122,23 @@ function ClimbersManagementPage() {
     }
   }
 
+  const resetModalFeedback = () => {
+    setModalError('')
+    setModalNotice('')
+    setAddedInSession(0)
+  }
+
+  const closeModal = () => {
+    setShowModal(false)
+    setEditingClimber(null)
+    resetModalFeedback()
+  }
+
+  const focusNameInput = () => {
+    // Wait for React to commit the new form state before focusing
+    setTimeout(() => nameInputRef.current?.focus(), 0)
+  }
+
   const handleAdd = () => {
     setEditingClimber(null)
     setFormData({
@@ -117,7 +146,9 @@ function ClimbersManagementPage() {
       bib_number: getNextBibNumber(),
       team: ''
     })
+    resetModalFeedback()
     setShowModal(true)
+    focusNameInput()
   }
 
   const handleEdit = (climber) => {
@@ -127,7 +158,9 @@ function ClimbersManagementPage() {
       bib_number: climber.bib_number || '',
       team: climber.team || ''
     })
+    resetModalFeedback()
     setShowModal(true)
+    focusNameInput()
   }
 
   const getNextBibNumber = () => {
@@ -136,45 +169,51 @@ function ClimbersManagementPage() {
     return maxBib + 1
   }
 
-  const handleSubmit = async () => {
+  const handleSubmit = async ({ addAnother = false } = {}) => {
+    if (saving) return
+    setModalError('')
+    setModalNotice('')
+
     if (!formData.name.trim()) {
-      Swal.fire({
-        icon: 'warning',
-        title: 'Nama wajib diisi',
-        text: 'Mohon isi nama peserta'
-      })
+      setModalError('Nama peserta wajib diisi.')
+      nameInputRef.current?.focus()
       return
     }
 
-    if (!formData.bib_number || formData.bib_number === '') {
-      Swal.fire({
-        icon: 'warning',
-        title: 'Nomor Bib wajib diisi',
-        text: 'Mohon isi nomor bib peserta'
-      })
+    const bibValue = parseInt(formData.bib_number, 10)
+    if (formData.bib_number === '' || Number.isNaN(bibValue) || bibValue < 1) {
+      setModalError('Nomor BIB wajib diisi dengan angka minimal 1.')
+      return
+    }
+
+    const duplicate = climbers.find(
+      (c) => parseInt(c.bib_number, 10) === bibValue && (!editingClimber || c.id !== editingClimber.id)
+    )
+    if (duplicate) {
+      setModalError(`BIB #${bibValue} sudah dipakai oleh ${duplicate.name}.`)
       return
     }
 
     try {
+      setSaving(true)
       let url, method
-      
+
       if (editingClimber) {
         // Update: Use appropriate endpoint based on competition type
-        if (selectedCompetition.type === 'speed') {
-          url = `/api/speed-climbers/${editingClimber.id}`
-        } else {
-          url = `/api/climbers/${editingClimber.id}`
-        }
+        url = selectedCompetition.type === 'speed'
+          ? `/api/speed-climbers/${editingClimber.id}`
+          : `/api/climbers/${editingClimber.id}`
         method = 'PUT'
       } else {
         // Create: Use competition-specific endpoint
-        if (selectedCompetition.type === 'speed') {
-          url = `/api/speed-competitions/${selectedCompetition.id}/climbers`
-        } else {
-          url = `/api/competitions/${selectedCompetition.id}/climbers`
-        }
+        url = selectedCompetition.type === 'speed'
+          ? `/api/speed-competitions/${selectedCompetition.id}/climbers`
+          : `/api/competitions/${selectedCompetition.id}/climbers`
         method = 'POST'
       }
+
+      const savedName = formData.name.trim()
+      const savedTeam = formData.team.trim()
 
       const response = await fetch(url, {
         method,
@@ -183,38 +222,111 @@ function ClimbersManagementPage() {
         },
         credentials: 'include',
         body: JSON.stringify({
-          name: formData.name.trim(),
-          bib_number: parseInt(formData.bib_number),
-          team: formData.team.trim() || null
+          name: savedName,
+          bib_number: bibValue,
+          team: savedTeam || null
         })
       })
 
       if (response.ok) {
+        if (addAnother && !editingClimber) {
+          // Rapid sequential entry: keep modal open, suggest next BIB, keep team, refocus name
+          const currentMax = climbers.reduce((max, c) => Math.max(max, parseInt(c.bib_number, 10) || 0), 0)
+          const nextBib = Math.max(currentMax, bibValue) + 1
+          setFormData({ name: '', bib_number: nextBib, team: savedTeam })
+          setAddedInSession((n) => n + 1)
+          setModalNotice(`${savedName} (BIB #${bibValue}) tersimpan. Lanjut input peserta berikutnya.`)
+          fetchClimbers()
+          focusNameInput()
+          return
+        }
+
         Swal.fire({
           icon: 'success',
-          title: editingClimber ? 'Berhasil' : 'Berhasil',
+          title: 'Berhasil',
           text: editingClimber ? 'Data peserta berhasil diperbarui' : 'Peserta berhasil ditambahkan',
           timer: 2000,
           showConfirmButton: false
         })
-        setShowModal(false)
-        setEditingClimber(null)
+        closeModal()
         fetchClimbers()
       } else {
-        const error = await response.json()
-        Swal.fire({
-          icon: 'error',
-          title: 'Error',
-          text: error.error || 'Gagal menyimpan data peserta'
-        })
+        let errorBody = {}
+        try {
+          errorBody = await response.json()
+        } catch {
+          errorBody = {}
+        }
+        setModalError(errorBody.error || 'Gagal menyimpan data peserta.')
       }
     } catch (error) {
       console.error('Error saving climber:', error)
-      Swal.fire({
-        icon: 'error',
-        title: 'Error',
-        text: 'Terjadi kesalahan saat menyimpan data'
+      setModalError('Terjadi kesalahan saat menyimpan data.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const copySourceOptions = competitions.filter(
+    (c) => !selectedCompetition || !(c.type === selectedCompetition.type && c.id === selectedCompetition.id)
+  )
+
+  const openCopyModal = () => {
+    setCopySourceKey('')
+    setCopyError('')
+    setShowCopyModal(true)
+  }
+
+  const handleCopyFrom = async () => {
+    const source = competitions.find((c) => `${c.type}-${c.id}` === copySourceKey)
+    if (!source) {
+      setCopyError('Pilih kompetisi sumber terlebih dahulu.')
+      return
+    }
+
+    const url = selectedCompetition.type === 'speed'
+      ? `/api/speed-competitions/${selectedCompetition.id}/climbers/copy-from`
+      : `/api/competitions/${selectedCompetition.id}/climbers/copy-from`
+
+    try {
+      setCopying(true)
+      setCopyError('')
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ sourceId: source.id, sourceType: source.type })
       })
+
+      let data = {}
+      try {
+        data = await response.json()
+      } catch {
+        data = {}
+      }
+
+      if (!response.ok) {
+        setCopyError(data.error || 'Gagal menyalin peserta dari kompetisi sumber.')
+        return
+      }
+
+      setShowCopyModal(false)
+      fetchClimbers()
+      const parts = []
+      if (data.inserted !== undefined) parts.push(`${data.inserted} peserta disalin`)
+      if (data.skipped) parts.push(`${data.skipped} dilewati (sudah ada)`)
+      Swal.fire({
+        icon: 'success',
+        title: 'Peserta disalin',
+        text: data.message || parts.join(', ') || `Peserta dari ${source.name} berhasil disalin.`,
+        timer: 2500,
+        showConfirmButton: false
+      })
+    } catch (error) {
+      console.error('Error copying climbers:', error)
+      setCopyError('Terjadi kesalahan jaringan saat menyalin peserta.')
+    } finally {
+      setCopying(false)
     }
   }
 
@@ -367,13 +479,91 @@ function ClimbersManagementPage() {
             </div>
           </div>
 
+          {/* Data entry actions */}
+          <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center gap-2 bg-white">
+            <button
+              type="button"
+              onClick={() => setShowUploadModal(true)}
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors cursor-pointer"
+            >
+              <FileSpreadsheet size={15} />
+              <span>Impor CSV/Excel</span>
+            </button>
+            <button
+              type="button"
+              onClick={openCopyModal}
+              disabled={copySourceOptions.length === 0}
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Copy size={15} />
+              <span>Salin dari Kompetisi</span>
+            </button>
+            {selectedCompetition.type === 'boulder' && (
+              <Link
+                to={`/dashboard/competitions/${selectedCompetition.id}/climbers-photos`}
+                className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors"
+              >
+                <ImageIcon size={15} />
+                <span>Kelola Foto</span>
+              </Link>
+            )}
+          </div>
+
           {/* Climbers Table */}
           {climbersLoading ? (
             <div className="flex items-center justify-center h-56">
               <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-[#1D4ED8]" />
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+              {/* Mobile Card View */}
+              <div className="md:hidden divide-y divide-slate-200">
+                {filteredClimbers.length === 0 ? (
+                  <div className="px-4 py-10 text-center text-sm text-slate-500">
+                    {searchQuery ? 'Tidak ada peserta yang sesuai dengan pencarian.' : 'Belum ada data peserta pada kompetisi ini.'}
+                  </div>
+                ) : (
+                  filteredClimbers.map((climber) => (
+                    <div key={climber.id} className="p-4 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-xs font-bold admin-num">
+                              #{climber.bib_number || '-'}
+                            </span>
+                            <span className="text-sm font-semibold text-slate-900 truncate">
+                              {climber.name}
+                            </span>
+                          </div>
+                          <div className="text-xs text-slate-600 mt-1 truncate">
+                            {climber.team || '-'}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleEdit(climber)}
+                          className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg cursor-pointer"
+                        >
+                          <Edit size={14} />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(climber.id)}
+                          className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-medium text-red-700 bg-white hover:bg-red-50 border border-red-200 rounded-lg cursor-pointer"
+                        >
+                          <Trash2 size={14} />
+                          <span>Hapus</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
               <table className="w-full">
                 <thead className="bg-slate-50 border-b border-slate-200">
                   <tr>
@@ -441,6 +631,7 @@ function ClimbersManagementPage() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
       )}
@@ -448,43 +639,71 @@ function ClimbersManagementPage() {
       {/* Add/Edit Modal */}
       {showModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 overscroll-contain">
-          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto overscroll-contain">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              // Enter key on a new climber = "Simpan & Tambah Lagi" for rapid sequential entry
+              handleSubmit({ addAnother: !editingClimber })
+            }}
+            className="bg-white rounded-xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto overscroll-contain"
+          >
             {/* Modal Header */}
             <div className="flex items-center justify-between p-6 border-b border-gray-200">
-              <h3 className="text-xl font-bold text-gray-900">
-                {editingClimber ? 'Edit Peserta' : 'Tambah Peserta'}
-              </h3>
+              <div>
+                <h3 className="text-xl font-bold text-gray-900">
+                  {editingClimber ? 'Edit Peserta' : 'Tambah Peserta'}
+                </h3>
+                {!editingClimber && addedInSession > 0 && (
+                  <p className="text-xs text-slate-500 mt-0.5">{addedInSession} peserta ditambahkan di sesi ini</p>
+                )}
+              </div>
               <button
-                onClick={() => {
-                  setShowModal(false)
-                  setEditingClimber(null)
-                }}
+                type="button"
+                onClick={closeModal}
+                aria-label="Tutup"
                 className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
               >
-                ✕
+                <X size={20} />
               </button>
             </div>
 
             {/* Modal Body */}
             <div className="p-6 space-y-4">
+              {modalNotice && (
+                <div className="flex items-start gap-2 p-3 bg-green-50 border border-green-200 text-green-700 rounded-lg text-sm">
+                  <CheckCircle2 size={18} className="shrink-0 mt-0.5" />
+                  <span>{modalNotice}</span>
+                </div>
+              )}
+              {modalError && (
+                <div role="alert" className="flex items-start gap-2 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm">
+                  <AlertCircle size={18} className="shrink-0 mt-0.5" />
+                  <span>{modalError}</span>
+                </div>
+              )}
+
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                <label htmlFor="climber-name-input" className="block text-sm font-semibold text-gray-700 mb-2">
                   Nama Peserta <span className="text-red-500">*</span>
                 </label>
                 <input
+                  id="climber-name-input"
+                  ref={nameInputRef}
                   type="text"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   placeholder="Masukkan nama peserta"
+                  autoComplete="off"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                <label htmlFor="climber-bib-input" className="block text-sm font-semibold text-gray-700 mb-2">
                   Nomor Bib <span className="text-red-500">*</span>
                 </label>
                 <input
+                  id="climber-bib-input"
                   type="number"
                   value={formData.bib_number}
                   onChange={(e) => setFormData({ ...formData, bib_number: e.target.value })}
@@ -492,13 +711,17 @@ function ClimbersManagementPage() {
                   placeholder="Masukkan nomor bib"
                   min="1"
                 />
+                {!editingClimber && (
+                  <p className="text-xs text-gray-500 mt-1">Saran otomatis: BIB tertinggi + 1</p>
+                )}
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                <label htmlFor="climber-team-input" className="block text-sm font-semibold text-gray-700 mb-2">
                   Team / Sekolah
                 </label>
                 <input
+                  id="climber-team-input"
                   type="text"
                   value={formData.team}
                   onChange={(e) => setFormData({ ...formData, team: e.target.value })}
@@ -509,21 +732,131 @@ function ClimbersManagementPage() {
             </div>
 
             {/* Modal Footer */}
+            <div className="flex flex-wrap items-center justify-end gap-3 p-6 border-t border-gray-200">
+              <button
+                type="button"
+                onClick={closeModal}
+                className="px-4 py-2 text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors font-semibold"
+              >
+                {addedInSession > 0 ? 'Selesai' : 'Batal'}
+              </button>
+              {editingClimber ? (
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-semibold disabled:opacity-50"
+                >
+                  {saving ? 'Menyimpan...' : 'Simpan Perubahan'}
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleSubmit({ addAnother: false })}
+                    disabled={saving}
+                    className="px-4 py-2 border border-blue-600 text-blue-700 bg-white rounded-lg hover:bg-blue-50 transition-colors font-semibold disabled:opacity-50"
+                  >
+                    Simpan
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    title="Tekan Enter untuk simpan & lanjut"
+                    className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-semibold disabled:opacity-50"
+                  >
+                    {saving ? 'Menyimpan...' : 'Simpan & Tambah Lagi'}
+                  </button>
+                </>
+              )}
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Import CSV/Excel Modal */}
+      {selectedCompetition && (
+        <ClimbersUploadModal
+          isOpen={showUploadModal}
+          onClose={() => setShowUploadModal(false)}
+          competitionId={selectedCompetition.id}
+          competitionType={selectedCompetition.type}
+          onSuccess={fetchClimbers}
+        />
+      )}
+
+      {/* Copy From Competition Modal */}
+      {showCopyModal && selectedCompetition && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 overscroll-contain">
+          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto overscroll-contain">
+            <div className="flex items-center justify-between p-6 border-b border-gray-200">
+              <div>
+                <h3 className="text-xl font-bold text-gray-900">Salin dari Kompetisi</h3>
+                <p className="text-xs text-slate-500 mt-0.5">Tujuan: {selectedCompetition.name}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCopyModal(false)}
+                aria-label="Tutup"
+                className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-sm text-slate-600">
+                Peserta (nama, BIB, tim) dari kompetisi sumber akan disalin ke kompetisi ini. Peserta yang sudah ada tidak akan diduplikasi.
+              </p>
+              <div>
+                <label htmlFor="copy-source-select" className="block text-sm font-semibold text-gray-700 mb-2">
+                  Kompetisi Sumber
+                </label>
+                <select
+                  id="copy-source-select"
+                  value={copySourceKey}
+                  onChange={(e) => {
+                    setCopySourceKey(e.target.value)
+                    setCopyError('')
+                  }}
+                  className="w-full min-h-[40px] px-3.5 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#1D4ED8]"
+                >
+                  <option value="">-- Pilih kompetisi sumber --</option>
+                  {copySourceOptions.map((comp) => (
+                    <option key={`${comp.type}-${comp.id}`} value={`${comp.type}-${comp.id}`}>
+                      {comp.name} ({comp.type === 'boulder' ? 'Boulder' : 'Speed'}) — {comp.round === 'qualification' ? 'Kualifikasi' : comp.round === 'final' ? 'Final' : comp.round}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {copyError && (
+                <div role="alert" className="flex items-start gap-2 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm">
+                  <AlertCircle size={18} className="shrink-0 mt-0.5" />
+                  <span>{copyError}</span>
+                </div>
+              )}
+            </div>
+
             <div className="flex items-center justify-end gap-3 p-6 border-t border-gray-200">
               <button
-                onClick={() => {
-                  setShowModal(false)
-                  setEditingClimber(null)
-                }}
-                className="px-4 py-2 text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors font-semibold"
+                type="button"
+                onClick={() => setShowCopyModal(false)}
+                disabled={copying}
+                className="px-4 py-2 text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors font-semibold disabled:opacity-50"
               >
                 Batal
               </button>
               <button
-                onClick={handleSubmit}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-semibold"
+                type="button"
+                onClick={handleCopyFrom}
+                disabled={!copySourceKey || copying}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {editingClimber ? 'Simpan Perubahan' : 'Tambah Peserta'}
+                {copying ? (
+                  <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-white" />
+                ) : (
+                  <Copy size={16} />
+                )}
+                {copying ? 'Menyalin...' : 'Salin Peserta'}
               </button>
             </div>
           </div>
@@ -534,4 +867,3 @@ function ClimbersManagementPage() {
 }
 
 export default ClimbersManagementPage
-

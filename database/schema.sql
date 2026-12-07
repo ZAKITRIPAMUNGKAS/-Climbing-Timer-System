@@ -102,11 +102,34 @@ CREATE TABLE IF NOT EXISTS scores (
     zone_attempt INT DEFAULT NULL,
     top_attempt INT DEFAULT NULL,
     is_finalized BOOLEAN DEFAULT FALSE,
+    is_locked BOOLEAN NOT NULL DEFAULT FALSE,
+    is_disqualified BOOLEAN NOT NULL DEFAULT FALSE,
+    is_dns BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (competition_id) REFERENCES competitions(id) ON DELETE CASCADE,
     FOREIGN KEY (climber_id) REFERENCES climbers(id) ON DELETE CASCADE,
     UNIQUE KEY unique_climber_boulder (competition_id, climber_id, boulder_number)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS boulder_score_commands (
+    command_key CHAR(64) PRIMARY KEY,
+    score_id INT NOT NULL,
+    action VARCHAR(24) NOT NULL,
+    FOREIGN KEY (score_id) REFERENCES scores(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    action VARCHAR(100) NOT NULL,
+    entity_type VARCHAR(50) NOT NULL,
+    entity_id INT,
+    details JSON,
+    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    ip_address VARCHAR(45),
+    user_agent TEXT,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Table Judges (Juri untuk authentication)
@@ -178,8 +201,19 @@ CREATE TABLE IF NOT EXISTS speed_finals_matches (
     time_b DECIMAL(6,3) DEFAULT NULL, -- 3 decimal precision
     status_a ENUM('VALID', 'FALL', 'FALSE_START', 'DNS') DEFAULT 'VALID',
     status_b ENUM('VALID', 'FALL', 'FALSE_START', 'DNS') DEFAULT 'VALID',
+    climber_a_run1_time DECIMAL(6,3),
+    climber_a_run2_time DECIMAL(6,3),
+    climber_a_total_time DECIMAL(7,3),
+    climber_b_run1_time DECIMAL(6,3),
+    climber_b_run2_time DECIMAL(6,3),
+    climber_b_total_time DECIMAL(7,3),
+    climber_a_run1_status ENUM('VALID', 'FALL', 'FALSE_START', 'DNS') DEFAULT 'VALID',
+    climber_a_run2_status ENUM('VALID', 'FALL', 'FALSE_START', 'DNS') DEFAULT 'VALID',
+    climber_b_run1_status ENUM('VALID', 'FALL', 'FALSE_START', 'DNS') DEFAULT 'VALID',
+    climber_b_run2_status ENUM('VALID', 'FALL', 'FALSE_START', 'DNS') DEFAULT 'VALID',
     winner_id INT DEFAULT NULL, -- Auto-calculated: climber with lower time
     match_order INT DEFAULT 0, -- Order within the stage
+    is_finalized BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (speed_competition_id) REFERENCES speed_competitions(id) ON DELETE CASCADE,

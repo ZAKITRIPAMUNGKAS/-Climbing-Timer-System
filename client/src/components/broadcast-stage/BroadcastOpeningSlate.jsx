@@ -1,151 +1,117 @@
 import { useLayoutEffect, useRef } from 'react'
-import { motion } from 'framer-motion'
 import gsap from 'gsap'
 import { MapPin } from 'lucide-react'
-import { DUR, EASE } from '../../lib/broadcastMotion'
-import { BroadcastSponsorGlass } from './BroadcastSponsorSuite'
 import './BroadcastOpeningSlate.css'
 
 const THEMES = {
-  'cobalt-rush': { base: '#0b101e', text: '#fff', accent: '#fbc333', detail: '#e0e5f1', ribbon: '#d92330' },
-  'championship-gold': { base: '#1d1210', text: '#fff9ed', accent: '#ffd36a', detail: '#f3ddd0', ribbon: '#a83b28' },
-  'midnight-neon': { base: '#071b22', text: '#f4ffff', accent: '#70ebeb', detail: '#d2edf0', ribbon: '#067581' },
-  'clean-studio': { base: '#edf1fa', text: '#111b34', accent: '#20469c', detail: '#233552', ribbon: '#21489d' }
+  'cobalt-rush': ['#0b101e', '#fff', '#fbc333', '#d92330'],
+  'championship-gold': ['#1d1210', '#fff9ed', '#ffd36a', '#a83b28'],
+  'midnight-neon': ['#071b22', '#f4ffff', '#70ebeb', '#067581'],
+  'clean-studio': ['#edf1fa', '#111b34', '#20469c', '#21489d']
 }
 
-function SummitContours() {
-  return (
-    <svg className="opening-slate__contours" viewBox="0 0 1100 850" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <g fill="none">
-        <path pathLength="1" d="M-35 737 234 491 365 535 622 229 763 389 859 331 1124 562" />
-        <path pathLength="1" d="M71 762 244 610 359 658 622 310 757 459 855 407 1086 610" />
-        <path pathLength="1" d="M249 735 352 777 636 399 756 532 852 478 1036 643" />
-        <path pathLength="1" d="M423 753 632 480 748 603 843 551 990 674" />
-        <path pathLength="1" d="M705 192c28-43 80-53 132-30s69 71 31 97-93 19-135-2-46-37-28-65Z" />
-        <path pathLength="1" d="M736 201c19-22 59-28 86-15s38 39 15 53-58 9-83-2-28-22-18-36Z" />
-      </g>
-      <g className="opening-slate__bolts">
-        <circle cx="234" cy="491" r="4" />
-        <circle cx="622" cy="229" r="6" />
-        <circle cx="859" cy="331" r="4" />
-      </g>
-    </svg>
-  )
-}
+export const OPENING_PHOTOS = ['/hero-landing.jpg', '/hero-livescore.jpg', '/hero-carabiner.jpg']
+export const OPENING_LOOP_SECONDS = 16
 
-function OpeningTitleLine({ text, year = false }) {
+function OpeningCopy({ as: Heading, beat, label, title, detail }) {
   return (
-    <span className={`opening-slate__title-line${year ? ' opening-slate__year' : ''}`}>
-      <span className="opening-slate__title-face" data-opening-title>
-        <span>{text}</span>
-        <span className="opening-slate__title-sheen" aria-hidden="true">{text}</span>
-      </span>
-    </span>
+    <div className={`opening-slate__beat opening-slate__beat--${beat}`} data-beat={beat}>
+      <p className="opening-slate__label" data-copy hidden={!label}>{label}</p>
+      <div className="opening-slate__mask">
+        <Heading className={`opening-slate__title${title.length > 42 ? ' opening-slate__title--long' : title.length > 22 ? ' opening-slate__title--medium' : ''}`} data-copy>
+          {title}
+        </Heading>
+      </div>
+      <p className="opening-slate__detail" data-copy hidden={!detail}>{detail}</p>
+    </div>
   )
 }
 
 export function BroadcastOpeningSlate({ intro, branding, sponsors = [] }) {
   const root = useRef(null)
-  const theme = THEMES[intro?.theme] || THEMES['cobalt-rush']
-  const activeSponsors = intro?.showSponsors === false ? [] : (sponsors || []).filter(sponsor => sponsor.is_active)
-  const logos = intro?.showLogos === false ? [] : (branding?.headerLogos?.length ? branding.headerLogos : ['/logo.jpeg']).slice(0, 4)
+  const [base, text, accent, ribbon] = THEMES[intro?.theme] || THEMES['cobalt-rush']
   const headline = intro?.headline?.trim() || 'SOLO RAYA 2026'
-  const [, title, year] = headline.match(/^(.+?)\s+(\d{4})$/u) || []
-  const titleText = title || headline
-  const dateLabel = intro?.dateLabel?.trim()
-  const isLiveLabel = /^live streaming(?: resmi)?$/i.test(dateLabel || '')
+  const logos = intro?.showLogos === false ? [] : (branding?.headerLogos?.length ? branding.headerLogos : ['/logo.jpeg']).slice(0, 4)
+  const activeSponsors = intro?.showSponsors === false ? [] : sponsors.filter(sponsor => sponsor.is_active)
 
   useLayoutEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
-
-    const ctx = gsap.context(() => {
+    const media = gsap.matchMedia(root.current)
+    media.add('(prefers-reduced-motion: no-preference)', () => {
       const select = gsap.utils.selector(root)
-      const contours = select('.opening-slate__contours path')
-      gsap.set(contours, { strokeDasharray: '1 1' })
+      const [first, second, third] = select('.opening-slate__photo')
+      const [shade] = select('.opening-slate__shade')
+      const [accentLine] = select('.opening-slate__route-line')
+      const timeline = gsap.timeline({ repeat: -1 })
+      const showBeat = (name, start, end) => {
+        const [beat] = select(`[data-beat="${name}"]`)
+        const copy = beat.querySelectorAll('[data-copy]')
+        timeline.set(beat, { autoAlpha: 1 }, start)
+          .fromTo(copy, { yPercent: 76, opacity: 0 }, { yPercent: 0, opacity: 1, duration: 0.68, stagger: 0.085, ease: 'power4.out', immediateRender: false }, start)
+          .to(beat, { autoAlpha: 0, yPercent: -3, duration: 0.32, ease: 'power2.in' }, end)
+          .set(beat, { yPercent: 0 }, end + 0.32)
+      }
 
-      gsap.timeline({ defaults: { ease: 'power3.out', force3D: true } })
-        .from(select('.opening-slate__photo'), { scale: 1.04, x: 12, duration: 3.4, ease: 'power2.out' }, 0)
-        .from(select('.opening-slate__grid'), { opacity: 0, x: 34, y: 18, duration: 1.28 }, 0)
-        .fromTo(contours, { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 1.2, stagger: 0.075, ease: 'power2.out' }, 0)
-        .from(select('.opening-slate__bolts'), { opacity: 0, duration: 0.5 }, 0.63)
-        .from(select('.opening-slate__ribbon'), { scaleX: 0, duration: 0.78 }, 0)
-        .from(select('[data-opening-header]'), { opacity: 0, y: -20, duration: 0.43 }, 0.15)
-        .from(select('[data-opening-eyebrow]'), { clipPath: 'inset(0 100% 0 0)', letterSpacing: '0.22em', duration: 0.52 }, 0.28)
-        .from(select('[data-opening-title]'), { yPercent: 108, scale: 1.035, duration: 0.64, stagger: 0.052, ease: 'expo.out' }, 0.42)
-        .fromTo(select('.opening-slate__title-sheen'), { backgroundPosition: '100% 0', opacity: 0.85 }, {
-          backgroundPosition: '0% 0', duration: 0.94, ease: 'power2.inOut'
-        }, 0.56)
-        .to(select('.opening-slate__title-sheen'), { opacity: 0, duration: 0.18 }, 1.32)
-        .from(select('[data-opening-detail]'), { opacity: 0, y: 16, duration: 0.48, stagger: 0.06 }, 0.62)
+      timeline.set(select('[data-beat]'), { autoAlpha: 0, yPercent: 0 }, 0)
+        .set(first, { scale: 1 }, 0)
+        .set([second, third], { opacity: 0, scale: 1.06, xPercent: 0 }, 0)
+        .fromTo(first, { scale: 1 }, { scale: 1.075, duration: 5.5, ease: 'none' }, 0)
+        .fromTo(shade, { opacity: 0.26 }, { opacity: 1, duration: 0.66, ease: 'power2.inOut' }, 0.84)
+        .fromTo(accentLine, { scaleY: 0 }, { scaleY: 1, duration: 0.64, ease: 'power3.out' }, 1)
+        .to(second, { opacity: 1, duration: 0.58, ease: 'power2.inOut' }, 5)
+        .to(second, { scale: 1, duration: 4.7, ease: 'none' }, 5)
+        .set(first, { scale: 1 }, 5.6)
+        .to(third, { opacity: 1, duration: 0.62, ease: 'power2.inOut' }, 9.35)
+        .to(third, { scale: 1.015, duration: 6.4, ease: 'none' }, 9.35)
+        .set(second, { opacity: 0 }, 10)
+        .to(third, { opacity: 0, duration: 1.05, ease: 'power2.inOut' }, OPENING_LOOP_SECONDS - 1.05)
+        .to(shade, { opacity: 0.26, duration: 0.85, ease: 'power2.inOut' }, OPENING_LOOP_SECONDS - 0.85)
+        .to(accentLine, { scaleY: 0, duration: 0.55, ease: 'power2.in' }, OPENING_LOOP_SECONDS - 0.55)
+      showBeat('title', 1.12, 4.73)
+      showBeat('spotlight', 5.33, 9.04)
+      showBeat('close', 9.9, 14.98)
+    })
 
-      gsap.timeline({ repeat: -1, yoyo: true, defaults: { duration: 5.6, ease: 'sine.inOut', force3D: true } })
-        .to(select('.opening-slate__beam'), { xPercent: 18, yPercent: -7, opacity: 0.35 }, 0)
-        .to(select('.opening-slate__glow'), { scale: 1.13, opacity: 0.68 }, 0)
-    }, root)
-
-    return () => ctx.revert()
+    return () => media.revert()
   }, [])
 
   return (
-    <motion.div
-      ref={root}
-      exit={{ opacity: 0 }}
-      transition={{ duration: DUR.plate, ease: EASE.out }}
-      className="opening-slate fixed inset-0 z-30"
-      style={{
-        '--opening-base': theme.base,
-        '--opening-text': theme.text,
-        '--opening-accent': theme.accent,
-        '--opening-detail': theme.detail,
-        '--opening-ribbon': theme.ribbon
-      }}
-    >
-      <img className="opening-slate__photo" src="/hero-landing.jpg" alt="" />
+    <div ref={root} className="opening-slate" style={{ '--opening-base': base, '--opening-text': text, '--opening-accent': accent, '--opening-ribbon': ribbon }}>
+      {OPENING_PHOTOS.map((fallback, index) => (
+        <img
+          key={fallback}
+          className="opening-slate__photo"
+          src={intro?.photos?.[index] || fallback}
+          alt=""
+          decoding="async"
+          onError={({ currentTarget }) => {
+            if (currentTarget.getAttribute('src') !== fallback) currentTarget.src = fallback
+          }}
+        />
+      ))}
       <div className="opening-slate__shade" aria-hidden="true" />
-      <div className="opening-slate__grid" aria-hidden="true" />
-      <div className="opening-slate__glow" aria-hidden="true" />
-      <div className="opening-slate__beam" aria-hidden="true" />
-      <SummitContours />
-      <div className="opening-slate__ribbon" aria-hidden="true" />
-
-      <div className="opening-slate__safe broadcast-safe">
-        <header className="opening-slate__header" data-opening-header>
+      <div className="opening-slate__frame">
+        <header className="opening-slate__header">
           <div className="opening-slate__logos">
-            {logos.map((logo, index) => (
-              <span key={`${logo}-${index}`}>
-                <img src={logo} alt={`Logo acara ${index + 1}`} />
-              </span>
-            ))}
+            {logos.map((logo, index) => <img key={`${index}-${logo}`} src={logo} alt={`Logo acara ${index + 1}`} />)}
           </div>
-          <div className="opening-slate__broadcast">
-            <span className="opening-slate__live">
-              <span aria-hidden="true" />
-              {isLiveLabel ? dateLabel : 'LIVE STREAMING'}
-            </span>
-            {dateLabel && !isLiveLabel && <span className="opening-slate__date">{dateLabel}</span>}
-          </div>
+          {intro?.dateLabel && <span className="opening-slate__date">{intro.dateLabel}</span>}
         </header>
-
-        <div className="opening-slate__main">
-          <p className="opening-slate__event" data-opening-eyebrow>{intro?.eyebrow || 'SIRKUIT PANJAT TEBING'}</p>
-          <h1 className={`opening-slate__title ${titleText.length > 25 ? 'opening-slate__title--long' : ''}`}>
-            <OpeningTitleLine text={titleText} />
-            {year && <> <OpeningTitleLine text={year} year /></>}
-          </h1>
-          <p className="opening-slate__subtitle" data-opening-detail>{intro?.subheadline || 'GRAND FINAL — BOULDER & SPEED CHAMPIONSHIP'}</p>
+        <div className="opening-slate__story">
+          <span className="opening-slate__route-line" aria-hidden="true" />
+          <OpeningCopy as="h1" beat="title" label={intro?.eyebrow} title={headline} detail={intro?.subheadline} />
+          <OpeningCopy as="h2" beat="spotlight" label={intro?.spotlightLabel ?? 'KATEGORI PERTANDINGAN'} title={intro?.spotlightTitle ?? 'SPEED & BOULDER'} detail={intro?.spotlightSubtitle ?? 'Kualifikasi hingga babak final'} />
+          <OpeningCopy as="h2" beat="close" title={headline} detail={intro?.ctaBadge} />
         </div>
-
         <footer className="opening-slate__footer">
-          {(intro?.venue || intro?.ctaBadge) && (
-            <div className="opening-slate__meta">
-              {intro.venue && <span data-opening-detail><MapPin size={22} aria-hidden="true" />{intro.venue}</span>}
-              {intro.ctaBadge && <strong data-opening-detail>{intro.ctaBadge}</strong>}
+          {intro?.venue && <p><MapPin aria-hidden="true" />{intro.venue}</p>}
+          {activeSponsors.length > 0 && (
+            <div className="opening-slate__sponsors" aria-label="Sponsor">
+              {activeSponsors.map((sponsor) => <img key={sponsor.id} src={sponsor.logo_url} alt={sponsor.name} />)}
             </div>
           )}
-          {activeSponsors.length > 0 && <div data-opening-detail><BroadcastSponsorGlass sponsors={activeSponsors} /></div>}
         </footer>
       </div>
-    </motion.div>
+    </div>
   )
 }
 

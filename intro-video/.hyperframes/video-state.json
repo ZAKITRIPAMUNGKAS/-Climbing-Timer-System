@@ -1,0 +1,237 @@
+{
+  "version": 1,
+  "historyId": "fdd3124f-aab9-459f-ba56-3a5b2ffa6937",
+  "currentRevision": "99f724bb-d56b-4e4e-8f06-f50f396967c6",
+  "pendingChanges": false,
+  "files": {
+    "AGENTS.md": {
+      "hash": "97553e61c526a0958e8fc333a25b3b87cc81796a820b9dd40a32b1581fc31013",
+      "content": "C:\\Users\\WINDOWS 11\\.cache\\hyperframes\\history\\fdd3124f-aab9-459f-ba56-3a5b2ffa6937\\blobs\\97\\97553e61c526a0958e8fc333a25b3b87cc81796a820b9dd40a32b1581fc31013"
+    },
+    "CLAUDE.md": {
+      "hash": "97553e61c526a0958e8fc333a25b3b87cc81796a820b9dd40a32b1581fc31013",
+      "content": "C:\\Users\\WINDOWS 11\\.cache\\hyperframes\\history\\fdd3124f-aab9-459f-ba56-3a5b2ffa6937\\blobs\\97\\97553e61c526a0958e8fc333a25b3b87cc81796a820b9dd40a32b1581fc31013"
+    },
+    "assets/hero-carabiner.jpg": {
+      "hash": "37b5d0c453a60e9a0417f244bcdf68cc43a96c58d8d1ece77732805db9bf608f",
+      "content": "C:\\Users\\WINDOWS 11\\.cache\\hyperframes\\history\\fdd3124f-aab9-459f-ba56-3a5b2ffa6937\\blobs\\37\\37b5d0c453a60e9a0417f244bcdf68cc43a96c58d8d1ece77732805db9bf608f"
+    },
+    "assets/hero-landing.jpg": {
+      "hash": "c9469843dc008b7d204dd6d5abe81f69fd4b935d4789455fd9a0429664eca6b9",
+      "content": "C:\\Users\\WINDOWS 11\\.cache\\hyperframes\\history\\fdd3124f-aab9-459f-ba56-3a5b2ffa6937\\blobs\\c9\\c9469843dc008b7d204dd6d5abe81f69fd4b935d4789455fd9a0429664eca6b9"
+    },
+    "assets/hero-livescore.jpg": {
+      "hash": "19490322a41e8ff3e18cd07804127f90c568cceeae847804d816a2e4030d1aa4",
+      "content": "C:\\Users\\WINDOWS 11\\.cache\\hyperframes\\history\\fdd3124f-aab9-459f-ba56-3a5b2ffa6937\\blobs\\19\\19490322a41e8ff3e18cd07804127f90c568cceeae847804d816a2e4030d1aa4"
+    },
+    "assets/logo.jpeg": {
+      "hash": "0b144fc67b8fc9a7f89d8ce032d478640a87018b6784b68a94ca99451ded879c",
+      "content": "C:\\Users\\WINDOWS 11\\.cache\\hyperframes\\history\\fdd3124f-aab9-459f-ba56-3a5b2ffa6937\\blobs\\0b\\0b144fc67b8fc9a7f89d8ce032d478640a87018b6784b68a94ca99451ded879c"
+    },
+    "assets/simwall.jpg": {
+      "hash": "7f183fd2c0c1a7293f659963a23c8104ef86fe66b42a44499959b6d25b0ca962",
+      "content": "C:\\Users\\WINDOWS 11\\.cache\\hyperframes\\history\\fdd3124f-aab9-459f-ba56-3a5b2ffa6937\\blobs\\7f\\7f183fd2c0c1a7293f659963a23c8104ef86fe66b42a44499959b6d25b0ca962"
+    },
+    "hyperframes.json": {
+      "hash": "35a6d4ea79ebe911f0d81705f7aace5d8ff0316b745b0311d56af50c9c237cb7",
+      "content": "C:\\Users\\WINDOWS 11\\.cache\\hyperframes\\history\\fdd3124f-aab9-459f-ba56-3a5b2ffa6937\\blobs\\35\\35a6d4ea79ebe911f0d81705f7aace5d8ff0316b745b0311d56af50c9c237cb7"
+    },
+    "index.html": {
+      "hash": "fbd2368f3bd806930a976c7dec302c8a3ad175153fdd3d3684f5dd223a6f3a6b",
+      "content": "C:\\Users\\WINDOWS 11\\.cache\\hyperframes\\history\\fdd3124f-aab9-459f-ba56-3a5b2ffa6937\\blobs\\fb\\fbd2368f3bd806930a976c7dec302c8a3ad175153fdd3d3684f5dd223a6f3a6b"
+    },
+    "meta.json": {
+      "hash": "57c95a6e3f26088b2f114e05204217fbfde08c4e89d03b2ce85bcc655a2f9e32",
+      "content": "C:\\Users\\WINDOWS 11\\.cache\\hyperframes\\history\\fdd3124f-aab9-459f-ba56-3a5b2ffa6937\\blobs\\57\\57c95a6e3f26088b2f114e05204217fbfde08c4e89d03b2ce85bcc655a2f9e32"
+    },
+    "package.json": {
+      "hash": "ee29e9f8dbe5a031f2fd4d60ad321bfbb42e3142851e742454df69c7b5cb629e",
+      "content": "C:\\Users\\WINDOWS 11\\.cache\\hyperframes\\history\\fdd3124f-aab9-459f-ba56-3a5b2ffa6937\\blobs\\ee\\ee29e9f8dbe5a031f2fd4d60ad321bfbb42e3142851e742454df69c7b5cb629e"
+    }
+  },
+  "revisions": {
+    "99f724bb-d56b-4e4e-8f06-f50f396967c6": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1796572843152,
+      "endedAt": 1796572843155,
+      "files": {
+        "index.html": {
+          "before": "C:\\Users\\WINDOWS 11\\.cache\\hyperframes\\history\\fdd3124f-aab9-459f-ba56-3a5b2ffa6937\\blobs\\eb\\ebe3177790eb9ef57cff59d54527c0d7c70df9022c4222371e313fe15a81bcd6",
+          "after": "C:\\Users\\WINDOWS 11\\.cache\\hyperframes\\history\\fdd3124f-aab9-459f-ba56-3a5b2ffa6937\\blobs\\fb\\fbd2368f3bd806930a976c7dec302c8a3ad175153fdd3d3684f5dd223a6f3a6b"
+        }
+      }
+    }
+  },
+  "checks": {
+    "latest": {
+      "revision": null,
+      "id": "9aaae8b8-daba-449f-a736-c5c414e5137e"
+    },
+    "revisions": {},
+    "unversioned": [
+      {
+        "id": "9aaae8b8-daba-449f-a736-c5c414e5137e",
+        "scope": "project",
+        "report": "D:\\website\\06_Game & Interaktif\\Timer-Panjat-Tebing\\intro-video\\.hyperframes\\artifacts\\checks\\9aaae8b8-daba-449f-a736-c5c414e5137e.json",
+        "metadata": {
+          "ok": true,
+          "browserSkipped": false,
+          "options": {
+            "samples": 9,
+            "atTransitions": false,
+            "maxIssues": 80,
+            "collapseStatic": true,
+            "tolerance": 2,
+            "timeout": 45000,
+            "cache": true,
+            "contrast": true,
+            "craft": true,
+            "strict": false,
+            "snapshots": false,
+            "safeZones": [
+              "tiktok",
+              "reels",
+              "shorts"
+            ],
+            "browserGpuMode": "auto",
+            "includeUnmounted": false
+          }
+        },
+        "createdAt": 1796572808718,
+        "contentHash": "dbd2cef3c405cf2f2d082b8522db9c1f6885d9ee420bdc6c622963ade99a8f0f",
+        "revision": null,
+        "inputFingerprint": "a80512a2786d0201dd7aff0c329f53e979909a007044a3907c7eeca3eda565ce",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      }
+    ]
+  },
+  "snapshots": {
+    "latest": {
+      "revision": "99f724bb-d56b-4e4e-8f06-f50f396967c6",
+      "id": "d84e2fc6-c98b-4f58-8fa6-0eb30464f994-4"
+    },
+    "revisions": {
+      "99f724bb-d56b-4e4e-8f06-f50f396967c6": [
+        {
+          "scope": "full",
+          "id": "d84e2fc6-c98b-4f58-8fa6-0eb30464f994-0",
+          "image": "D:\\website\\06_Game & Interaktif\\Timer-Panjat-Tebing\\intro-video\\.hyperframes\\snapshots\\intro-sheet.png\\frame-00-at-0.8s.png",
+          "time": 0.8,
+          "metadata": {
+            "width": 1920,
+            "height": 1080,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1796572850408,
+          "contentHash": "2d8e9e41cbf2f3c4433990d52e2ebb47b730d0debcfc396c37147d46180b9a47",
+          "revision": "99f724bb-d56b-4e4e-8f06-f50f396967c6",
+          "inputFingerprint": "bc0a10b4b18c7425b215e7594fbd882c3420d5c79e1b32997a2b0a5c387c520c",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "d84e2fc6-c98b-4f58-8fa6-0eb30464f994-1",
+          "image": "D:\\website\\06_Game & Interaktif\\Timer-Panjat-Tebing\\intro-video\\.hyperframes\\snapshots\\intro-sheet.png\\frame-01-at-3.4s.png",
+          "time": 3.4,
+          "metadata": {
+            "width": 1920,
+            "height": 1080,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1796572850408,
+          "contentHash": "9972b2c2ece19f81fcf7e7e938f6579541e0b2f834f8802d75afc37a2c54b412",
+          "revision": "99f724bb-d56b-4e4e-8f06-f50f396967c6",
+          "inputFingerprint": "bc0a10b4b18c7425b215e7594fbd882c3420d5c79e1b32997a2b0a5c387c520c",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "d84e2fc6-c98b-4f58-8fa6-0eb30464f994-2",
+          "image": "D:\\website\\06_Game & Interaktif\\Timer-Panjat-Tebing\\intro-video\\.hyperframes\\snapshots\\intro-sheet.png\\frame-02-at-6.2s.png",
+          "time": 6.2,
+          "metadata": {
+            "width": 1920,
+            "height": 1080,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1796572850408,
+          "contentHash": "9deb1bffef49cb8b8a5bcf8bec369f388bebf7e3d106814836548417d84dabc6",
+          "revision": "99f724bb-d56b-4e4e-8f06-f50f396967c6",
+          "inputFingerprint": "bc0a10b4b18c7425b215e7594fbd882c3420d5c79e1b32997a2b0a5c387c520c",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "d84e2fc6-c98b-4f58-8fa6-0eb30464f994-3",
+          "image": "D:\\website\\06_Game & Interaktif\\Timer-Panjat-Tebing\\intro-video\\.hyperframes\\snapshots\\intro-sheet.png\\frame-03-at-8.8s.png",
+          "time": 8.8,
+          "metadata": {
+            "width": 1920,
+            "height": 1080,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1796572850408,
+          "contentHash": "d5ebc2c2eaf0de9e0a1a74542f498e0948c2ae4d7463093b637b6a9408258ee7",
+          "revision": "99f724bb-d56b-4e4e-8f06-f50f396967c6",
+          "inputFingerprint": "bc0a10b4b18c7425b215e7594fbd882c3420d5c79e1b32997a2b0a5c387c520c",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "d84e2fc6-c98b-4f58-8fa6-0eb30464f994-4",
+          "image": "D:\\website\\06_Game & Interaktif\\Timer-Panjat-Tebing\\intro-video\\.hyperframes\\snapshots\\intro-sheet.png\\frame-04-at-9.75s.png",
+          "time": 9.75,
+          "metadata": {
+            "width": 1920,
+            "height": 1080,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1796572850408,
+          "contentHash": "92a1cbbd20bd7d8303b7179d439bf620fb6a8e4a9c3de40a33b800a467011a38",
+          "revision": "99f724bb-d56b-4e4e-8f06-f50f396967c6",
+          "inputFingerprint": "bc0a10b4b18c7425b215e7594fbd882c3420d5c79e1b32997a2b0a5c387c520c",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        }
+      ]
+    },
+    "unversioned": []
+  },
+  "renders": {
+    "latest": {
+      "id": "c0ec261a-5aba-4f00-8d7e-c522e557dcac",
+      "completedAt": 1796572924784,
+      "output": "D:\\website\\06_Game & Interaktif\\Timer-Panjat-Tebing\\intro-video\\intro-fpti-karanganyar.mp4",
+      "status": "completed",
+      "revision": "99f724bb-d56b-4e4e-8f06-f50f396967c6"
+    },
+    "retainedRevisions": [
+      "99f724bb-d56b-4e4e-8f06-f50f396967c6"
+    ]
+  },
+  "pendingArtifactCleanup": []
+}

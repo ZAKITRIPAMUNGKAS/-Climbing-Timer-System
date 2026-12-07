@@ -1,23 +1,34 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { Gavel, Trophy, Timer, Search, Maximize2, Minimize2, LogOut } from 'lucide-react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import Swal from 'sweetalert2'
 import ScoreInputModal from '../components/ScoreInputModal'
 import FinalsMatchInputModal from '../components/FinalsMatchInputModal'
 import QualificationCard from '../components/QualificationCard'
 import SpeedBracketView from '../components/SpeedBracketView'
 import { socketManager } from '../utils/socketManager'
-import { SOCKET_EVENTS, LEGACY_EVENTS } from '../constants/socketEvents'
+import { LEGACY_EVENTS } from '../constants/socketEvents'
 import { useAuth } from '../hooks/useAuth'
 import PageHeader from '../components/admin/PageHeader'
 import StatusBadge from '../components/admin/StatusBadge'
+
+const LAST_COMPETITION_KEY = 'fpti_judge_last_competition'
+const toBool = (v) => v === 1 || v === true || v === '1'
+const isDoneBoulderScore = (s) => Boolean(s && (
+  toBool(s.is_finalized) || toBool(s.is_disqualified) || toBool(s.is_dns) || toBool(s.is_locked) ||
+  (typeof s.status === 'string' && ['DNS', 'DSQ'].includes(s.status.toUpperCase()))
+))
+const sortByStartOrder = (list) => {
+  if (!list.some(c => c.start_order != null)) return list
+  return [...list].sort((a, b) => (a.start_order ?? Infinity) - (b.start_order ?? Infinity))
+}
 
 function JudgeInterfacePage() {
   const navigate = useNavigate()
   const location = useLocation()
   const isFullscreen = location.pathname === '/judge-interface-fullscreen'
   const { isAdmin } = useAuth()
-  
+
   const [competitions, setCompetitions] = useState([])
   const [selectedCompetition, setSelectedCompetition] = useState(null)
   const [climbers, setClimbers] = useState([])
@@ -30,31 +41,26 @@ function JudgeInterfacePage() {
   const [selectedClimber, setSelectedClimber] = useState(null)
   const [showFinalsModal, setShowFinalsModal] = useState(false)
   const [selectedMatch, setSelectedMatch] = useState(null)
-  // For boulder route-based judging
-  const [selectedBoulderRoute, setSelectedBoulderRoute] = useState(null)
-  const [climberScores, setClimberScores] = useState({}) // Store scores for each climber
-  const [unlocking, setUnlocking] = useState(false)
+  // Boulder: peta skor semua jalur (key `${climberId}_${route}`) untuk progres per jalur
+  const [routeScoreMap, setRouteScoreMap] = useState({})
+  const [, setUnlocking] = useState(false)
+  const [searchParams, setSearchParams] = useSearchParams()
   const socketRef = useRef(null)
+  const restoredRef = useRef(false)
 
-  // Find next unjudged climber for a route
-  const findNextUnjudgedClimber = (routeNum) => {
-    if (!climbers.length) return null
-    
-    for (const climber of climbers) {
-      const score = climberScores[climber.id]
-      if (!score) return climber // No score yet
-      
-      const isFinalized = score.is_finalized === 1 || score.is_finalized === true
-      const isDisqualified = score.is_disqualified === 1 || score.is_disqualified === true
-      
-      // Check if this climber's score for this route is finalized
-      // We need to check the specific route score
-      if (!isFinalized || (isDisqualified && !isFinalized)) {
-        return climber
-      }
+  const selectCompetition = useCallback((comp) => {
+    setSelectedCompetition(comp || null)
+    const next = new URLSearchParams(searchParams)
+    if (comp) {
+      const value = `${comp.type}-${comp.id}`
+      try { localStorage.setItem(LAST_COMPETITION_KEY, value) } catch { /* noop */ }
+      next.set('comp', value)
+    } else {
+      try { localStorage.removeItem(LAST_COMPETITION_KEY) } catch { /* noop */ }
+      next.delete('comp')
     }
-    return null // All climbers are judged
-  }
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams])
 
   const handleLogout = async () => {
     try {
@@ -83,10 +89,10 @@ function JudgeInterfacePage() {
         fetch('/api/competitions'),
         fetch('/api/speed-competitions')
       ])
-      
+
       const boulder = await boulderRes.json()
       const speed = await speedRes.json()
-      
+
       setCompetitions([
         ...boulder.map(c => ({ ...c, type: 'boulder' })),
         ...speed.map(c => ({ ...c, type: 'speed' }))
@@ -104,7 +110,7 @@ function JudgeInterfacePage() {
       const url = type === 'speed'
         ? `/api/speed-competitions/${competitionId}/climbers`
         : `/api/competitions/${competitionId}/climbers`
-      
+
       const response = await fetch(url)
       if (response.ok) {
         const data = await response.json()
@@ -139,75 +145,58 @@ function JudgeInterfacePage() {
     }
   }, [])
 
-  // Memoized fetch function untuk prevent re-creation
-  const fetchClimberScoresForRoute = useCallback(async () => {
-    if (!selectedCompetition || !selectedBoulderRoute || climbers.length === 0) return
-    
+  // Ambil skor semua jalur (batch) untuk menghitung progres final per jalur
+  const fetchRouteProgress = useCallback(async () => {
+    if (!selectedCompetition || selectedCompetition.type !== 'boulder' || climbers.length === 0) return
     try {
-      // Use batch endpoint to fetch all climber scores for the route in a single request (much faster)
+      const total = selectedCompetition.total_boulders || 4
       const climberIds = climbers.map(c => c.id).join(',')
+      const boulderNumbers = Array.from({ length: total }, (_, i) => i + 1).join(',')
       const response = await fetch(
-        `/api/competitions/${selectedCompetition.id}/boulders/batch?climberIds=${climberIds}&boulderNumbers=${selectedBoulderRoute}`,
-        { cache: 'no-store' } // Prevent caching for real-time updates
+        `/api/competitions/${selectedCompetition.id}/boulders/batch?climberIds=${climberIds}&boulderNumbers=${boulderNumbers}`,
+        { cache: 'no-store' }
       )
-      
-      if (response.ok) {
-        const scoreMap = await response.json()
-        const scores = {}
-        climbers.forEach(climber => {
-          const key = `${climber.id}_${selectedBoulderRoute}`
-          scores[climber.id] = scoreMap[key] || {
-            id: null,
-            competition_id: selectedCompetition.id,
-            climber_id: climber.id,
-            boulder_number: selectedBoulderRoute,
-            attempts: 0,
-            reached_zone: false,
-            reached_top: false,
-            zone_attempt: null,
-            top_attempt: null,
-            is_finalized: false,
-            is_disqualified: false
-          }
-        })
-        setClimberScores(scores)
-      } else {
-        // Fallback to parallel individual requests if batch endpoint fails (faster than sequential)
-        const promises = climbers.map(climber =>
-          fetch(`/api/competitions/${selectedCompetition.id}/climbers/${climber.id}/boulders/${selectedBoulderRoute}`, { cache: 'no-store' })
-            .then(res => res.ok ? res.json() : null)
-            .catch(() => null)
-        )
-        const scoreResults = await Promise.all(promises)
-        const scores = {}
-        climbers.forEach((climber, index) => {
-          scores[climber.id] = scoreResults[index] || {
-            id: null,
-            competition_id: selectedCompetition.id,
-            climber_id: climber.id,
-            boulder_number: selectedBoulderRoute,
-            attempts: 0,
-            reached_zone: false,
-            reached_top: false,
-            zone_attempt: null,
-            top_attempt: null,
-            is_finalized: false,
-            is_disqualified: false
-          }
-        })
-        setClimberScores(scores)
-      }
+      if (response.ok) setRouteScoreMap(await response.json())
     } catch (error) {
-      console.error('Error fetching climber scores:', error)
+      console.error('Error fetching route progress:', error)
     }
-  }, [selectedCompetition, selectedBoulderRoute, climbers])
+  }, [selectedCompetition, climbers])
+
+  const routeProgress = useMemo(() => {
+    if (!selectedCompetition || selectedCompetition.type !== 'boulder') return {}
+    const total = selectedCompetition.total_boulders || 4
+    const result = {}
+    for (let r = 1; r <= total; r++) {
+      result[r] = climbers.filter(c => isDoneBoulderScore(routeScoreMap[`${c.id}_${r}`])).length
+    }
+    return result
+  }, [selectedCompetition, climbers, routeScoreMap])
+
+  useEffect(() => {
+    if (selectedCompetition?.type === 'boulder' && climbers.length > 0) fetchRouteProgress()
+  }, [selectedCompetition?.id, selectedCompetition?.type, climbers.length, fetchRouteProgress])
+
+  // Pulihkan kompetisi terakhir dari ?comp=... atau localStorage
+  useEffect(() => {
+    if (restoredRef.current || competitions.length === 0) return
+    restoredRef.current = true
+    let saved = searchParams.get('comp')
+    if (!saved) {
+      try { saved = localStorage.getItem(LAST_COMPETITION_KEY) } catch { saved = null }
+    }
+    if (!saved) return
+    const [type, id] = saved.split('-')
+    const comp = competitions.find(c => c.type === type && c.id === parseInt(id))
+    if (comp) selectCompetition(comp)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [competitions])
 
   useEffect(() => {
     fetchCompetitions()
-    
+
     // Initialize socket connection dengan socketManager
     socketRef.current = socketManager.connect()
-    
+
     return () => {
       // Cleanup handled by socketManager
     }
@@ -217,32 +206,29 @@ function JudgeInterfacePage() {
   useEffect(() => {
     const socket = socketManager.getSocket()
     if (!socket) return
-    
+
     const handleQualificationUpdate = (data) => {
       if (selectedCompetition && selectedCompetition.type === 'speed' && selectedCompetition.id === data.speed_competition_id) {
         fetchQualificationScores(selectedCompetition.id)
       }
     }
-    
+
     const handleFinalsUpdate = (data) => {
       if (selectedCompetition && selectedCompetition.type === 'speed' && selectedCompetition.id === data.competition_id) {
         fetchFinalsMatches(selectedCompetition.id)
       }
     }
-    
-    // Listen for boulder score updates - update scores without refetching climbers
+
+    // Boulder score updates -> perbarui progres per jalur tanpa refetch
     const handleBoulderScoreUpdate = (data) => {
-      if (selectedCompetition && selectedCompetition.type === 'boulder' && selectedCompetition.id === data.competition_id) {
-        // Update climberScores state directly from socket data instead of refetching
-        if (data.boulder_number === selectedBoulderRoute && data.score) {
-          setClimberScores(prev => ({
-            ...prev,
-            [data.climber_id]: data.score
-          }))
-        }
+      if (selectedCompetition && selectedCompetition.type === 'boulder' && selectedCompetition.id === data.competition_id && data.score) {
+        setRouteScoreMap(prev => ({
+          ...prev,
+          [`${data.climber_id}_${data.boulder_number}`]: data.score
+        }))
       }
     }
-    
+
     // Register fallback fetch on reconnect untuk speed competitions
     const reconnectKey = `judge-interface-${selectedCompetition?.id}`
     const unsubReconnect = socketManager.onReconnect(reconnectKey, () => {
@@ -253,23 +239,23 @@ function JudgeInterfacePage() {
           fetchFinalsMatches(selectedCompetition.id)
         }
         fetchClimbers(selectedCompetition.id, 'speed')
-      } else if (selectedCompetition?.type === 'boulder' && selectedBoulderRoute) {
-        fetchClimberScoresForRoute()
+      } else if (selectedCompetition?.type === 'boulder') {
+        fetchRouteProgress()
       }
     })
-    
+
     // Use new event names with legacy fallback
     const unsubSpeedQual = socketManager.on(LEGACY_EVENTS.SPEED_QUALIFICATION_UPDATED, handleQualificationUpdate)
     const unsubSpeedFinals = socketManager.on(LEGACY_EVENTS.SPEED_FINALS_UPDATED, handleFinalsUpdate)
     const unsubBoulder = socketManager.on(LEGACY_EVENTS.SCORE_UPDATED, handleBoulderScoreUpdate)
-    
+
     return () => {
       unsubSpeedQual()
       unsubSpeedFinals()
       unsubBoulder()
       unsubReconnect()
     }
-  }, [selectedCompetition?.id, selectedBoulderRoute, activeTab, fetchClimberScoresForRoute, fetchClimbers, fetchQualificationScores, fetchFinalsMatches])
+  }, [selectedCompetition?.id, activeTab, fetchRouteProgress, fetchClimbers, fetchQualificationScores, fetchFinalsMatches])
 
   useEffect(() => {
     if (selectedCompetition) {
@@ -287,27 +273,11 @@ function JudgeInterfacePage() {
       } else {
         fetchClimbers(selectedCompetition.id, selectedCompetition.type)
       }
-      // Reset selected route when competition changes
-      if (selectedCompetition.type === 'boulder') {
-        setSelectedBoulderRoute(null)
-        setClimberScores({})
-      }
+      if (selectedCompetition.type === 'boulder') setRouteScoreMap({})
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCompetition?.id, activeTab]) // Use ID instead of entire object to prevent unnecessary re-renders
 
-  // Fetch scores for all climbers when route is selected (for boulder)
-  // REMOVED climbers from dependency to prevent infinite loop
-  // climbers array reference changes every fetch, causing re-renders
-  useEffect(() => {
-    if (selectedCompetition && selectedCompetition.type === 'boulder' && selectedBoulderRoute && climbers.length > 0 && showScoreModal) {
-      // Only fetch when modal is open to avoid unnecessary calls
-      fetchClimberScoresForRoute()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedBoulderRoute, selectedCompetition?.id, showScoreModal, fetchClimberScoresForRoute]) // Added fetchClimberScoresForRoute to deps
-
-  // Get next/previous unjudged climber for current route
   // Handle unlock for qualification scores
   const handleUnlockQualification = async (scoreId) => {
     const { isConfirmed } = await Swal.fire({
@@ -458,54 +428,6 @@ function JudgeInterfacePage() {
     }
   }
 
-  const getNextUnjudgedClimber = (currentClimberId, direction = 'next') => {
-    if (!selectedBoulderRoute) return null
-    
-    const currentIndex = climbers.findIndex(c => c.id === currentClimberId)
-    if (currentIndex === -1) return null
-
-    const startIndex = direction === 'next' ? currentIndex + 1 : currentIndex - 1
-    const endIndex = direction === 'next' ? climbers.length : -1
-    const step = direction === 'next' ? 1 : -1
-
-    for (let i = startIndex; i !== endIndex; i += step) {
-      const climber = climbers[i]
-      const score = climberScores[climber.id]
-      
-      // If no score, this climber hasn't been judged yet
-      if (!score) return climber
-      
-      // Check if finalized for this route
-      const isFinalized = score.is_finalized === 1 || score.is_finalized === true
-      if (!isFinalized) {
-        return climber
-      }
-    }
-    
-    // If all remaining climbers are judged, wrap around
-    if (direction === 'next') {
-      // Try from beginning
-      for (let i = 0; i < currentIndex; i++) {
-        const climber = climbers[i]
-        const score = climberScores[climber.id]
-        if (!score) return climber
-        const isFinalized = score.is_finalized === 1 || score.is_finalized === true
-        if (!isFinalized) return climber
-      }
-    } else {
-      // Try from end
-      for (let i = climbers.length - 1; i > currentIndex; i--) {
-        const climber = climbers[i]
-        const score = climberScores[climber.id]
-        if (!score) return climber
-        const isFinalized = score.is_finalized === 1 || score.is_finalized === true
-        if (!isFinalized) return climber
-      }
-    }
-    
-    return null
-  }
-
   const filteredClimbers = climbers.filter(climber =>
     climber.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     climber.bib_number.toString().includes(searchQuery)
@@ -589,12 +511,12 @@ function JudgeInterfacePage() {
           onChange={(e) => {
             const value = e.target.value
             if (!value) {
-              setSelectedCompetition(null)
+              selectCompetition(null)
               return
             }
             const [type, id] = value.split('-')
             const comp = competitions.find(c => c.type === type && c.id === parseInt(id))
-            setSelectedCompetition(comp || null)
+            selectCompetition(comp || null)
             // Reset to qualification tab for speed competitions
             if (comp && comp.type === 'speed') {
               setActiveTab('qualification')
@@ -666,7 +588,7 @@ function JudgeInterfacePage() {
               </div>
             </div>
           )}
-          
+
           {/* Search */}
           <div className="p-4 sm:p-6 border-b border-gray-200">
             <div className="relative">
@@ -674,8 +596,8 @@ function JudgeInterfacePage() {
               <input
                 type="text"
                 placeholder={
-                  activeTab === 'finals' 
-                    ? "Search match by climber name or stage..." 
+                  activeTab === 'finals'
+                    ? "Search match by climber name or stage..."
                     : "Search climber by name or bib number..."
                 }
                 value={searchQuery}
@@ -686,22 +608,32 @@ function JudgeInterfacePage() {
           </div>
 
           {/* Boulder Route Selection */}
-          {selectedCompetition && selectedCompetition.type === 'boulder' && !selectedBoulderRoute && !showScoreModal && (
+          {selectedCompetition && selectedCompetition.type === 'boulder' && !showScoreModal && (
             <div className="p-4 sm:p-6">
               <h4 className="text-sm font-medium text-gray-700 mb-4">Pilih Jalur (Route) untuk Dinilai</h4>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {Array.from({ length: selectedCompetition.total_boulders || 4 }, (_, i) => {
                   const routeNum = i + 1
+                  const done = routeProgress[routeNum] || 0
+                  const total = climbers.length
+                  const complete = total > 0 && done >= total
                   return (
                     <button
                       key={routeNum}
                       onClick={() => {
-                        // Navigate to dedicated page instead of opening modal
                         navigate(`/judge-interface/boulder/${selectedCompetition.id}/route/${routeNum}`)
                       }}
-                      className="px-4 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 active:scale-95 transition-all font-semibold text-lg shadow-md"
+                      className={`min-h-[72px] px-4 py-3 text-white rounded-lg active:scale-95 transition-all shadow-md flex flex-col items-center justify-center gap-1 ${
+                        complete ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-blue-600 hover:bg-blue-700'
+                      }`}
                     >
-                      Jalur {routeNum}
+                      <span className="font-semibold text-lg">Jalur {routeNum}</span>
+                      <span className="text-xs font-semibold tabular-nums opacity-90">
+                        {complete ? '✓ ' : ''}{done}/{total} final
+                      </span>
+                      <span className="w-full h-1 rounded-full bg-white/25 overflow-hidden" aria-hidden="true">
+                        <span className="block h-1 bg-white" style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
+                      </span>
                     </button>
                   )
                 })}
@@ -721,6 +653,7 @@ function JudgeInterfacePage() {
                 </div>
               ) : (
                 <>
+                  {isAdmin && (
                   <div className="mb-4 flex justify-end">
                     <button
                       onClick={async () => {
@@ -766,7 +699,8 @@ function JudgeInterfacePage() {
                       Recalculate Winners
                     </button>
                   </div>
-                  <SpeedBracketView 
+                  )}
+                  <SpeedBracketView
                   matches={finalsMatches.filter(match => {
                     if (!searchQuery) return true
                     const query = searchQuery.toLowerCase()
@@ -795,7 +729,7 @@ function JudgeInterfacePage() {
                       // Show climbers that don't have scores yet
                       const hasScore = qualificationScores.some(s => s.climber_id === climber.id)
                       if (hasScore) return false
-                      
+
                       if (!searchQuery) return true
                       const query = searchQuery.toLowerCase()
                       return (
@@ -812,7 +746,7 @@ function JudgeInterfacePage() {
                           .filter(climber => {
                             const hasScore = qualificationScores.some(s => s.climber_id === climber.id)
                             if (hasScore) return false
-                            
+
                             if (!searchQuery) return true
                             const query = searchQuery.toLowerCase()
                             return (
@@ -850,7 +784,7 @@ function JudgeInterfacePage() {
                   )}
                 </>
               )}
-              
+
               {/* Show scores (existing scores) */}
               {qualificationScores.length === 0 ? (
                 climbers.filter(c => !qualificationScores.some(s => s.climber_id === c.id)).length === 0 && (
@@ -889,8 +823,8 @@ function JudgeInterfacePage() {
                           })
                           .map((score, index) => (
                             <div key={score.climber_id || score.id || index} className="transition-transform duration-200 hover:scale-[1.005]">
-                              <QualificationCard 
-                                score={score} 
+                              <QualificationCard
+                                score={score}
                                 index={index}
                                 onUnlock={handleUnlockQualification}
                                 onEdit={(scoreData) => {
@@ -969,135 +903,39 @@ function JudgeInterfacePage() {
       {/* Score Input Modal */}
       {showScoreModal && selectedClimber && selectedCompetition && (
         <ScoreInputModal
-          key={`${selectedClimber.id}-${selectedBoulderRoute}`} // Force re-render when climber or route changes
+          key={selectedClimber.id} // Remount per peserta
           isOpen={showScoreModal}
           onClose={() => {
             setShowScoreModal(false)
             setSelectedClimber(null)
-            // Reset route selection when closing modal
-            if (selectedCompetition.type === 'boulder') {
-              setSelectedBoulderRoute(null)
-              setClimberScores({})
-            }
           }}
           climber={selectedClimber}
           competition={selectedCompetition}
-          boulderRoute={selectedBoulderRoute}
-          allClimbers={climbers}
-          climberScores={climberScores}
-          onNavigateClimber={(direction) => {
-            if (!selectedClimber || !selectedBoulderRoute) return
-            const nextClimber = getNextUnjudgedClimber(selectedClimber.id, direction)
-            if (nextClimber) {
-              setSelectedClimber(nextClimber)
-              // Scores are cached in climberScores state, no need to refetch immediately
-              // Only fetch if score not in cache
-              if (!climberScores[nextClimber.id]) {
-                fetchClimberScoresForRoute()
-              }
-            } else {
-              // Show message if no more unjudged climbers
-              Swal.fire({
-                icon: 'info',
-                title: 'Tidak ada peserta lain',
-                text: direction === 'next' 
-                  ? 'Tidak ada peserta berikutnya yang belum dinilai'
-                  : 'Tidak ada peserta sebelumnya yang belum dinilai',
-                timer: 2000,
-                showConfirmButton: false
-              })
-            }
-          }}
-          onSuccess={(action) => {
-            // Refresh qualification scores for speed competitions
-            if (selectedCompetition.type === 'speed' && activeTab === 'qualification') {
-              fetchQualificationScores(selectedCompetition.id)
+          onSuccess={(result) => {
+            if (selectedCompetition.type === 'speed') {
+              if (activeTab === 'qualification') fetchQualificationScores(selectedCompetition.id)
               fetchClimbers(selectedCompetition.id, selectedCompetition.type)
-            }
-            // Refresh climbers or scores if needed
-            if (selectedCompetition.type === 'boulder' && selectedBoulderRoute) {
-              // Auto-advance to next climber if action is 'finalize' (or 'top' which auto-finalizes)
-              if (action === 'finalize') {
-                // Optimistically update climberScores state based on action
-                setClimberScores(prev => {
-                  const updated = { ...prev }
-                  if (updated[selectedClimber.id]) {
-                    updated[selectedClimber.id] = {
-                      ...updated[selectedClimber.id],
-                      is_finalized: true
-                    }
-                  }
-                  return updated
-                })
-                
-                const currentIndex = climbers.findIndex(c => c.id === selectedClimber.id)
-                if (currentIndex < climbers.length - 1) {
-                  // Move to next climber immediately for better UX
-                  const nextClimber = climbers[currentIndex + 1]
-                  setSelectedClimber(nextClimber)
-                  // Only fetch if score not in cache
-                  if (!climberScores[nextClimber.id]) {
-                    fetchClimberScoresForRoute()
-                  }
+              // Setelah simpan kualifikasi -> tutup & buka peserta berikutnya sesuai urutan start
+              if (result?.type === 'speed_saved') {
+                const ordered = sortByStartOrder(climbers)
+                const idx = ordered.findIndex(c => c.id === selectedClimber.id)
+                const next = idx !== -1 ? ordered[idx + 1] : null
+                if (next) {
+                  setSelectedClimber(next)
                 } else {
-                  // All climbers done, close modal and reset
                   setShowScoreModal(false)
                   setSelectedClimber(null)
-                  setSelectedBoulderRoute(null)
-                  setClimberScores({})
-                  
-                  // Show completion message
                   Swal.fire({
                     icon: 'success',
-                    title: 'Selesai!',
-                    text: `Semua peserta untuk Jalur ${selectedBoulderRoute} sudah selesai dinilai.`,
-                    timer: 2000,
+                    title: 'Selesai',
+                    text: 'Peserta terakhir sesuai urutan start sudah disimpan.',
+                    timer: 1800,
                     showConfirmButton: false
                   })
                 }
-              } else {
-                // For other actions (attempt, zone, disqualify), update optimistically
-                setClimberScores(prev => {
-                  const updated = { ...prev }
-                  if (updated[selectedClimber.id]) {
-                    const currentScore = updated[selectedClimber.id]
-                    if (action === 'attempt') {
-                      updated[selectedClimber.id] = {
-                        ...currentScore,
-                        attempts: (currentScore.attempts || 0) + 1
-                      }
-                    } else if (action === 'zone') {
-                      updated[selectedClimber.id] = {
-                        ...currentScore,
-                        reached_zone: true,
-                        zone_attempt: currentScore.attempts || 1
-                      }
-                    } else if (action === 'top') {
-                      updated[selectedClimber.id] = {
-                        ...currentScore,
-                        reached_top: true,
-                        reached_zone: true,
-                        top_attempt: currentScore.attempts || 1,
-                        zone_attempt: currentScore.zone_attempt || currentScore.attempts || 1,
-                        is_finalized: true
-                      }
-                    } else if (action === 'disqualify') {
-                      updated[selectedClimber.id] = {
-                        ...currentScore,
-                        is_disqualified: true
-                      }
-                    }
-                  }
-                  return updated
-                })
-                // NO NEED to fetch - socket.io broadcasts update
-                // fetchClimberScoresForRoute() // REMOVED - using socket.io instead
               }
-            } else {
-              // Only fetch climbers for speed competitions
-              if (selectedCompetition.type === 'speed') {
-                fetchClimbers(selectedCompetition.id, selectedCompetition.type)
-              }
+            } else if (selectedCompetition.type === 'boulder') {
+              fetchRouteProgress()
             }
           }}
         />

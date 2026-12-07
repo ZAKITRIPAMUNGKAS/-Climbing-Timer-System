@@ -1,0 +1,32 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mergeStudioPatch, getCueScene, getStudioCommand, getObsOutputStatus } from './broadcastStudio.js'
+
+test('staging a graphic preserves unrelated program layers without changing Program', () => {
+  const program = { layoutMode: 'split-2', layers: { introSlate: { visible: true }, lowerThird: { visible: false, position: 'bottom' }, ticker: { visible: true } } }
+  const preview = mergeStudioPatch(program, { layers: { introSlate: { visible: false }, lowerThird: { visible: true, variant: 'lt-simple' } } })
+  assert.deepEqual(preview, { layoutMode: 'split-2', layers: { introSlate: { visible: false }, lowerThird: { visible: true, position: 'bottom', variant: 'lt-simple' }, ticker: { visible: true } } })
+  assert.equal(program.layers.introSlate.visible, true)
+  assert.equal(program.layers.lowerThird.visible, false)
+})
+
+test('cue aliases select usable scenes while a note never selects a program scene', () => {
+  assert.equal(getCueScene('intro'), 'opening')
+  assert.equal(getCueScene('scoreboard'), 'leaderboard')
+  assert.equal(getCueScene('replay'), 'replay')
+  assert.equal(getCueScene(''), null)
+})
+
+test('Space on a focused button never takes; Alt+T is reserved outside controls', () => {
+  const focused = { closest: () => ({}) }
+  assert.equal(getStudioCommand({ code: 'Space', target: focused }), null)
+  assert.equal(getStudioCommand({ code: 'KeyT', altKey: true, target: focused }), null)
+  assert.equal(getStudioCommand({ code: 'KeyT', altKey: true, target: { closest: () => null } }), 'take')
+  assert.equal(getStudioCommand({ code: 'KeyT', altKey: true, repeat: true }), null)
+})
+
+test('record-only never signals on air and a dropped connection makes output unknown', () => {
+  assert.deepEqual(getObsOutputStatus(true, false, true), { outputUnknown: false, streamActive: false, recordActive: true })
+  assert.deepEqual(getObsOutputStatus(false, true, false), { outputUnknown: true, streamActive: false, recordActive: false })
+  assert.deepEqual(getObsOutputStatus(true, null, false), { outputUnknown: true, streamActive: false, recordActive: false })
+})

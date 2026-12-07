@@ -468,7 +468,63 @@ function NewsManagementPage() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Card View */}
+        <div className="md:hidden divide-y divide-slate-200">
+          {filteredNews.length === 0 ? (
+            <div className="px-4 py-10 text-center text-sm text-slate-500">
+              {searchQuery ? 'Tidak ada berita yang sesuai dengan pencarian.' : 'Belum ada data berita.'}
+            </div>
+          ) : (
+            filteredNews.map((article) => {
+              const excerpt = stripHtmlTags(article.description) || '-'
+              return (
+                <div key={article.id} className="p-4 space-y-3">
+                  <div className="flex items-start gap-3">
+                    {article.image ? (
+                      <img
+                        src={`${window.location.origin}${article.image}`}
+                        alt={article.title}
+                        className="w-14 h-14 object-cover rounded-lg border border-slate-200 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-14 h-14 bg-slate-100 border border-slate-200 rounded-lg flex items-center justify-center shrink-0">
+                        <span className="text-[10px] font-medium text-slate-400">No Img</span>
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-semibold text-slate-900 line-clamp-2">{article.title}</div>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        <StatusBadge tone="neutral">{article.category || 'Umum'}</StatusBadge>
+                        <span className="admin-num">{article.date}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-600 line-clamp-2">{excerpt}</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleEdit(article)}
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg cursor-pointer"
+                    >
+                      <Edit size={14} />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(article.id)}
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-medium text-red-700 bg-white hover:bg-red-50 border border-red-200 rounded-lg cursor-pointer"
+                    >
+                      <Trash2 size={14} />
+                      <span>Hapus</span>
+                    </button>
+                  </div>
+                </div>
+              )
+            })
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full table-fixed min-w-[680px]">
             <thead className="bg-slate-50 border-b border-slate-200">
               <tr>

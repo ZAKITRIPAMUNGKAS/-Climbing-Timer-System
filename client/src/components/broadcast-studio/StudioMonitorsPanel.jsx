@@ -1,25 +1,155 @@
-import React from 'react'
-import { Camera, Clock, Eraser, Eye, Maximize2, Minimize2, Monitor, Radio, RotateCcw, Route, Scissors, Square, Trophy, Zap } from 'lucide-react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Eye, Maximize2, Minimize2, MoreHorizontal, Monitor, RotateCcw, Scissors } from 'lucide-react'
 
 const backgrounds = [
-  ['dark', 'Dark', 'bg-[#070B14]'],
-  ['studio', 'Wall', 'bg-[#101828] bg-[url(/simwall.jpg)] bg-cover bg-center'],
-  ['chroma', 'Chroma', 'bg-[#00FF00]'],
-]
-const quickActions = [
-  ['clear-overlays', 'Bersihkan', Eraser, 'Bersihkan semua overlay yang sedang tayang'],
-  ['flash-event', 'Flash TOP/PB', Zap, 'Tampilkan flash event TOP / PB'],
-  ['next-route', 'Rute Berikut', Route, 'Rotasi ke jalur / rute berikutnya'],
-  ['start-break', 'Jeda 5 Menit', Clock, 'Mulai layar jeda 5 menit'],
-  ['show-podium', 'Podium', Trophy, 'Tampilkan podium juara'],
-  ['reset-timer', 'Reset Timer', RotateCcw, 'Reset timer lomba'],
+  ['dark', 'Gelap', 'bg-[#070B14]'],
+  ['studio', 'Dinding', 'bg-[#101828] bg-[url(/simwall.jpg)] bg-cover bg-center'],
+  ['chroma', 'Hijau', 'bg-[#00FF00]'],
 ]
 const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2538EB]'
-const card = 'min-w-0 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-[0_8px_28px_rgba(15,23,42,0.05)]'
+const monitorCard = 'min-w-0 rounded-xl border bg-white p-2.5'
 const chip = `inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${focusRing}`
 const chipNeutral = 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-[#F4F6FA] hover:text-slate-900'
-const pill = 'inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold tracking-wider'
+const pill = 'inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] font-bold tracking-wider'
 const corner = 'absolute size-[clamp(8px,3%,24px)] border-white/35'
+
+export const HOLD_TO_CONFIRM_MS = 600
+
+/**
+ * Tombol aman untuk aksi destruktif: harus ditahan (mouse/touch/Enter/Space)
+ * selama `holdMs` sebelum `onConfirm` dijalankan. Lepas lebih awal = batal.
+ */
+export function HoldToConfirmButton({
+  onConfirm, holdMs = HOLD_TO_CONFIRM_MS, disabled = false, className = '', fillClassName = 'bg-white/30',
+  title, children, ...rest
+}) {
+  const [holding, setHolding] = useState(false)
+  const [reducedMotion, setReducedMotion] = useState(false)
+  const timerRef = useRef(null)
+  const confirmRef = useRef(onConfirm)
+  confirmRef.current = onConfirm
+  const seconds = (holdMs / 1000).toFixed(1)
+
+  const cancel = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current)
+    timerRef.current = null
+    setHolding(false)
+  }, [])
+
+  const start = useCallback(() => {
+    if (disabled || timerRef.current) return
+    setHolding(true)
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null
+      setHolding(false)
+      confirmRef.current?.()
+    }, holdMs)
+  }, [disabled, holdMs])
+
+  useEffect(() => cancel, [cancel])
+  useEffect(() => {
+    const query = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    if (!query) return undefined
+    const update = () => setReducedMotion(query.matches)
+    update()
+    query.addEventListener?.('change', update)
+    return () => query.removeEventListener?.('change', update)
+  }, [])
+
+  return (
+    <button
+      type="button"
+      {...rest}
+      disabled={disabled}
+      title={title ? `${title} — tahan ${seconds} dtk` : `Tahan ${seconds} dtk untuk konfirmasi`}
+      aria-describedby={rest['aria-describedby']}
+      data-holding={holding || undefined}
+      onClick={(event) => {
+        rest.onClick?.(event)
+        // Assistive technologies may activate buttons with click only, without
+        // pointer or key events. Start the same timed confirmation, never a direct action.
+        if (event.detail === 0 && !event.defaultPrevented) start()
+      }}
+      onPointerDown={(event) => {
+        if (event.pointerType === 'mouse' && event.button !== 0) return
+        start()
+      }}
+      onPointerUp={cancel}
+      onPointerLeave={cancel}
+      onPointerCancel={cancel}
+      onContextMenu={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          event.stopPropagation()
+          if (!event.repeat) start()
+        }
+      }}
+      onKeyUp={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          event.stopPropagation()
+          cancel()
+        }
+      }}
+      onBlur={cancel}
+      className={`relative isolate touch-none select-none overflow-hidden ${className}`}
+    >
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-y-0 left-0 -z-10 ${fillClassName}`}
+        style={{
+          width: holding ? '100%' : '0%',
+          transition: reducedMotion ? 'none' : holding ? `width ${holdMs}ms linear` : 'width 120ms ease-out',
+        }}
+      />
+      {children}
+    </button>
+  )
+}
+
+function usePreviewFrame(previewPatch) {
+  const containerRef = useRef(null)
+  const frameRef = useRef(null)
+  const [scale, setScale] = useState(0.25)
+  const [loaded, setLoaded] = useState(false)
+  const [loadVersion, setLoadVersion] = useState(0)
+
+  useEffect(() => {
+    const node = containerRef.current
+    if (!node) return undefined
+    const update = () => {
+      const width = node.clientWidth
+      if (width > 0) setScale(width / 1920)
+    }
+    update()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(update)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+
+  const patchKey = useMemo(() => {
+    if (!previewPatch) return ''
+    try { return JSON.stringify(previewPatch) } catch { return String(Date.now()) }
+  }, [previewPatch])
+
+  useEffect(() => {
+    if (!loaded || !previewPatch || typeof window === 'undefined') return
+    const target = frameRef.current?.contentWindow
+    if (!target) return
+    try {
+      target.postMessage({ type: 'broadcast-preview-patch', patch: previewPatch }, window.location.origin)
+    } catch { /* frame preview belum siap */ }
+  }, [loaded, loadVersion, patchKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const onLoad = useCallback(() => {
+    setLoaded(true)
+    setLoadVersion((value) => value + 1)
+  }, [])
+
+  return { containerRef, frameRef, scale, loaded, onLoad }
+}
 
 function SafeArea() {
   return (
@@ -32,197 +162,124 @@ function SafeArea() {
   )
 }
 
-function StagedGraphic({ scene }) {
-  const sceneType = `${scene?.id || ''} ${scene?.previewType || ''} ${scene?.label || ''}`
-  const hasScoreboard = !/opening|break|intro|closing|intermission/i.test(sceneType) && (
-    scene?.athleteName || scene?.bibNumber != null || scene?.routeLabel || /athlete|lower.?third|standings|leaderboard|split/i.test(sceneType)
-  )
-
-  return (
-    <div className="relative isolate aspect-video overflow-hidden rounded-xl bg-[#070B14] [container-type:inline-size]">
-      <div aria-hidden="true" className="absolute inset-0 bg-[url(/about-mountain.jpg)] bg-cover bg-center opacity-25" />
-      <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-br from-[#101828]/90 via-[#070B14]/45 to-[#070B14]" />
-      <div aria-hidden="true" className="absolute -bottom-[30%] -right-[8%] top-[5%] w-[44%] -skew-x-[27deg] border-l border-[#167BFF]/55 bg-[#12315D]/50" />
-      <div aria-hidden="true" className="absolute -right-[4%] -top-[25%] h-[62%] w-[18%] -skew-x-[27deg] border-l-2 border-[#E11D23] bg-[#E11D23]/30" />
-      <SafeArea />
-
-      {hasScoreboard ? (
-        <div className="absolute inset-x-[8%] bottom-[11%] isolate flex items-stretch">
-          <div aria-hidden="true" className="absolute inset-0 -z-10 -skew-x-12 border border-[#167BFF]/45 bg-[#10294F] shadow-lg" />
-          {scene?.bibNumber != null && scene.bibNumber !== '' && (
-            <span className="relative isolate grid min-w-[14%] shrink-0 place-items-center px-[2%] text-[4cqw] font-black tabular-nums text-white">
-              <span aria-hidden="true" className="absolute inset-0 -z-10 -skew-x-12 bg-[#E11D23]" />
-              {scene.bibNumber}
-            </span>
-          )}
-          <div className="min-w-0 flex-1 px-[4%] py-[2%]">
-            <div className="truncate text-[4.4cqw] font-black uppercase leading-tight text-white">{scene?.athleteName || scene?.label}</div>
-            {(scene?.athleteClub || scene?.sublabel) && (
-              <div className="truncate text-[2.3cqw] font-semibold uppercase tracking-wider text-blue-200">{scene.athleteClub || scene.sublabel}</div>
-            )}
-          </div>
-          {scene?.routeLabel && <span className="max-w-[27%] self-center truncate pr-[3%] text-[2.6cqw] font-bold uppercase tabular-nums text-slate-100">{scene.routeLabel}</span>}
-        </div>
-      ) : (
-        <div className="absolute inset-0 grid place-items-center p-[9%] text-center">
-          <div className="relative isolate max-w-full px-[6%] py-[4%]">
-            <div aria-hidden="true" className="absolute inset-0 -z-10 -skew-x-12 border border-[#167BFF]/55 border-l-[5px] border-l-[#E11D23] bg-[#10294F]/95 shadow-[0_12px_32px_#070B14]" />
-            <div className="text-[2.5cqw] font-bold uppercase tracking-[0.24em] text-blue-200">Sirkuit Panjat Tebing</div>
-            <div className="whitespace-nowrap text-[7cqw] font-black uppercase italic leading-none tracking-tight text-white">Solo Raya 2026</div>
-            <div className="mt-[3%] truncate text-[2.6cqw] font-bold uppercase tracking-widest text-slate-200">{scene?.sublabel || scene?.label || 'Next Scene'}</div>
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
 export function StudioMonitorsPanel({
   monitorContainerRef, monitorScale = 1, previewStageUrl, previewLoading, onPreviewLoaded,
   onReloadPreview, monitorBg = 'dark', onChangeMonitorBg, pgmExpanded, onTogglePgmExpanded,
-  activeBlockingLabel, onClearOverlays, liveClock = '00:00:00', stagedScene, onTake, onCut,
-  onQuickAction, streamActive, onToggleStream, recordActive, onToggleRecord, onSaveSnapshotClip,
-  studioMode = true,
+  activeBlockingLabel, onCloseBlocking, onClearOverlays, stagedScene, previewLabel,
+  hasPending = false, canTake = false, transitionLabel = 'Transisi', outputUnknown = false,
+  streamActive = false, recordActive = false, programLabel = 'Program lokal',
+  onTake, onCut, previewPatch, stageState, previewSynced = false, previewFrameUrl = '/overlay/stage?preview=1&pv=1',
 }) {
+  const pvw = usePreviewFrame(previewPatch || stageState || null)
+  const previewIdle = previewSynced && !hasPending && !previewLabel && !stagedScene?.label
   const ExpandIcon = pgmExpanded ? Minimize2 : Maximize2
   const expandLabel = pgmExpanded ? 'Tutup Theater' : 'Perbesar Program'
   const selectedBg = monitorBg === 'wall' ? 'studio' : monitorBg
   const background = backgrounds.find(([id]) => id === selectedBg)?.[2] || backgrounds[0][2]
-  const pairedMonitor = pgmExpanded ? '' : 'lg:row-span-2 lg:grid lg:grid-rows-subgrid lg:gap-y-0'
 
-  function runQuickAction(id) {
-    if (id === 'clear-overlays') {
-      onClearOverlays?.()
-    } else {
-      onQuickAction?.(id)
-    }
-  }
+  const pvwText = previewLabel || stagedScene?.label || (previewIdle ? '= Program' : 'Belum dipilih')
+  const pgmStatus = outputUnknown ? 'UNKNOWN' : streamActive ? 'ON AIR' : 'STANDBY'
+  const monitorMax = pgmExpanded ? 'max-w-[calc(58dvh*16/9)]' : 'max-w-[calc(32dvh*16/9)] xl:max-w-[calc(34dvh*16/9)]'
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef(null)
+  useEffect(() => {
+    if (!menuOpen) return undefined
+    const onDown = (event) => { if (menuRef.current && !menuRef.current.contains(event.target)) setMenuOpen(false) }
+    const onKey = (event) => { if (event.key === 'Escape') setMenuOpen(false) }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
+  }, [menuOpen])
 
   return (
-    <section aria-label="Monitor siaran" className="space-y-3.5 text-slate-900">
-      <div className={`grid grid-cols-1 items-start gap-3.5 ${pgmExpanded ? '' : 'lg:grid-cols-2'}`}>
-        {!pgmExpanded && (
-          <section aria-label="Preview" className={`${card} ${pairedMonitor}`}>
-            <div className="mb-2.5 flex min-h-8 flex-wrap items-center gap-2">
-              <h2 className={`${pill} border-emerald-200 bg-emerald-50 text-emerald-700`}>
-                <Eye size={13} aria-hidden="true" /> PREVIEW
-              </h2>
-              <span className="min-w-0 truncate rounded-lg border border-slate-200 bg-[#F4F6FA] px-2 py-1 text-[11px] font-semibold text-slate-700" title={stagedScene?.label || 'Next Scene'}>
-                {stagedScene?.label || 'Next Scene'}
-              </span>
-              {stagedScene && <span className="ml-auto text-[11px] font-medium text-slate-400">Siap di-Take</span>}
-            </div>
-            <div className="overflow-hidden rounded-xl bg-[#070B14]">
-              <StagedGraphic scene={stagedScene} />
-            </div>
-          </section>
-        )}
+    <section aria-label="Monitor siaran" className="space-y-2 text-slate-900">
+      <div className={`grid grid-cols-1 items-start gap-2 ${pgmExpanded ? '' : 'lg:grid-cols-2'}`}>
+        <section aria-label="Preview" className={`${monitorCard} flex flex-col ${pgmExpanded ? 'hidden' : ''} ${previewIdle ? 'border-emerald-500/30' : 'border-emerald-500/70'}`}>
+          <div className="mb-1.5 flex min-h-6 items-center gap-1.5">
+            <h2 className={`min-w-0 truncate text-[11px] font-bold tracking-wide ${previewIdle ? 'text-emerald-700/70' : 'text-emerald-700'}`} title={pvwText}>
+              <Eye size={12} className="mr-1 inline align-[-1px]" aria-hidden="true" />PVW · {pvwText}
+            </h2>
+          </div>
+          <div ref={pvw.containerRef} aria-busy={!pvw.loaded} className={`relative mx-auto aspect-video w-full ${monitorMax} overflow-hidden rounded-lg bg-[#070B14] ring-1 ring-inset ring-slate-900/10`}>
+            <iframe
+              ref={pvw.frameRef}
+              title="Preview siaran (belum tayang)"
+              src={previewFrameUrl}
+              onLoad={pvw.onLoad}
+              tabIndex={-1}
+              className={`pointer-events-none absolute left-0 top-0 origin-top-left border-0 transition-opacity motion-reduce:transition-none ${pvw.loaded ? 'opacity-100' : 'opacity-0'}`}
+              style={{ width: 1920, height: 1080, transform: `scale(${pvw.scale})` }}
+            />
+            {!pvw.loaded && <span role="status" className="absolute inset-0 grid place-items-center text-xs font-medium text-slate-300">Memuat Preview…</span>}
+            <SafeArea />
+          </div>
+        </section>
 
-        <section aria-label="Program" className={`${card} ${pairedMonitor}`}>
-          <div className="mb-2.5 flex min-h-8 flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h2 className={`${pill} border-red-200 bg-red-50 text-red-600`}>
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-red-500 motion-safe:animate-pulse" />
-                PROGRAM · LIVE
+        <section aria-label="Program lokal" className={`${monitorCard} flex flex-col border-red-500/80`}>
+          <div className="mb-1.5 flex min-h-6 items-center justify-between gap-1.5">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <h2 className="min-w-0 truncate text-[11px] font-bold tracking-wide text-red-700" title={`${programLabel} · ${pgmStatus}`}>
+                <Monitor size={12} className="mr-1 inline align-[-1px]" aria-hidden="true" />PGM · {programLabel} · <span role="status" className={outputUnknown ? 'text-amber-700' : streamActive ? 'text-red-600' : 'text-slate-500'}>{pgmStatus}</span>
               </h2>
-              <span className="font-mono text-xs font-semibold tabular-nums text-slate-600">{liveClock}</span>
+              {recordActive && <span role="status" className={`${pill} border-red-200 bg-red-50 py-0.5 text-red-700`}>REKAM</span>}
               {activeBlockingLabel && (
-                <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 py-0.5 pl-2 pr-0.5 text-[11px] font-semibold text-amber-800">
-                  <span className="truncate" title={activeBlockingLabel}>Tayang: {activeBlockingLabel}</span>
-                  <button type="button" aria-label="Tutup overlay yang sedang tayang" onClick={onClearOverlays} className={`rounded-md bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-amber-700 ${focusRing}`}>Tutup</button>
+                <span className="inline-flex min-w-0 items-center gap-1 rounded-md border border-amber-200 bg-amber-50 py-0.5 pl-1.5 pr-0.5 text-[10px] font-semibold text-amber-800">
+                  <span className="truncate max-w-[110px]" title={activeBlockingLabel}>{activeBlockingLabel}</span>
+                  <button type="button" aria-label="Tutup tampilan yang sedang tayang" onClick={onCloseBlocking} className={`rounded bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-amber-700 ${focusRing}`}>Tutup</button>
                 </span>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <div role="group" aria-label="Latar monitor Program" className="flex rounded-lg border border-slate-200 bg-[#F4F6FA] p-0.5">
-                {backgrounds.map(([id, label]) => (
-                  <button key={id} type="button" aria-pressed={selectedBg === id} onClick={() => onChangeMonitorBg?.(id)} className={`min-h-6 rounded-md px-2 text-[11px] font-semibold transition-colors ${focusRing} ${selectedBg === id ? 'bg-white text-[#2538EB] shadow-sm ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-900'}`}>
-                    {label}
+            <div ref={menuRef} className="relative shrink-0">
+              <button type="button" aria-label="Opsi monitor Program" title="Opsi monitor Program" aria-haspopup="true" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)} className={`inline-flex size-6 items-center justify-center rounded-md border ${focusRing} ${menuOpen ? 'border-slate-300 bg-slate-100 text-slate-900' : 'border-transparent text-slate-600 hover:bg-slate-100'}`}>
+                <MoreHorizontal size={14} aria-hidden="true" />
+              </button>
+              {menuOpen && (
+                <div role="group" aria-label="Opsi monitor Program" className="absolute right-0 top-full z-30 mt-1 w-56 space-y-2 rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
+                  <div role="group" aria-label="Latar monitor Program" className="flex rounded-md border border-slate-200 bg-[#F4F6FA] p-0.5">
+                    {backgrounds.map(([id, label]) => (
+                      <button key={id} type="button" aria-pressed={selectedBg === id} onClick={() => onChangeMonitorBg?.(id)} className={`min-h-7 flex-1 rounded px-1.5 text-[11px] font-semibold transition-colors ${focusRing} ${selectedBg === id ? 'bg-white text-[#2538EB] shadow-sm ring-1 ring-slate-200' : 'text-slate-600 hover:text-slate-900'}`}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <button type="button" onClick={() => { onReloadPreview?.(); setMenuOpen(false) }} className={`${chip} ${chipNeutral} w-full justify-start`}>
+                    <RotateCcw size={13} aria-hidden="true" /> Muat ulang
                   </button>
-                ))}
-              </div>
-              <button type="button" aria-label="Muat ulang Program" title="Muat ulang Program" onClick={onReloadPreview} className={`${chip} ${chipNeutral} min-w-8 px-2`}>
-                <RotateCcw size={14} aria-hidden="true" />
-              </button>
-              <button type="button" aria-label={expandLabel} title={expandLabel} aria-pressed={pgmExpanded} onClick={onTogglePgmExpanded} className={`${chip} min-w-8 px-2 ${pgmExpanded ? 'border-[#2538EB] bg-[#2538EB] text-white hover:bg-[#1D2FC7]' : chipNeutral}`}>
-                <ExpandIcon size={14} aria-hidden="true" />
-                {pgmExpanded && expandLabel}
-              </button>
+                  <button type="button" aria-pressed={pgmExpanded} onClick={() => { onTogglePgmExpanded?.(); setMenuOpen(false) }} className={`${chip} w-full justify-start ${pgmExpanded ? 'border-[#2538EB] bg-[#2538EB] text-white hover:bg-[#1D2FC7]' : chipNeutral}`}>
+                    <ExpandIcon size={13} aria-hidden="true" /> {expandLabel}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
-          <div ref={monitorContainerRef} aria-busy={previewLoading} className={`relative aspect-video w-full overflow-hidden rounded-xl ring-1 ring-inset ring-slate-900/10 ${background}`}>
+          <div ref={monitorContainerRef} aria-busy={previewLoading} className={`relative mx-auto aspect-video w-full ${monitorMax} overflow-hidden rounded-lg ring-1 ring-inset ring-slate-900/10 ${background}`}>
             {previewStageUrl && (
-              <iframe
-                title="Program siaran langsung"
-                src={previewStageUrl}
-                onLoad={onPreviewLoaded}
-                tabIndex={-1}
-                className={`pointer-events-none absolute left-0 top-0 origin-top-left border-0 transition-opacity motion-reduce:transition-none ${previewLoading ? 'opacity-0' : 'opacity-100'}`}
-                style={{ width: 1920, height: 1080, transform: `scale(${monitorScale})` }}
-              />
+              <iframe title="Program siaran lokal" src={previewStageUrl} onLoad={onPreviewLoaded} tabIndex={-1} className={`pointer-events-none absolute left-0 top-0 origin-top-left border-0 transition-opacity motion-reduce:transition-none ${previewLoading ? 'opacity-0' : 'opacity-100'}`} style={{ width: 1920, height: 1080, transform: `scale(${monitorScale})` }} />
             )}
             <SafeArea />
-            {previewLoading && (
-              <div role="status" className="absolute inset-0 z-20 grid place-content-center bg-[#070B14]/90 p-4">
-                <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-200">
-                  <span aria-hidden="true" className="size-4 rounded-full border-2 border-blue-400/25 border-t-blue-400 motion-safe:animate-spin" />
-                  Memuat Program <span className="font-mono tabular-nums text-slate-400">1920×1080</span>
-                </span>
-              </div>
-            )}
+            {previewLoading && <div role="status" className="absolute inset-0 z-20 grid place-content-center bg-[#070B14]/90 p-4"><span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-200"><span aria-hidden="true" className="size-4 rounded-full border-2 border-blue-400/25 border-t-blue-400 motion-safe:animate-spin" />Memuat Program lokal</span></div>}
           </div>
         </section>
       </div>
 
-      <div className={`${card} flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between`}>
-        <div className="min-w-0 space-y-2">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Aksi Cepat</p>
-          <div role="toolbar" aria-label="Aksi cepat siaran" className="flex flex-wrap items-center gap-1.5">
-            {quickActions.map(([id, label, Icon, hint]) => (
-              <button key={id} type="button" title={hint} onClick={() => runQuickAction(id)} className={`${chip} ${id === 'clear-overlays' ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100' : chipNeutral}`}>
-                <Icon size={13} aria-hidden="true" /> {label}
-              </button>
-            ))}
-            <span aria-hidden="true" className="mx-1 hidden h-5 w-px bg-slate-200 sm:block" />
-            <button type="button" aria-pressed={Boolean(recordActive)} title={recordActive ? 'Hentikan rekaman' : 'Mulai rekaman'} onClick={onToggleRecord} className={`${chip} ${recordActive ? 'border-red-200 bg-red-50 text-red-600 hover:bg-red-100' : chipNeutral}`}>
-              {recordActive ? <Square size={11} fill="currentColor" aria-hidden="true" /> : <span aria-hidden="true" className="size-2.5 rounded-full bg-red-500" />}
-              {recordActive ? 'Stop Rekam' : 'Rekam'}
-            </button>
-            <button type="button" title="Simpan snapshot / clip replay" onClick={onSaveSnapshotClip} className={`${chip} ${chipNeutral}`}>
-              <Camera size={13} aria-hidden="true" /> Snapshot
-            </button>
-            <button type="button" aria-pressed={Boolean(streamActive)} title={streamActive ? 'Hentikan stream' : 'Mulai stream'} onClick={onToggleStream} className={`${chip} ${streamActive ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : chipNeutral}`}>
-              <Radio size={13} aria-hidden="true" /> {streamActive ? 'Stop Stream' : 'Stream'}
-            </button>
-            <button type="button" aria-pressed={Boolean(pgmExpanded)} title={pgmExpanded ? expandLabel : 'Buka mode Theater'} onClick={onTogglePgmExpanded} className={`${chip} ${pgmExpanded ? 'border-[#2538EB]/30 bg-[#2538EB]/10 text-[#2538EB]' : chipNeutral}`}>
-              <Monitor size={13} aria-hidden="true" /> Theater
-            </button>
-          </div>
-        </div>
-        <div className="flex shrink-0 items-stretch gap-2">
-          <button
-            type="button"
-            onClick={onTake}
-            disabled={!studioMode}
-            title={studioMode ? 'Kirim Preview ke Program dengan transisi' : 'Aktifkan Studio Mode untuk memakai Take'}
-            className={`flex flex-1 flex-col items-center justify-center rounded-xl bg-[#2538EB] px-6 py-2 text-white shadow-[0_6px_16px_rgba(37,56,235,0.25)] transition-colors hover:bg-[#1D2FC7] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none xl:flex-none ${focusRing}`}
-          >
-            <span className="text-sm font-bold leading-tight">Take</span>
-            <span className="text-[10px] font-semibold opacity-80">Transisi</span>
-          </button>
-          <button
-            type="button"
-            onClick={onCut}
-            title="Potong langsung ke Program tanpa transisi"
-            className={`flex flex-1 flex-col items-center justify-center rounded-xl bg-red-600 px-6 py-2 text-white shadow-[0_6px_16px_rgba(225,29,35,0.25)] transition-colors hover:bg-red-700 xl:flex-none ${focusRing}`}
-          >
-            <span className="inline-flex items-center gap-1.5 text-sm font-bold leading-tight"><Scissors size={13} aria-hidden="true" /> Cut</span>
-            <span className="text-[10px] font-semibold opacity-80">Langsung</span>
-          </button>
-        </div>
+      <div className="flex flex-wrap items-center justify-end gap-2 rounded-xl border border-slate-200 bg-white p-1.5">
+        {onClearOverlays && (
+          <button type="button" onClick={onClearOverlays} className={`${chip} ${chipNeutral}`}>Bersihkan grafis</button>
+        )}
+        <span className={`mr-auto inline-flex items-center gap-1.5 text-[11px] font-semibold ${hasPending ? 'text-emerald-700' : 'text-slate-500'}`} aria-live="polite">
+          <span aria-hidden="true" className={`size-1.5 rounded-full ${hasPending ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+          {hasPending ? `Siap di-Take · ${transitionLabel}` : 'Tidak ada perubahan di PVW'}
+        </span>
+        <button type="button" onClick={onTake} disabled={!canTake} title={canTake ? `Kirim PVW ke Program dengan ${transitionLabel}` : 'Tidak ada perubahan yang siap di-Take'} className={`inline-flex min-h-9 items-center justify-center rounded-lg bg-[#2538EB] px-4 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#1D2FC7] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none ${focusRing}`}>
+          Take <span className="ml-1 font-medium opacity-80">· {transitionLabel}</span>
+        </button>
+        <HoldToConfirmButton onConfirm={onCut} disabled={!canTake} aria-label="Cut langsung ke Program (tahan untuk konfirmasi)" title="Potong langsung ke Program tanpa transisi" fillClassName="bg-red-950/40" className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-red-600 px-4 text-xs font-bold text-white shadow-sm transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`}>
+          <Scissors size={13} aria-hidden="true" /> Cut <span className="font-medium opacity-80">· tahan</span>
+        </HoldToConfirmButton>
       </div>
     </section>
   )
 }
 
 export default StudioMonitorsPanel
+

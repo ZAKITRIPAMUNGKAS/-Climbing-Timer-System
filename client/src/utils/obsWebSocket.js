@@ -253,6 +253,32 @@ export class ObsWebSocketClient {
     })
   }
 
+  async getTelemetry(previousStream = null) {
+    const [stats, stream] = await Promise.all([
+      this.call('GetStats').catch(() => null),
+      this.call('GetStreamStatus').catch(() => null)
+    ])
+    const isNumber = (value) => Number.isFinite(value) && value >= 0
+    let bitrateKbps = null
+    if (stream?.outputActive && previousStream?.outputActive &&
+      isNumber(stream.outputBytes) && isNumber(previousStream.outputBytes) &&
+      isNumber(stream.outputDuration) && isNumber(previousStream.outputDuration)) {
+      const bytes = stream.outputBytes - previousStream.outputBytes
+      const elapsedMs = stream.outputDuration - previousStream.outputDuration
+      if (bytes >= 0 && elapsedMs > 0) bitrateKbps = Math.round(bytes * 8 / elapsedMs)
+    }
+
+    const output = stream?.outputActive ? stream : stats
+    return {
+      stream,
+      bitrateKbps,
+      fps: isNumber(stats?.activeFps) ? stats.activeFps : null,
+      cpuPercent: isNumber(stats?.cpuUsage) ? stats.cpuUsage : null,
+      droppedFrames: isNumber(output?.outputSkippedFrames) ? output.outputSkippedFrames : null,
+      totalFrames: isNumber(output?.outputTotalFrames) ? output.outputTotalFrames : null
+    }
+  }
+
   disconnect() {
     this.connected = false
     if (this.ws) {

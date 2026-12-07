@@ -511,6 +511,15 @@ function LandingPage() {
 
       {/* --- JADWAL SECTION --- */}
       <section id="schedule" className="relative py-14 sm:py-18 bg-[#16161A] border-t border-white/5 overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-25"
+          style={{ backgroundImage: "url('/simwall.jpg')" }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#16161A] via-[#16161A]/75 to-[#16161A]"
+        />
         <MountainBackdrop reversed className="bottom-0 h-24 sm:h-28" />
 
         <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
@@ -560,8 +569,20 @@ function LandingPage() {
                       )}
                     </div>
 
-                    <div className="flex-1 relative rounded-2xl bg-[#1B1B21] border border-amber-500/30 p-5 overflow-hidden shadow-lg">
-                      {/* Decorative red peak silhouette on right edge */}
+                    <div className="flex-1 relative rounded-2xl bg-[#1B1B21] border border-amber-500/30 p-5 overflow-hidden shadow-lg group">
+                      {/* Climbing photo background inside card */}
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-40 group-hover:scale-105 transition-transform duration-500"
+                        style={{
+                          backgroundImage: `url('${['/hero-landing.jpg', '/hero-livescore.jpg', '/hero-carabiner.jpg'][index % 3]}')`
+                        }}
+                      />
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#16161C] via-[#16161C]/90 to-[#16161C]/45"
+                      />
+                      {/* Subtle red peak accent on right edge */}
                       <svg
                         aria-hidden="true"
                         viewBox="0 0 220 120"

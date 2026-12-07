@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   ArrowLeft,
   ArrowRight,
@@ -28,13 +29,6 @@ const STEPS = [
   { id: 'camera', title: 'Sumber Kamera', desc: 'Webcam / HDMI / IP Cam', icon: Camera }
 ]
 
-const INTRO_THEMES = [
-  ['cobalt-rush', 'Cobalt Rush (Solo Raya)'],
-  ['championship-gold', 'Championship Gold'],
-  ['midnight-neon', 'Midnight Neon Cyan'],
-  ['clean-studio', 'Clean White Studio']
-]
-
 const BUG_POSITIONS = [
   ['top-left', 'Kiri Atas'],
   ['top-right', 'Kanan Atas'],
@@ -48,7 +42,7 @@ const BOULDER_FORMATS = [
 ]
 
 const INPUT =
-  'w-full rounded-xl border border-slate-200/80 bg-[#F4F6FA] px-3.5 py-2.5 text-xs font-medium text-slate-900 placeholder:text-slate-400 transition-all focus:bg-white focus:border-[#2538EB] focus:ring-4 focus:ring-blue-500/10 focus:outline-none'
+  'w-full min-h-10 rounded-xl border border-slate-300 bg-[#F4F6FA] px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-500 transition-colors focus:bg-white focus:border-[#2538EB] focus:ring-4 focus:ring-blue-500/10 focus:outline-none'
 
 function Field({ label, children, className = '' }) {
   return (
@@ -72,8 +66,8 @@ function Segmented({ options, value, onChange }) {
           aria-pressed={value === id}
           className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold cursor-pointer transition-all ${
             value === id
-              ? 'bg-[#2538EB] text-white shadow-sm'
-              : 'text-slate-500 hover:text-slate-900'
+              ? 'bg-[#2538EB] text-white'
+              : 'text-slate-700 hover:text-slate-950'
           }`}
         >
           {label}
@@ -98,9 +92,6 @@ export function StudioPreFlightSetup({
   onUploadHeaderLogo,
   onRemoveHeaderLogo,
   uploadingLogo,
-  introDraft,
-  onChangeIntroDraft,
-  onSaveIntro,
   sponsors = [],
   sponsorForm,
   onChangeSponsorForm,
@@ -114,7 +105,9 @@ export function StudioPreFlightSetup({
   onResetSponsorForm,
   bgmMonitorLocal = false,
   onToggleBgmMonitorLocal,
-  onEnterLiveBroadcast
+  onEnterLiveBroadcast,
+  obsConnected,
+  socketConnected
 }) {
   const [stepIdx, setStepIdx] = useState(0)
   const [cameraDevices, setCameraDevices] = useState([])
@@ -126,7 +119,6 @@ export function StudioPreFlightSetup({
   const isLastStep = stepIdx === STEPS.length - 1
   const isBoulder = stageState?.activeCategory !== 'speed'
   const branding = brandingDraft || {}
-  const intro = introDraft || {}
   const form = sponsorForm || {}
   const sponsorBug = stageState?.layers?.sponsorBug || {}
   const bgm = stageState?.layers?.bgm || {}
@@ -140,7 +132,6 @@ export function StudioPreFlightSetup({
   const progressPct = Math.round(((stepIdx + 1) / STEPS.length) * 100)
 
   const updateBranding = (patch) => onChangeBrandingDraft?.({ ...branding, ...patch })
-  const updateIntro = (patch) => onChangeIntroDraft?.({ ...intro, ...patch })
   const updateSponsorForm = (patch) => onChangeSponsorForm?.({ ...form, ...patch })
   const updateBgm = (patch) => onUpdateStage?.({ layers: { bgm: { ...bgm, ...patch } } })
   const updateCamera = (patch) => onUpdateStage?.({ layers: { camera: { ...camera, ...patch } } })
@@ -184,7 +175,6 @@ export function StudioPreFlightSetup({
   const commitCurrentStep = () => {
     if (step.id === 'event') {
       onSaveBranding?.()
-      onSaveIntro?.(false)
     }
   }
 
@@ -201,10 +191,10 @@ export function StudioPreFlightSetup({
     <div className="mx-auto w-full max-w-5xl py-1">
       <div className="flex flex-col md:flex-row gap-5 items-start">
         {/* LEFT RAIL: Clean Vertical Stepper (matches reference) */}
-        <aside className="w-full md:w-64 shrink-0 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_14px_38px_rgba(15,23,42,0.06)] flex flex-col justify-between">
+        <aside className="w-full md:w-64 shrink-0 rounded-2xl border border-slate-300 bg-white p-4 flex flex-col justify-between">
           <div>
             <div className="mb-6 flex items-center gap-3">
-              <div className="grid size-9 place-content-center rounded-xl bg-[#2538EB] text-white shadow-sm">
+              <div className="grid size-9 place-content-center rounded-xl bg-[#2538EB] text-white">
                 <span className="size-2.5 rounded-full bg-white" />
               </div>
               <div>
@@ -246,7 +236,7 @@ export function StudioPreFlightSetup({
                             ? 'bg-emerald-500 text-white'
                             : active
                             ? 'bg-[#2538EB] text-white ring-4 ring-blue-100'
-                            : 'border-2 border-slate-200 bg-white text-slate-400 group-hover:border-slate-300'
+                            : 'border-2 border-slate-300 bg-white text-slate-600 group-hover:border-slate-400'
                         }`}
                       >
                         {completed ? <Check size={14} strokeWidth={2.5} /> : <Icon size={14} />}
@@ -280,15 +270,15 @@ export function StudioPreFlightSetup({
               commitCurrentStep()
               onEnterLiveBroadcast?.()
             }}
-            className="mt-6 w-full rounded-xl border border-slate-200 bg-[#F8FAFC] hover:bg-slate-100 px-3.5 py-2.5 text-left transition-colors cursor-pointer"
+            className="mt-6 w-full min-h-11 rounded-xl border border-slate-300 bg-[#F8FAFC] hover:bg-slate-100 px-3.5 py-2.5 text-left transition-colors cursor-pointer"
           >
-            <div className="text-[11px] text-slate-500">Sudah siap tanpa ubah data?</div>
-            <div className="text-xs font-bold text-[#2538EB]">Langsung ke Live Broadcast →</div>
+            <div className="text-xs text-slate-600">Draf yang disimpan tidak langsung dibagikan ke siaran.</div>
+            <div className="text-sm font-bold text-[#2538EB]">Buka Studio →</div>
           </button>
         </aside>
 
         {/* RIGHT CARD: Clean Form Surface */}
-        <section className="flex-1 min-w-0 w-full rounded-2xl border border-slate-200/80 bg-white shadow-[0_14px_38px_rgba(15,23,42,0.06)] overflow-hidden">
+        <section className="flex-1 min-w-0 w-full rounded-2xl border border-slate-300 bg-white overflow-hidden">
           {/* Card Header + Progress Line */}
           <div className="px-6 pt-5 pb-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -302,8 +292,8 @@ export function StudioPreFlightSetup({
                 <h2 className="text-base font-bold text-slate-900">{step.title}</h2>
               </div>
             </div>
-            <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-[#2538EB]">
-              In Progress
+            <span className="rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800">
+              Langkah {stepIdx + 1} dari {STEPS.length}
             </span>
           </div>
           <div className="h-1 w-full bg-slate-100">
@@ -394,73 +384,14 @@ export function StudioPreFlightSetup({
                   </div>
                 </div>
 
-                <div className="border-t border-slate-100 pt-4 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">
-                      Layar Pembuka (Intro Slate)
-                    </span>
-                    <span className="text-[11px] text-slate-400">Tampil saat template Opening dipilih</span>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                  <div>
+                    <div className="text-xs font-bold text-slate-800">Layar Pembuka</div>
+                    <p className="mt-1 text-xs text-slate-600">Edit foto dan teks, lalu lihat pratinjau Opening.</p>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <Field label="Tema Visual">
-                      <select
-                        value={intro.theme || 'cobalt-rush'}
-                        onChange={(e) => updateIntro({ theme: e.target.value })}
-                        className={INPUT}
-                      >
-                        {INTRO_THEMES.map(([id, label]) => (
-                          <option key={id} value={id}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                    <Field label="Eyebrow / Kicker">
-                      <input
-                        type="text"
-                        value={intro.eyebrow || ''}
-                        onChange={(e) => updateIntro({ eyebrow: e.target.value })}
-                        placeholder="SIRKUIT PANJAT TEBING"
-                        className={INPUT}
-                      />
-                    </Field>
-                    <Field label="Judul Utama (Headline)">
-                      <input
-                        type="text"
-                        value={intro.headline || ''}
-                        onChange={(e) => updateIntro({ headline: e.target.value })}
-                        placeholder="SOLO RAYA 2026"
-                        className={INPUT}
-                      />
-                    </Field>
-                    <Field label="Subjudul Babak">
-                      <input
-                        type="text"
-                        value={intro.subheadline || ''}
-                        onChange={(e) => updateIntro({ subheadline: e.target.value })}
-                        placeholder="GRAND FINAL — BOULDER & SPEED"
-                        className={INPUT}
-                      />
-                    </Field>
-                    <Field label="Lokasi / Venue">
-                      <input
-                        type="text"
-                        value={intro.venue || ''}
-                        onChange={(e) => updateIntro({ venue: e.target.value })}
-                        placeholder="FPTI KARANGANYAR • JAWA TENGAH"
-                        className={INPUT}
-                      />
-                    </Field>
-                    <Field label="Teks Status Bawah">
-                      <input
-                        type="text"
-                        value={intro.ctaBadge || ''}
-                        onChange={(e) => updateIntro({ ctaBadge: e.target.value })}
-                        placeholder="PERTANDINGAN SEGERA DIMULAI"
-                        className={INPUT}
-                      />
-                    </Field>
-                  </div>
+                  <Link to="/dashboard/broadcast-intro" target="_blank" rel="noopener" className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-slate-300 px-3 text-xs font-semibold text-[#2538EB] hover:bg-slate-100 focus-visible:outline">
+                    Pengaturan Intro <ArrowRight size={14} aria-hidden="true" />
+                  </Link>
                 </div>
               </>
             )}
@@ -682,7 +613,11 @@ export function StudioPreFlightSetup({
             )}
 
             {step.id === 'music' && (
-              <div className="space-y-5">
+              <>
+                <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-950">
+                  Audio BGM ini adalah kontrol program, bukan cue terpisah. Audio lokal yang diputar mengikuti program live.
+                </p>
+                <div className="space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="text-xs font-bold text-slate-800">Pilih Lagu Bebas Hak Cipta</div>
@@ -693,10 +628,10 @@ export function StudioPreFlightSetup({
                       <button
                         type="button"
                         onClick={onToggleBgmMonitorLocal}
-                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                        className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm font-semibold cursor-pointer ${
                           bgmMonitorLocal
-                            ? 'border-blue-200 bg-blue-50 text-[#2538EB]'
-                            : 'border-slate-200 bg-white text-slate-500 hover:text-slate-800'
+                            ? 'border-blue-700 bg-blue-50 text-blue-900'
+                            : 'border-slate-300 bg-white text-slate-700 hover:text-slate-950'
                         }`}
                       >
                         {bgmMonitorLocal ? <Volume2 size={13} /> : <VolumeX size={13} />}
@@ -766,6 +701,7 @@ export function StudioPreFlightSetup({
                   </label>
                 </div>
               </div>
+              </>
             )}
 
             {step.id === 'camera' && (
@@ -860,13 +796,27 @@ export function StudioPreFlightSetup({
             )}
           </div>
 
+          {isLastStep && (
+            <div className="mx-5 mb-4 rounded-xl border border-slate-300 bg-slate-50 p-4" aria-label="Ringkasan kesiapan siaran">
+              <h3 className="text-sm font-bold text-slate-900">Ringkasan kesiapan siaran</h3>
+              <dl className="mt-2 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+                <div><dt className="font-semibold text-slate-700">Event</dt><dd className="text-slate-900">{branding.eventTitle || 'Judul belum diisi'}{branding.eventSubtitle ? ` · ${branding.eventSubtitle}` : ''}</dd></div>
+                <div><dt className="font-semibold text-slate-700">Kategori & format</dt><dd className="text-slate-900">{isBoulder ? `Boulder · ${stageState?.boulderFormat === 'concurrent' ? 'Serentak' : 'Bergantian'} · ${totalBoulders} jalur` : 'Speed'}</dd></div>
+                <div><dt className="font-semibold text-slate-700">Musik program</dt><dd className="text-slate-900">{bgm.title || 'Musik belum dipilih'} · {bgmPlaying ? 'berjalan' : 'berhenti'}</dd></div>
+                <div><dt className="font-semibold text-slate-700">Kamera stage</dt><dd className="text-slate-900">{cameraEnabled ? (camera.deviceLabel || camera.streamUrl || 'Aktif, sumber default') : 'Nonaktif'}{camera.cam2Label ? ` · Cam 2: ${camera.cam2Label}` : ''}</dd></div>
+                <div><dt className="font-semibold text-slate-700">OBS</dt><dd className="text-slate-900">{obsConnected === undefined ? 'Status tidak tersedia' : obsConnected ? 'Terhubung' : 'Tidak terhubung'}</dd></div>
+                <div><dt className="font-semibold text-slate-700">Koneksi studio</dt><dd className="text-slate-900">{socketConnected === undefined ? 'Status tidak tersedia' : socketConnected ? 'Terhubung' : 'Tidak terhubung'}</dd></div>
+              </dl>
+              <p className="mt-3 text-sm text-slate-700">Menyimpan konfigurasi tidak langsung menayangkan perubahan. Tinjau kontrol program di Studio sebelum perubahan dibagikan ke siaran.</p>
+            </div>
+          )}
           {/* Card Footer */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-[#F8FAFC] px-5 py-3">
             <button
               type="button"
               onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
               disabled={stepIdx === 0}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <ArrowLeft size={13} /> Kembali
             </button>
@@ -884,9 +834,9 @@ export function StudioPreFlightSetup({
               <button
                 type="button"
                 onClick={handleNext}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#2538EB] hover:bg-blue-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm cursor-pointer"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#2538EB] hover:bg-blue-800 px-5 py-2.5 text-sm font-bold text-white cursor-pointer"
               >
-                {isLastStep ? 'Masuk ke Live Broadcast' : 'Simpan & Lanjut'}
+                {isLastStep ? 'Buka Studio' : 'Simpan draf & lanjut'}
                 <ArrowRight size={13} />
               </button>
             </div>

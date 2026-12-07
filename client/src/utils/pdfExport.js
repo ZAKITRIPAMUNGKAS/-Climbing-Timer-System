@@ -24,13 +24,15 @@ export function generateStartListPDF(climbers, competition, round = 'Qualificati
   doc.text(`Generated: ${new Date().toLocaleString('id-ID')}`, 14, 40)
   
   // Table data
-  const tableData = climbers
+  const tableData = [...climbers]
     .sort((a, b) => (a.bib_number || 0) - (b.bib_number || 0))
     .map((climber, index) => [
       index + 1,
       climber.bib_number || '-',
       climber.name || '-',
-      climber.team || '-'
+      [climber.team, climber.kontingen, climber.school, climber.sekolah]
+        .map(value => typeof value === 'string' ? value.trim() : '')
+        .find(value => value && value !== '-') || '-'
     ])
   
   // Generate table

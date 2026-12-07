@@ -160,8 +160,8 @@ function calculateClassicFinalsTotal(run1Time, run2Time, run1Status, run2Status)
         run2Status !== 'VALID' || 
         parsedRun1Time === null || 
         parsedRun2Time === null ||
-        isNaN(parsedRun1Time) ||
-        isNaN(parsedRun2Time);
+        !Number.isFinite(parsedRun1Time) ||
+        !Number.isFinite(parsedRun2Time);
     
     if (isInvalid) {
         return {
@@ -188,70 +188,98 @@ function calculateClassicFinalsTotal(run1Time, run2Time, run1Status, run2Status)
  * @returns {number|null} Winner ID (null if both invalid or tie)
  */
 function calculateClassicFinalsWinner(climberA, climberB) {
-    const aTotal = calculateClassicFinalsTotal(
-        climberA.run1Time, 
-        climberA.run2Time, 
-        climberA.run1Status || 'VALID', 
-        climberA.run2Status || 'VALID'
-    );
-    
-    const bTotal = calculateClassicFinalsTotal(
-        climberB.run1Time, 
-        climberB.run2Time, 
-        climberB.run1Status || 'VALID', 
-        climberB.run2Status || 'VALID'
-    );
-    
-    // If both are invalid, use qualification rank as tiebreaker
-    if (!aTotal.isValid && !bTotal.isValid) {
-        if (climberA.rank !== null && climberB.rank !== null) {
-            return climberA.rank < climberB.rank ? climberA.id : climberB.id;
-        }
-        if (climberA.rank !== null) return climberA.id;
-        if (climberB.rank !== null) return climberB.id;
-        return null;
+    if (!climberB?.id) return climberA.id;
+
+    function resolveResult({ run1Time, run2Time, run1Status = 'VALID', run2Status = 'VALID' }) {
+        const total = calculateClassicFinalsTotal(run1Time, run2Time, run1Status, run2Status);
+        const terminalStatuses = ['FALL', 'FALSE_START', 'DNS'];
+        const isComplete = total.isValid || [run1Status, run2Status].some(status => terminalStatuses.includes(status));
+        return { ...total, isComplete };
     }
-    
-    // If only A is valid, A wins
-    if (aTotal.isValid && !bTotal.isValid) {
-        return climberA.id;
+
+    const a = resolveResult(climberA);
+    const b = resolveResult(climberB);
+    if (!a.isComplete || !b.isComplete) return null;
+    if (a.isValid !== b.isValid) return a.isValid ? climberA.id : climberB.id;
+    if (a.totalTime !== b.totalTime) return a.totalTime < b.totalTime ? climberA.id : climberB.id;
+
+    const rankA = climberA.rank == null ? Infinity : Number(climberA.rank);
+    const rankB = climberB.rank == null ? Infinity : Number(climberB.rank);
+    if (rankA === rankB) return null;
+    return rankA < rankB ? climberA.id : climberB.id;
+}
+
+const stageBySize = {
+    2: 'Big Final',
+    4: 'Semi Final',
+    8: 'Quarter Final',
+    16: 'Round of 16'
+};
+
+function seedSpeedBracket(qualification) {
+    const size = 2 ** Math.ceil(Math.log2(qualification.length));
+    let seedOrder = [1, 2];
+    for (let slots = 4; slots <= size; slots *= 2) {
+        seedOrder = seedOrder.flatMap(seed => [seed, slots + 1 - seed]);
     }
-    
-    // If only B is valid, B wins
-    if (!aTotal.isValid && bTotal.isValid) {
-        return climberB.id;
-    }
-    
-    // Both are valid, compare total times
-    if (aTotal.totalTime !== null && bTotal.totalTime !== null) {
-        // Debug logging
-        console.log('[calculateClassicFinalsWinner] Comparing totals:', {
-            climberA: { id: climberA.id, totalTime: aTotal.totalTime, rank: climberA.rank },
-            climberB: { id: climberB.id, totalTime: bTotal.totalTime, rank: climberB.rank },
-            aLessThanB: aTotal.totalTime < bTotal.totalTime,
-            bLessThanA: bTotal.totalTime < aTotal.totalTime,
-            equal: aTotal.totalTime === bTotal.totalTime
+
+    const matches = [];
+    for (let i = 0; i < seedOrder.length; i += 2) {
+        const [seedA, seedB] = seedOrder.slice(i, i + 2).sort((a, b) => a - b);
+        matches.push({
+            stage: stageBySize[size],
+            climber_a_id: qualification[seedA - 1].climber_id,
+            climber_b_id: qualification[seedB - 1]?.climber_id ?? null,
+            order: i / 2 + 1
         });
-        
-        if (aTotal.totalTime < bTotal.totalTime) {
-            console.log('[calculateClassicFinalsWinner] Winner: Climber A (lower total time)');
-            return climberA.id;
-        } else if (bTotal.totalTime < aTotal.totalTime) {
-            console.log('[calculateClassicFinalsWinner] Winner: Climber B (lower total time)');
-            return climberB.id;
-        } else {
-            // Tie in total time - use qualification rank as tiebreaker
-            console.log('[calculateClassicFinalsWinner] Tie detected, using rank as tiebreaker');
-            if (climberA.rank !== null && climberB.rank !== null) {
-                const winner = climberA.rank < climberB.rank ? climberA.id : climberB.id;
-                console.log('[calculateClassicFinalsWinner] Winner by rank:', winner === climberA.id ? 'Climber A' : 'Climber B');
-                return winner;
-            }
-            return null;
-        }
     }
-    
-    return null;
+    return matches;
+}
+
+function advanceSpeedBracket(allMatches, ranks) {
+    const stages = ['Small Final', 'Big Final', 'Semi Final', 'Quarter Final', 'Round of 16'];
+    const stage = stages.find(name => allMatches.some(match => match.stage === name));
+    if (!stage) return { error: 'Generate the initial bracket first.' };
+    if (stage === 'Small Final' || stage === 'Big Final') {
+        return { error: 'All rounds already generated.' };
+    }
+
+    const matches = allMatches.filter(match => match.stage === stage);
+    const size = Number(Object.keys(stageBySize).find(key => stageBySize[key] === stage));
+    const matchByOrder = new Map(matches.map(match => [Number(match.match_order), match]));
+    const ordered = Array.from({ length: size / 2 }, (_, i) => matchByOrder.get(i + 1));
+    if (matches.length !== ordered.length || ordered.some(match => !match)) {
+        return { error: `Bracket has missing or duplicate ${stage} matches.` };
+    }
+
+    const winners = ordered.map(({ winner_id, climber_a_id, climber_b_id }) => {
+        if (climber_b_id == null) return climber_a_id;
+        return winner_id === climber_a_id || winner_id === climber_b_id ? winner_id : null;
+    });
+    if (winners.some(id => id == null)) return { error: `Complete ${stage} first.` };
+    if (new Set(winners).size !== winners.length) return { error: `Duplicate winners in ${stage}.` };
+
+    function pair(stage, first, second, order) {
+        const [climber_a_id, climber_b_id = null] = [first, second]
+            .filter(id => id != null)
+            .sort((a, b) => (ranks[a] ?? Infinity) - (ranks[b] ?? Infinity));
+        return { stage, climber_a_id, climber_b_id, order };
+    }
+
+    if (stage === 'Semi Final') {
+        const losers = ordered.map(({ climber_a_id, climber_b_id }, i) =>
+            winners[i] === climber_a_id ? climber_b_id : climber_a_id);
+        const finals = [];
+        if (losers.some(id => id != null)) finals.push(pair('Small Final', ...losers, 1));
+        finals.push(pair('Big Final', ...winners, 1));
+        return { matches: finals };
+    }
+
+    const next = [];
+    for (let i = 0; i < winners.length; i += 2) {
+        next.push(pair(stageBySize[size / 2], winners[i], winners[i + 1], i / 2 + 1));
+    }
+    return { matches: next };
 }
 
 module.exports = {
@@ -259,6 +287,7 @@ module.exports = {
     calculateFinalsWinner,
     calculateClassicFinalsTotal,
     calculateClassicFinalsWinner,
-    rankQualificationScores
+    rankQualificationScores,
+    seedSpeedBracket,
+    advanceSpeedBracket
 };
-

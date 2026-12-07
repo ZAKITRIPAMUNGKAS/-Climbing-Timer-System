@@ -383,7 +383,7 @@ function DashboardLayout({ children }) {
           {/* Content Area */}
           <main
             className={`flex-1 w-full mx-auto ${
-              isBroadcastRoute ? 'max-w-none p-0' : 'max-w-[1440px] px-4 sm:px-6 py-6'
+              isBroadcastRoute ? 'max-w-none p-0' : 'max-w-[1440px] px-3.5 sm:px-6 py-4 sm:py-6'
             }`}
           >
             <Suspense fallback={<RouteContentSkeleton variant="dashboard" />}>

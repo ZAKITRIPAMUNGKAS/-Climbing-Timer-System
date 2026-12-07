@@ -1,16 +1,166 @@
 import { useState, useEffect } from 'react'
 import { X, Save, Lock, Unlock } from 'lucide-react'
 import Swal from 'sweetalert2'
-import { formatTimeMMSSmmm, parseTimeMMSSmmm } from '../utils/timeFormat'
+import { formatTimeMMSSmmm } from '../utils/timeFormat'
+
+const STATUS_OPTIONS = [
+  { value: 'VALID', label: 'VALID' },
+  { value: 'FALL', label: 'FALL' },
+  { value: 'FALSE_START', label: 'FS' },
+  { value: 'DNS', label: 'DNS' }
+]
+
+const STATUS_LABEL = { VALID: 'VALID', FALL: 'FALL', FALSE_START: 'False Start', DNS: 'DNS' }
+
+/**
+ * Parse a judge-typed time into seconds. Accepts:
+ *  - "6512"      -> 6.512  (4+ digits: last 3 digits are milliseconds)
+ *  - "106512"    -> 66.512 (MSSmmm when more than 5 digits)
+ *  - "06.512" / "6.5" / "6,512" -> decimal seconds
+ *  - "00:06.512" / "1:02.3"     -> MM:SS.mmm
+ * Returns null when empty or unparseable.
+ */
+function parseFlexibleTime(raw) {
+  if (raw === null || raw === undefined) return null
+  const str = String(raw).trim().replace(',', '.')
+  if (str === '') return null
+
+  let m = str.match(/^(\d{1,2}):(\d{1,2})(?:\.(\d{0,3}))?$/)
+  if (m) {
+    const secs = parseInt(m[2], 10)
+    if (secs >= 60) return null
+    const ms = parseInt((m[3] || '').padEnd(3, '0'), 10)
+    return round3(parseInt(m[1], 10) * 60 + secs + ms / 1000)
+  }
+
+  m = str.match(/^(\d+)\.(\d{0,3})$/)
+  if (m) {
+    const ms = parseInt((m[2] || '').padEnd(3, '0'), 10)
+    return round3(parseInt(m[1], 10) + ms / 1000)
+  }
+
+  if (/^\d+$/.test(str)) {
+    // "6"/"12" -> whole seconds, "651" -> 6.51 (S + hundredths)
+    if (str.length <= 2) return round3(parseInt(str, 10))
+    if (str.length === 3) return round3(parseInt(str[0], 10) + parseInt(str.slice(1), 10) / 100)
+    const ms = parseInt(str.slice(-3), 10)
+    const rest = str.slice(0, -3)
+    if (rest.length <= 2) return round3(parseInt(rest, 10) + ms / 1000)
+    const secs = parseInt(rest.slice(-2), 10)
+    if (secs >= 60) return null
+    const mins = parseInt(rest.slice(0, -2), 10)
+    return round3(mins * 60 + secs + ms / 1000)
+  }
+
+  return null
+}
+
+function round3(n) {
+  return Number.isFinite(n) ? parseFloat(n.toFixed(3)) : null
+}
+
+/** Normalise the typed value to MM:SS.mmm on blur; leave it untouched when unparseable. */
+function normaliseTimeInput(raw) {
+  const secs = parseFlexibleTime(raw)
+  if (secs === null || secs <= 0) return raw
+  return formatTimeMMSSmmm(secs)
+}
+
+/** Keep only characters that can form a time while the judge is typing. */
+function sanitiseTyping(value) {
+  return value.replace(/[^0-9.:,]/g, '').slice(0, 9)
+}
+
+function liveTotal(score, side) {
+  const s1 = score[`climber_${side}_run1_status`]
+  const s2 = score[`climber_${side}_run2_status`]
+  if (s1 !== 'VALID' || s2 !== 'VALID') {
+    const bad = s1 !== 'VALID' ? s1 : s2
+    return { invalid: true, label: STATUS_LABEL[bad] || bad, seconds: null }
+  }
+  const r1 = parseFlexibleTime(score[`climber_${side}_run1_time`])
+  const r2 = parseFlexibleTime(score[`climber_${side}_run2_time`])
+  if (r1 === null || r2 === null || r1 <= 0 || r2 <= 0) {
+    return { invalid: false, label: null, seconds: null }
+  }
+  return { invalid: false, label: null, seconds: round3(r1 + r2) }
+}
+
+/**
+ * One climber's run: time input + status toggle.
+ */
+function RunInput({ id, climberLabel, laneLabel, accent, time, status, disabled, onTimeChange, onStatusChange }) {
+  const timeDisabled = disabled || status !== 'VALID'
+  const parsed = parseFlexibleTime(time)
+  const hasError = status === 'VALID' && time !== '' && (parsed === null || parsed <= 0)
+
+  return (
+    <div className={`rounded-lg border bg-white p-3 ${accent}`}>
+      <div className="flex items-baseline justify-between gap-2 mb-2">
+        <label htmlFor={id} className="text-sm font-bold text-slate-900 truncate">
+          {climberLabel}
+        </label>
+        <span className="text-xs font-bold uppercase tracking-wide text-slate-600 flex-shrink-0">{laneLabel}</span>
+      </div>
+      <input
+        id={id}
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        enterKeyHint="next"
+        value={time}
+        onChange={(e) => onTimeChange(sanitiseTyping(e.target.value))}
+        onBlur={(e) => onTimeChange(normaliseTimeInput(e.target.value))}
+        className={`w-full min-h-[48px] px-3 text-xl font-mono tabular-nums text-slate-900 border-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed ${
+          hasError ? 'border-red-500' : 'border-slate-300'
+        }`}
+        placeholder={status === 'VALID' ? '6512 / 06.512' : STATUS_LABEL[status]}
+        disabled={timeDisabled}
+        aria-invalid={hasError}
+        aria-describedby={`${id}-hint`}
+      />
+      <div id={`${id}-hint`} className={`mt-1 text-xs ${hasError ? 'text-red-600 font-semibold' : 'text-slate-500'}`}>
+        {hasError
+          ? 'Format waktu tidak dikenali'
+          : status !== 'VALID'
+            ? `Waktu tidak dipakai (${STATUS_LABEL[status]})`
+            : parsed !== null && parsed > 0
+              ? `= ${formatTimeMMSSmmm(parsed)}`
+              : 'Ketik 6512 atau 06.512'}
+      </div>
+      <div className="mt-2 grid grid-cols-4 gap-1.5" role="radiogroup" aria-label={`Status ${climberLabel} ${laneLabel}`}>
+        {STATUS_OPTIONS.map(opt => {
+          const active = status === opt.value
+          const activeCls = opt.value === 'VALID'
+            ? 'bg-green-700 border-green-700 text-white'
+            : 'bg-red-700 border-red-700 text-white'
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              disabled={disabled}
+              onClick={() => onStatusChange(opt.value)}
+              className={`min-h-[44px] rounded-lg border-2 text-xs sm:text-sm font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                active ? activeCls : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              {opt.label}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
 
 function FinalsMatchInputModal({ isOpen, onClose, match, competition, onSuccess }) {
   const [matchScore, setMatchScore] = useState({
-    // Climber A runs
     climber_a_run1_time: '',
     climber_a_run2_time: '',
     climber_a_run1_status: 'VALID',
     climber_a_run2_status: 'VALID',
-    // Climber B runs
     climber_b_run1_time: '',
     climber_b_run2_time: '',
     climber_b_run1_status: 'VALID',
@@ -21,25 +171,33 @@ function FinalsMatchInputModal({ isOpen, onClose, match, competition, onSuccess 
 
   useEffect(() => {
     if (isOpen && match) {
+      const fmt = (v) => (v ? formatTimeMMSSmmm(v) : '')
       setMatchScore({
-        // Climber A runs
-        climber_a_run1_time: match.climber_a_run1_time ? formatTimeMMSSmmm(match.climber_a_run1_time) : '',
-        climber_a_run2_time: match.climber_a_run2_time ? formatTimeMMSSmmm(match.climber_a_run2_time) : '',
+        climber_a_run1_time: fmt(match.climber_a_run1_time),
+        climber_a_run2_time: fmt(match.climber_a_run2_time),
         climber_a_run1_status: match.climber_a_run1_status || 'VALID',
         climber_a_run2_status: match.climber_a_run2_status || 'VALID',
-        // Climber B runs
-        climber_b_run1_time: match.climber_b_run1_time ? formatTimeMMSSmmm(match.climber_b_run1_time) : '',
-        climber_b_run2_time: match.climber_b_run2_time ? formatTimeMMSSmmm(match.climber_b_run2_time) : '',
+        climber_b_run1_time: fmt(match.climber_b_run1_time),
+        climber_b_run2_time: fmt(match.climber_b_run2_time),
         climber_b_run1_status: match.climber_b_run1_status || 'VALID',
         climber_b_run2_status: match.climber_b_run2_status || 'VALID'
       })
     }
   }, [isOpen, match])
 
+  const setTime = (key) => (value) => setMatchScore(prev => ({ ...prev, [key]: value }))
+
+  // Non-VALID status clears and disables the matching time field
+  const setStatus = (statusKey, timeKey) => (value) =>
+    setMatchScore(prev => ({
+      ...prev,
+      [statusKey]: value,
+      [timeKey]: value === 'VALID' ? prev[timeKey] : ''
+    }))
+
   const handleSubmit = async (e) => {
     e.preventDefault()
 
-    // Check if match is finalized/locked
     if (match.is_finalized) {
       await Swal.fire({
         icon: 'warning',
@@ -50,30 +208,41 @@ function FinalsMatchInputModal({ isOpen, onClose, match, competition, onSuccess 
       return
     }
 
+    const fields = [
+      ['climber_a_run1_time', 'climber_a_run1_status', `${match.climber_a_name} Run 1`],
+      ['climber_a_run2_time', 'climber_a_run2_status', `${match.climber_a_name} Run 2`],
+      ['climber_b_run1_time', 'climber_b_run1_status', `${match.climber_b_name} Run 1`],
+      ['climber_b_run2_time', 'climber_b_run2_status', `${match.climber_b_name} Run 2`]
+    ]
+    const payload = {}
+    for (const [timeKey, statusKey, label] of fields) {
+      const status = matchScore[statusKey]
+      const raw = matchScore[timeKey]
+      let seconds = null
+      if (status === 'VALID' && raw !== '') {
+        seconds = parseFlexibleTime(raw)
+        if (seconds === null || seconds <= 0) {
+          await Swal.fire({
+            icon: 'error',
+            title: 'Format waktu salah',
+            text: `${label}: "${raw}" tidak dikenali. Contoh: 6512 atau 06.512`
+          })
+          return
+        }
+      }
+      payload[timeKey] = seconds
+      payload[statusKey] = status
+    }
+
     try {
       setLoading(true)
-      // Convert MM:SS.mmm format to seconds before sending
-      const aRun1Seconds = matchScore.climber_a_run1_time ? parseTimeMMSSmmm(matchScore.climber_a_run1_time) : null
-      const aRun2Seconds = matchScore.climber_a_run2_time ? parseTimeMMSSmmm(matchScore.climber_a_run2_time) : null
-      const bRun1Seconds = matchScore.climber_b_run1_time ? parseTimeMMSSmmm(matchScore.climber_b_run1_time) : null
-      const bRun2Seconds = matchScore.climber_b_run2_time ? parseTimeMMSSmmm(matchScore.climber_b_run2_time) : null
-      
       const response = await fetch(
         `/api/speed-competitions/${competition.id}/finals/${match.id}`,
         {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
-          body: JSON.stringify({
-            climber_a_run1_time: aRun1Seconds,
-            climber_a_run2_time: aRun2Seconds,
-            climber_a_run1_status: matchScore.climber_a_run1_status,
-            climber_a_run2_status: matchScore.climber_a_run2_status,
-            climber_b_run1_time: bRun1Seconds,
-            climber_b_run2_time: bRun2Seconds,
-            climber_b_run1_status: matchScore.climber_b_run1_status,
-            climber_b_run2_status: matchScore.climber_b_run2_status
-          })
+          body: JSON.stringify(payload)
         }
       )
 
@@ -87,7 +256,7 @@ function FinalsMatchInputModal({ isOpen, onClose, match, competition, onSuccess 
         if (onSuccess) onSuccess()
         onClose()
       } else {
-        const error = await response.json()
+        const error = await response.json().catch(() => ({}))
         await Swal.fire({
           icon: 'error',
           title: 'Error',
@@ -158,7 +327,7 @@ function FinalsMatchInputModal({ isOpen, onClose, match, competition, onSuccess 
         })
         if (onSuccess) onSuccess()
       } else {
-        const error = await response.json()
+        const error = await response.json().catch(() => ({}))
         await Swal.fire({
           icon: 'error',
           title: 'Unlock Failed',
@@ -180,297 +349,203 @@ function FinalsMatchInputModal({ isOpen, onClose, match, competition, onSuccess 
   if (!isOpen || !match || !competition) return null
 
   const isBYE = !match.climber_b_id
+  const isLocked = Boolean(match.is_finalized)
+
+  const aName = match.climber_a_name || 'Climber A'
+  const bName = match.climber_b_name || 'Climber B'
+  const aLabel = `A · ${aName}${match.climber_a_bib ? ` (#${match.climber_a_bib})` : ''}`
+  const bLabel = `B · ${bName}${match.climber_b_bib ? ` (#${match.climber_b_bib})` : ''}`
+  const accentA = 'border-blue-300'
+  const accentB = 'border-purple-300'
+
+  const totalA = liveTotal(matchScore, 'a')
+  const totalB = liveTotal(matchScore, 'b')
+  let liveLeader = null
+  if (totalA.seconds !== null && totalB.seconds !== null && totalA.seconds !== totalB.seconds) {
+    liveLeader = totalA.seconds < totalB.seconds ? 'a' : 'b'
+  } else if (totalA.seconds !== null && totalB.invalid) {
+    liveLeader = 'a'
+  } else if (totalB.seconds !== null && totalA.invalid) {
+    liveLeader = 'b'
+  }
+
+  const renderTotal = (side, total, name) => (
+    <div className={`rounded-lg border-2 p-3 ${liveLeader === side ? 'border-green-600 bg-green-50' : 'border-slate-200 bg-white'}`}>
+      <div className="text-xs font-bold uppercase tracking-wide text-slate-600 truncate">
+        Total {side.toUpperCase()} · {name}
+      </div>
+      <div className={`mt-0.5 text-2xl font-bold font-mono tabular-nums ${
+        total.invalid ? 'text-red-700' : total.seconds !== null ? 'text-slate-900' : 'text-slate-400'
+      }`}>
+        {total.invalid ? total.label : total.seconds !== null ? formatTimeMMSSmmm(total.seconds) : '--:--.---'}
+      </div>
+      {liveLeader === side && (
+        <div className="text-xs font-bold text-green-700">Unggul sementara</div>
+      )}
+    </div>
+  )
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 overscroll-contain">
-      <div className="bg-white rounded-xl shadow-xl max-w-4xl w-full p-6 max-h-[90vh] overflow-y-auto overscroll-contain">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h3 className="text-xl font-bold text-gray-900">Input Match Score</h3>
-            <p className="text-sm text-gray-600">
+    <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50 sm:p-4 overscroll-contain">
+      <div className="bg-white sm:rounded-xl rounded-t-xl shadow-xl max-w-4xl w-full max-h-[95vh] sm:max-h-[90vh] overflow-y-auto overscroll-contain text-slate-900">
+        <div className="sticky top-0 z-10 bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-lg sm:text-xl font-bold text-slate-900">Input Match Score</h3>
+            <p className="text-sm text-slate-600 truncate">
               {match.stage} - Match {match.match_order}
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 transition-colors"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+            aria-label="Tutup"
           >
             <X size={24} />
           </button>
         </div>
 
-        {/* Locked Status */}
-        {match.is_finalized && (
-          <div className="bg-red-50 border border-red-200 rounded-lg p-4 flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <Lock className="text-red-600" size={20} />
-              <span className="text-red-700 font-semibold">Match is Locked</span>
-            </div>
-            <button
-              type="button"
-              onClick={handleUnlockMatch}
-              disabled={unlocking}
-              className="px-3 py-1.5 bg-blue-600 text-white rounded text-sm font-semibold hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center gap-1"
-            >
-              <Unlock size={14} />
-              Unlock
-            </button>
-          </div>
-        )}
-
-        {/* BYE Match */}
-        {isBYE ? (
-          <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-6 text-center">
-            <div className="text-lg font-semibold text-yellow-800 mb-2">BYE (Walkover)</div>
-            <div className="text-2xl font-bold text-gray-900 mb-2">
-              {match.climber_a_name} (#{match.climber_a_bib})
-            </div>
-            <div className="text-sm text-gray-600">
-              This climber automatically advances to the next round.
-            </div>
-            {match.winner_id && (
-              <div className="mt-4 text-green-600 font-semibold">
-                ✓ Winner: {match.climber_a_name}
+        <div className="p-4 sm:p-6">
+          {/* Locked Status */}
+          {isLocked && (
+            <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-center justify-between gap-3 mb-4">
+              <div className="flex items-center gap-2">
+                <Lock className="text-red-700" size={20} />
+                <span className="text-red-800 font-semibold">Match terkunci (Finalized)</span>
               </div>
-            )}
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Match Info */}
-            <div className="bg-gray-50 rounded-lg p-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <div className="text-sm text-gray-600 mb-1">Lane A</div>
-                  <div className="font-semibold text-gray-900">
-                    {match.climber_a_name} (#{match.climber_a_bib})
-                  </div>
-                  {match.climber_a_team && (
-                    <div className="text-sm text-gray-500">{match.climber_a_team}</div>
-                  )}
-                </div>
-                <div>
-                  <div className="text-sm text-gray-600 mb-1">Lane B</div>
-                  <div className="font-semibold text-gray-900">
-                    {match.climber_b_name} (#{match.climber_b_bib})
-                  </div>
-                  {match.climber_b_team && (
-                    <div className="text-sm text-gray-500">{match.climber_b_team}</div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Score Inputs - Speed Classic: Two runs per climber */}
-            <div className="space-y-6">
-              {/* Climber A Section */}
-              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                <h4 className="font-semibold text-gray-900 mb-4">
-                  {match.climber_a_name} (#{match.climber_a_bib}) - Lane A
-                </h4>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Run 1 (Lane A) */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Run 1 - Lane A (MM:SS.mmm)
-                    </label>
-                    <input
-                      type="text"
-                      value={matchScore.climber_a_run1_time}
-                      onChange={(e) => setMatchScore({ ...matchScore, climber_a_run1_time: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed font-mono"
-                      placeholder="00:06.500"
-                      disabled={match.is_finalized}
-                      pattern="\d{1,2}:\d{2}\.\d{1,3}"
-                    />
-                    <select
-                      value={matchScore.climber_a_run1_status}
-                      onChange={(e) => setMatchScore({ ...matchScore, climber_a_run1_status: e.target.value })}
-                      className="w-full mt-2 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
-                      disabled={match.is_finalized}
-                    >
-                      <option value="VALID">VALID</option>
-                      <option value="FALL">FALL</option>
-                      <option value="FALSE_START">FALSE_START</option>
-                      <option value="DNS">DNS</option>
-                    </select>
-                  </div>
-                  {/* Run 2 (Lane B) */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Run 2 - Lane B (MM:SS.mmm)
-                    </label>
-                    <input
-                      type="text"
-                      value={matchScore.climber_a_run2_time}
-                      onChange={(e) => setMatchScore({ ...matchScore, climber_a_run2_time: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed font-mono"
-                      placeholder="00:06.300"
-                      disabled={match.is_finalized}
-                      pattern="\d{1,2}:\d{2}\.\d{1,3}"
-                    />
-                    <select
-                      value={matchScore.climber_a_run2_status}
-                      onChange={(e) => setMatchScore({ ...matchScore, climber_a_run2_status: e.target.value })}
-                      className="w-full mt-2 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
-                      disabled={match.is_finalized}
-                    >
-                      <option value="VALID">VALID</option>
-                      <option value="FALL">FALL</option>
-                      <option value="FALSE_START">FALSE_START</option>
-                      <option value="DNS">DNS</option>
-                    </select>
-                  </div>
-                </div>
-                {/* Calculate and display total time */}
-                {(() => {
-                  const run1Seconds = matchScore.climber_a_run1_time ? parseTimeMMSSmmm(matchScore.climber_a_run1_time) : null
-                  const run2Seconds = matchScore.climber_a_run2_time ? parseTimeMMSSmmm(matchScore.climber_a_run2_time) : null
-                  
-                  // Calculate total: use database value if available, otherwise calculate from runs
-                  let totalTime = null
-                  if (match.climber_a_total_time !== null && match.climber_a_total_time !== undefined) {
-                    totalTime = match.climber_a_total_time
-                  } else if (run1Seconds !== null && run2Seconds !== null && 
-                             matchScore.climber_a_run1_status === 'VALID' && 
-                             matchScore.climber_a_run2_status === 'VALID') {
-                    // Calculate total from run1 + run2
-                    totalTime = run1Seconds + run2Seconds
-                  }
-                  
-                  if (totalTime !== null && totalTime > 0) {
-                    return (
-                      <div className="mt-3 text-sm text-gray-600">
-                        <span className="font-semibold">Total: </span>
-                        {formatTimeMMSSmmm(totalTime)}
-                      </div>
-                    )
-                  }
-                  return null
-                })()}
-              </div>
-
-              {/* Climber B Section */}
-              <div className="bg-purple-50 border border-purple-200 rounded-lg p-4">
-                <h4 className="font-semibold text-gray-900 mb-4">
-                  {match.climber_b_name} (#{match.climber_b_bib}) - Lane B
-                </h4>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Run 1 (Lane B) - Speed Classic: Climber B Run 1 is in Lane B */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Run 1 - Lane B (MM:SS.mmm)
-                    </label>
-                    <input
-                      type="text"
-                      value={matchScore.climber_b_run1_time}
-                      onChange={(e) => setMatchScore({ ...matchScore, climber_b_run1_time: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed font-mono"
-                      placeholder="00:06.500"
-                      disabled={match.is_finalized}
-                      pattern="\d{1,2}:\d{2}\.\d{1,3}"
-                    />
-                    <select
-                      value={matchScore.climber_b_run1_status}
-                      onChange={(e) => setMatchScore({ ...matchScore, climber_b_run1_status: e.target.value })}
-                      className="w-full mt-2 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
-                      disabled={match.is_finalized}
-                    >
-                      <option value="VALID">VALID</option>
-                      <option value="FALL">FALL</option>
-                      <option value="FALSE_START">FALSE_START</option>
-                      <option value="DNS">DNS</option>
-                    </select>
-                  </div>
-                  {/* Run 2 (Lane A) - Speed Classic: Climber B Run 2 is in Lane A */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Run 2 - Lane A (MM:SS.mmm)
-                    </label>
-                    <input
-                      type="text"
-                      value={matchScore.climber_b_run2_time}
-                      onChange={(e) => setMatchScore({ ...matchScore, climber_b_run2_time: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed font-mono"
-                      placeholder="00:06.300"
-                      disabled={match.is_finalized}
-                      pattern="\d{1,2}:\d{2}\.\d{1,3}"
-                    />
-                    <select
-                      value={matchScore.climber_b_run2_status}
-                      onChange={(e) => setMatchScore({ ...matchScore, climber_b_run2_status: e.target.value })}
-                      className="w-full mt-2 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
-                      disabled={match.is_finalized}
-                    >
-                      <option value="VALID">VALID</option>
-                      <option value="FALL">FALL</option>
-                      <option value="FALSE_START">FALSE_START</option>
-                      <option value="DNS">DNS</option>
-                    </select>
-                  </div>
-                </div>
-                {/* Calculate and display total time */}
-                {(() => {
-                  const run1Seconds = matchScore.climber_b_run1_time ? parseTimeMMSSmmm(matchScore.climber_b_run1_time) : null
-                  const run2Seconds = matchScore.climber_b_run2_time ? parseTimeMMSSmmm(matchScore.climber_b_run2_time) : null
-                  
-                  // Calculate total: use database value if available, otherwise calculate from runs
-                  let totalTime = null
-                  if (match.climber_b_total_time !== null && match.climber_b_total_time !== undefined) {
-                    totalTime = match.climber_b_total_time
-                  } else if (run1Seconds !== null && run2Seconds !== null && 
-                             matchScore.climber_b_run1_status === 'VALID' && 
-                             matchScore.climber_b_run2_status === 'VALID') {
-                    // Calculate total from run1 + run2
-                    totalTime = run1Seconds + run2Seconds
-                  }
-                  
-                  if (totalTime !== null && totalTime > 0) {
-                    return (
-                      <div className="mt-3 text-sm text-gray-600">
-                        <span className="font-semibold">Total: </span>
-                        {formatTimeMMSSmmm(totalTime)}
-                      </div>
-                    )
-                  }
-                  return null
-                })()}
-              </div>
-            </div>
-
-            {/* Winner Display */}
-            {match.winner_id && (
-              <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-                <div className="text-sm text-gray-600 mb-1">Winner</div>
-                <div className="text-lg font-bold text-green-700">
-                  {match.winner_id === match.climber_a_id ? match.climber_a_name : match.climber_b_name}
-                </div>
-              </div>
-            )}
-
-            {/* Submit Button */}
-            <div className="flex items-center gap-3 pt-4">
-              <button
-                type="submit"
-                disabled={loading || match.is_finalized}
-                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                <Save size={18} />
-                {loading ? 'Saving...' : match.is_finalized ? 'Match Locked' : 'Save Score'}
-              </button>
               <button
                 type="button"
-                onClick={onClose}
-                className="flex-1 px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                onClick={handleUnlockMatch}
+                disabled={unlocking}
+                className="min-h-[44px] min-w-[44px] px-4 bg-blue-700 text-white rounded-lg text-sm font-semibold hover:bg-blue-800 transition-colors disabled:opacity-50 flex items-center gap-1.5"
               >
-                Cancel
+                <Unlock size={16} />
+                {unlocking ? 'Unlocking...' : 'Unlock'}
               </button>
             </div>
-          </form>
-        )}
+          )}
+
+          {/* BYE Match */}
+          {isBYE ? (
+            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-6 text-center">
+              <div className="text-lg font-semibold text-yellow-800 mb-2">BYE (Walkover)</div>
+              <div className="text-2xl font-bold text-slate-900 mb-2">
+                {match.climber_a_name} (#{match.climber_a_bib})
+              </div>
+              <div className="text-sm text-slate-600">
+                This climber automatically advances to the next round.
+              </div>
+              {Boolean(match.winner_id) && (
+                <div className="mt-4 text-green-700 font-semibold">
+                  ✓ Winner: {match.climber_a_name}
+                </div>
+              )}
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-5">
+              {/* Run 1 */}
+              <section>
+                <h4 className="text-base font-bold text-slate-900">Run 1</h4>
+                <p className="text-xs text-slate-600 mb-2">A: Lane A · B: Lane B</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <RunInput
+                    id="final-a-run1"
+                    climberLabel={aLabel}
+                    laneLabel="Lane A"
+                    accent={accentA}
+                    time={matchScore.climber_a_run1_time}
+                    status={matchScore.climber_a_run1_status}
+                    disabled={isLocked}
+                    onTimeChange={setTime('climber_a_run1_time')}
+                    onStatusChange={setStatus('climber_a_run1_status', 'climber_a_run1_time')}
+                  />
+                  <RunInput
+                    id="final-b-run1"
+                    climberLabel={bLabel}
+                    laneLabel="Lane B"
+                    accent={accentB}
+                    time={matchScore.climber_b_run1_time}
+                    status={matchScore.climber_b_run1_status}
+                    disabled={isLocked}
+                    onTimeChange={setTime('climber_b_run1_time')}
+                    onStatusChange={setStatus('climber_b_run1_status', 'climber_b_run1_time')}
+                  />
+                </div>
+              </section>
+
+              {/* Run 2 — lanes swap */}
+              <section>
+                <h4 className="text-base font-bold text-slate-900">Run 2 <span className="font-semibold text-amber-700">(Tukar Lane)</span></h4>
+                <p className="text-xs text-slate-600 mb-2">A: Lane B · B: Lane A</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <RunInput
+                    id="final-a-run2"
+                    climberLabel={aLabel}
+                    laneLabel="Lane B"
+                    accent={accentA}
+                    time={matchScore.climber_a_run2_time}
+                    status={matchScore.climber_a_run2_status}
+                    disabled={isLocked}
+                    onTimeChange={setTime('climber_a_run2_time')}
+                    onStatusChange={setStatus('climber_a_run2_status', 'climber_a_run2_time')}
+                  />
+                  <RunInput
+                    id="final-b-run2"
+                    climberLabel={bLabel}
+                    laneLabel="Lane A"
+                    accent={accentB}
+                    time={matchScore.climber_b_run2_time}
+                    status={matchScore.climber_b_run2_status}
+                    disabled={isLocked}
+                    onTimeChange={setTime('climber_b_run2_time')}
+                    onStatusChange={setStatus('climber_b_run2_status', 'climber_b_run2_time')}
+                  />
+                </div>
+              </section>
+
+              {/* Live totals (computed from what is typed right now) */}
+              <section aria-live="polite">
+                <h4 className="text-sm font-bold text-slate-900 mb-2">Preview Total (live)</h4>
+                <div className="grid grid-cols-2 gap-3">
+                  {renderTotal('a', totalA, aName)}
+                  {renderTotal('b', totalB, bName)}
+                </div>
+              </section>
+
+              {/* Saved winner */}
+              {Boolean(match.winner_id) && (
+                <div className="bg-green-50 border border-green-200 rounded-lg p-3">
+                  <div className="text-xs text-slate-600 mb-0.5">Pemenang tersimpan</div>
+                  <div className="text-lg font-bold text-green-800">
+                    {match.winner_id === match.climber_a_id ? match.climber_a_name : match.climber_b_name}
+                  </div>
+                </div>
+              )}
+
+              {/* Actions */}
+              <div className="sticky bottom-0 -mx-4 sm:-mx-6 px-4 sm:px-6 py-3 bg-white border-t border-slate-200 flex items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={loading || isLocked}
+                  className="flex-1 min-h-[48px] px-4 bg-blue-700 text-white text-base font-semibold rounded-lg hover:bg-blue-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  <Save size={18} />
+                  {loading ? 'Saving...' : isLocked ? 'Match Locked' : 'Save Score'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="flex-1 min-h-[48px] px-4 bg-slate-200 text-slate-800 text-base font-semibold rounded-lg hover:bg-slate-300 transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
       </div>
     </div>
   )
 }
 
 export default FinalsMatchInputModal
-

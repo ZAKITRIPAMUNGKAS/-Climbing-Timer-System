@@ -71,9 +71,9 @@ export function resolveStingerTiming(style = 'diagonal-wipe', speed = 'normal') 
   const normSpeed = normalizeStingerSpeed(speed)
   const isReplay = style === 'replay-wipe'
   const base = {
-    replay: { coverMs: 333, cutMs: 400, revealMs: 683, totalMs: 1050 },
-    fast: { coverMs: 333, cutMs: 417, revealMs: 700, totalMs: 1050 },
-    standard: { coverMs: 283, cutMs: 350, revealMs: 567, totalMs: 900 }
+    replay: { coverMs: 420, cutMs: 650, revealMs: 900, totalMs: 1400 },
+    fast: { coverMs: 360, cutMs: 550, revealMs: 750, totalMs: 1180 },
+    standard: { coverMs: 420, cutMs: 650, revealMs: 900, totalMs: 1400 }
   }[isReplay ? 'replay' : normSpeed === 'fast' ? 'fast' : 'standard']
   const mult = SPEED_MULTIPLIERS[normSpeed] || 1
   const roundFrame = (ms) => Math.max(17, Math.round((ms * mult) / 16.6667) * 16.6667)

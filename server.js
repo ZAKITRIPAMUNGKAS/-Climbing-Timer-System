@@ -6,6 +6,7 @@
     const { SitemapStream, streamToPromise } = require('sitemap');
     const multer = require('multer');
     const bcrypt = require('bcryptjs');
+    const { createHash, randomUUID } = require('node:crypto');
     const session = require('express-session');
     const MySQLStore = require('express-mysql-session')(session);
     const rateLimit = require('express-rate-limit');
@@ -16,6 +17,7 @@
     const { pool, isPostgres, createPgSessionStore } = require('./server/db');
     const { useSupabaseStorage, isRemoteUrl, saveUploadedImage, deleteStoredFile } = require('./server/storage');
     const { attachRealtimeBridge, isSupabaseRealtimeEnabled, publishRealtimeEvent, flushRealtimeEvents, supabaseUrl } = require('./server/realtime');
+    const { DEFAULT_OPENING, openingConfigFrom, parseOpeningConfig, applyOpeningVisibility } = require('./server/utils/openingConfig');
     // const { SerialPort } = require('serialport'); // Uncomment ketika hardware ready
 
     const IS_VERCEL = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
@@ -115,6 +117,7 @@
             p === '/api/check-auth' ||
             p.startsWith('/api/users') ||
             p.startsWith('/admin-dashboard') ||
+            p === '/api/broadcast/opening' ||
             p.startsWith('/judge-interface');
         const isApiWrite = p.startsWith('/api/') && req.method !== 'GET' && req.method !== 'HEAD';
         if (!isAuthGet && !isApiWrite) {
@@ -124,14 +127,16 @@
     });
 
     let lastHydratedAt = 0;
+    let savedOpeningConfig;
+    let legacyOpeningConfig;
     async function hydrateStageAndBoulderFromDb(force = false) {
         if (!force && Date.now() - lastHydratedAt < 1500) {
             return;
         }
         try {
             const [settingsRows] = await pool.execute(
-                'SELECT setting_key, setting_value FROM broadcast_settings WHERE setting_key IN (?, ?, ?, ?)',
-                ['branding', 'presets', 'stage_state', 'boulder_timer_state']
+                'SELECT setting_key, setting_value FROM broadcast_settings WHERE setting_key IN (?, ?, ?, ?, ?)',
+                ['branding', 'presets', 'stage_state', 'boulder_timer_state', 'opening_config']
             );
             lastHydratedAt = Date.now();
             for (const row of settingsRows) {
@@ -140,15 +145,19 @@
                     const parsed = JSON.parse(row.setting_value);
                     if (row.setting_key === 'branding') {
                         mergeBroadcastState({ branding: parsed, skipPresetPersist: true });
+                    } else if (row.setting_key === 'opening_config') {
+                        savedOpeningConfig = parsed;
                     } else if (row.setting_key === 'presets') {
+                        const { introSlate, ...otherLayers } = parsed.layers || {};
+                        if (introSlate) legacyOpeningConfig = openingConfigFrom(introSlate);
                         mergeBroadcastState({
-                            ...(parsed.layers ? { layers: parsed.layers } : {}),
+                            layers: otherLayers,
                             ...(parsed.stinger ? { stinger: parsed.stinger } : {}),
                             ...(parsed.boulderFormat ? { boulderFormat: parsed.boulderFormat } : {}),
                             skipPresetPersist: true
                         });
                     } else if (row.setting_key === 'stage_state') {
-                        mergeBroadcastState({ ...parsed, skipPresetPersist: true });
+                        mergeBroadcastState({ ...parsed, skipPresetPersist: true }, true);
                     } else if (row.setting_key === 'boulder_timer_state') {
                         boulderState = {
                             ...boulderState,
@@ -307,6 +316,12 @@
         limits: { fileSize: 10 * 1024 * 1024 }, // 10MB max
         fileFilter: csvFileFilter
     });
+
+    const uploadBulkPhotos = multer({
+        dest: os.tmpdir(),
+        limits: { fileSize: 5 * 1024 * 1024, files: 100, fields: 0 },
+        fileFilter
+    }).array('photos', 100);
 
     // Serve uploaded files dengan caching headers
     // IMPORTANT: This must be before other static middleware
@@ -945,140 +960,101 @@
     });
 
     // Bulk upload athletes from CSV/Excel
-    app.post('/api/athletes/bulk-upload', requireAuth, upload.single('file'), async (req, res) => {
-        let filePath = null;
-        try {
-            if (!req.file) {
-                return res.status(400).json({ error: 'File is required' });
+    app.post('/api/athletes/bulk-upload', requireAuth, (req, res, next) => {
+        uploadCSV.single('file')(req, res, (error) => {
+            if (error) {
+                const message = error.code === 'LIMIT_FILE_SIZE' ? 'File size too large. Maximum size is 10MB.' : error.message;
+                return res.status(400).json({ error: message });
             }
+            next();
+        });
+    }, async (req, res) => {
+        if (!req.file) {
+            return res.status(400).json({ error: 'File is required' });
+        }
 
-            filePath = req.file.path;
+        const filePath = req.file.path;
+        try {
             const fileExt = path.extname(req.file.originalname).toLowerCase();
-            
-            let rows = [];
-            
-            // Parse CSV
-            if (fileExt === '.csv') {
-                try {
+            const rows = [];
+
+            try {
+                if (fileExt === '.csv') {
+                    const { Readable } = require('node:stream');
                     const csv = require('csv-parser');
-                    const results = [];
-                    
-                    await new Promise((resolve, reject) => {
-                        fs.createReadStream(filePath)
-                            .pipe(csv())
-                            .on('data', (data) => results.push(data))
-                            .on('end', resolve)
-                            .on('error', reject);
-                    });
-                    
-                    rows = results;
-                } catch (csvError) {
-                    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-                    return res.status(400).json({ error: 'Error parsing CSV file: ' + csvError.message });
-                }
-            } 
-            // Parse Excel (XLS/XLSX)
-            else if (fileExt === '.xls' || fileExt === '.xlsx') {
-                try {
+                    const contents = await fs.promises.readFile(filePath);
+                    for await (const row of Readable.from([contents]).pipe(csv())) {
+                        rows.push(row);
+                    }
+                } else if (fileExt === '.xlsx' || fileExt === '.xls') {
                     const ExcelJS = require('exceljs');
                     const workbook = new ExcelJS.Workbook();
                     await workbook.xlsx.readFile(filePath);
-                    
-                    // Get first worksheet
                     const worksheet = workbook.worksheets[0];
-                    
-                    // Convert to JSON array
-                    rows = [];
-                    worksheet.eachRow((row, rowNumber) => {
-                        if (rowNumber === 1) {
-                            // Skip header row, but we'll use it to map column names
-                            return;
-                        }
-                        
-                        const rowData = {};
-                        row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-                            const headerCell = worksheet.getRow(1).getCell(colNumber);
-                            const headerName = headerCell ? headerCell.value?.toString().trim() : `col${colNumber}`;
-                            rowData[headerName] = cell.value !== null && cell.value !== undefined ? cell.value.toString() : '';
+                    worksheet?.eachRow((row, rowNumber) => {
+                        if (rowNumber === 1) return;
+
+                        const rowData = Object.create(null);
+                        row.eachCell((cell, colNumber) => {
+                            rowData[worksheet.getRow(1).getCell(colNumber).text] = cell.text;
                         });
-                        
-                        // Only add row if it has at least one non-empty value
-                        if (Object.values(rowData).some(val => val && val.trim() !== '')) {
+                        if (Object.values(rowData).some(value => value.trim())) {
                             rows.push(rowData);
                         }
                     });
-                } catch (excelError) {
-                    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-                    return res.status(400).json({ error: 'Error parsing Excel file: ' + excelError.message });
+                } else {
+                    return res.status(400).json({ error: 'Unsupported file format. Please use CSV or XLSX.' });
                 }
-            } 
-            else {
-                // Clean up file
-                if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-                return res.status(400).json({ error: 'Unsupported file format. Please use CSV, XLS, or XLSX.' });
+            } catch (error) {
+                logError(error, 'Parse athlete upload');
+                return res.status(400).json({ error: 'Could not read the file. Use a valid CSV or XLSX workbook.' });
             }
 
             if (rows.length === 0) {
-                if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
                 return res.status(400).json({ error: 'File is empty or has no data rows' });
             }
 
-            // Validate and insert data
             const errors = [];
             const success = [];
-            
-            for (let i = 0; i < rows.length; i++) {
-                const row = rows[i];
-                const rowNum = i + 2; // +2 because header is row 1, and array is 0-indexed
-                
-                // Normalize column names (case-insensitive, handle spaces)
-                const name = row.name || row.Name || row.NAME || row['Nama'] || row['NAMA'] || row['nama'];
-                const team = row.team || row.Team || row.TEAM || row['Tim'] || row['TIM'] || row['tim'] || null;
-                const bibNumber = row.bib_number || row['Bib Number'] || row['BIB_NUMBER'] || row['bib number'] || row['Nomor Bib'] || row['nomor bib'] || row.bib || row.Bib || null;
-                
-                if (!name || name.toString().trim() === '') {
+            for (const [index, row] of rows.entries()) {
+                const rowNum = index + 2;
+                const columns = Object.fromEntries(Object.entries(row).map(([header, value]) => [
+                    header.trim().toLowerCase().replace(/\s+/g, ' '),
+                    value.trim()
+                ]));
+                const name = columns.name || columns.nama || columns['nama atlet'];
+                if (!name) {
                     errors.push(`Row ${rowNum}: Name is required`);
                     continue;
                 }
 
+                const school = columns.school || columns['asal sekolah'] || columns.sekolah
+                    || columns.team || columns.tim || columns.kontingen || '';
+                const category = columns.category || columns.kategori || 'Boulder';
+                const achievement = columns.achievement || columns.prestasi || '';
+                const values = [name, school, category, achievement];
+
                 try {
-                    // Check if athlete already exists (by name or bib_number if provided)
-                    let existingQuery = 'SELECT * FROM athletes WHERE name = ?';
-                    let existingParams = [name.toString().trim()];
-                    
-                    if (bibNumber && bibNumber.toString().trim() !== '') {
-                        existingQuery += ' OR bib_number = ?';
-                        existingParams.push(bibNumber.toString().trim());
-                    }
-                    
-                    const [existing] = await pool.execute(existingQuery, existingParams);
-                    
+                    const [existing] = await pool.execute(
+                        'SELECT id FROM athletes WHERE name = ? ORDER BY id ASC LIMIT 1',
+                        [name]
+                    );
                     if (existing.length > 0) {
-                        // Update existing athlete
                         await pool.execute(
-                            'UPDATE athletes SET name = ?, team = ?, bib_number = ? WHERE id = ?',
-                            [name.toString().trim(), team ? team.toString().trim() : null, bibNumber ? bibNumber.toString().trim() : null, existing[0].id]
+                            'UPDATE athletes SET name = ?, school = ?, category = ?, achievement = ? WHERE id = ?',
+                            [...values, existing[0].id]
                         );
                         success.push(`Row ${rowNum}: Updated ${name}`);
                     } else {
-                        // Insert new athlete
-                        const [result] = await pool.execute(
-                            'INSERT INTO athletes (name, team, bib_number) VALUES (?, ?, ?)',
-                            [name.toString().trim(), team ? team.toString().trim() : null, bibNumber ? bibNumber.toString().trim() : null]
+                        await pool.execute(
+                            'INSERT INTO athletes (name, school, category, achievement) VALUES (?, ?, ?, ?)',
+                            values
                         );
                         success.push(`Row ${rowNum}: Added ${name}`);
                     }
-                } catch (dbError) {
-                    errors.push(`Row ${rowNum}: Database error - ${dbError.message}`);
-                }
-            }
-
-            // Clean up uploaded file
-            if (fs.existsSync(filePath)) {
-                try {
-                    fs.unlinkSync(filePath);
-                } catch (cleanupError) {
-                    console.error('[API] Error cleaning up file:', cleanupError);
+                } catch (error) {
+                    logError(error, 'Import athlete row', { rowNum });
+                    errors.push(`Row ${rowNum}: Database error`);
                 }
             }
 
@@ -1088,23 +1064,12 @@
                 added: success.length,
                 errors: errors.length,
                 details: {
-                    success: success.slice(0, 10), // Show first 10 successes
-                    errors: errors.slice(0, 10)    // Show first 10 errors
+                    success: success.slice(0, 10),
+                    errors: errors.slice(0, 10)
                 }
             });
-        } catch (error) {
-            console.error('[API] Error bulk uploading athletes:', error);
-            
-            // Clean up file if it exists
-            if (filePath && fs.existsSync(filePath)) {
-                try {
-                    fs.unlinkSync(filePath);
-                } catch (cleanupError) {
-                    console.error('[API] Error cleaning up file:', cleanupError);
-                }
-            }
-            
-            res.status(500).json({ error: 'Failed to process file: ' + error.message });
+        } finally {
+            await fs.promises.unlink(filePath).catch(error => logError(error, 'Clean up athlete upload'));
         }
     });
 
@@ -1673,6 +1638,74 @@
         }
     });
 
+    // Copy climbers between competitions (Admin only)
+    const climberCopyTables = {
+        boulder: { competitions: 'competitions', climbers: 'climbers', competitionKey: 'competition_id' },
+        speed: { competitions: 'speed_competitions', climbers: 'speed_climbers', competitionKey: 'speed_competition_id' }
+    };
+
+    function parseEntryCompetitionId(value) {
+        if ((typeof value !== 'string' && typeof value !== 'number') || !/^\d+$/.test(value)) return null;
+        const id = Number(value);
+        return Number.isSafeInteger(id) && id > 0 ? id : null;
+    }
+
+    function copyCompetitionClimbers(defaultTargetType) {
+        return async (req, res) => {
+            const { sourceId, sourceType, type } = req.body || {};
+            const targetId = parseEntryCompetitionId(req.params.id);
+            const fromId = parseEntryCompetitionId(sourceId);
+            if (!targetId || !fromId || (sourceType !== 'boulder' && sourceType !== 'speed')) {
+                return res.status(400).json({ error: 'Valid competition IDs and sourceType (boulder or speed) are required' });
+            }
+
+            const targetType = type === 'speed' ? 'speed' : defaultTargetType;
+            const source = climberCopyTables[sourceType];
+            const target = climberCopyTables[targetType];
+            let inserted = 0;
+            let skipped = 0;
+
+            try {
+                const [[sourceCompetition], [targetCompetition]] = await Promise.all([
+                    pool.execute(`SELECT id FROM ${source.competitions} WHERE id = ?`, [fromId]),
+                    pool.execute(`SELECT id FROM ${target.competitions} WHERE id = ?`, [targetId])
+                ]);
+                if (!sourceCompetition.length || !targetCompetition.length) {
+                    return res.status(404).json({ error: !sourceCompetition.length ? 'Source competition not found' : 'Target competition not found' });
+                }
+
+                const [climbers] = await pool.execute(
+                    `SELECT name, bib_number, team FROM ${source.climbers} WHERE ${source.competitionKey} = ? ORDER BY bib_number ASC`,
+                    [fromId]
+                );
+                for (const climber of climbers) {
+                    try {
+                        await pool.execute(
+                            `INSERT INTO ${target.climbers} (${target.competitionKey}, name, bib_number, team) VALUES (?, ?, ?, ?)`,
+                            [targetId, climber.name, climber.bib_number, climber.team]
+                        );
+                        inserted++;
+                    } catch (error) {
+                        if (error.code !== 'ER_DUP_ENTRY') throw error;
+                        skipped++;
+                    }
+                }
+
+                res.json({ success: true, inserted, skipped, message: `Copied ${inserted} climbers, skipped ${skipped} existing BIBs.` });
+            } catch (error) {
+                logError(error, 'Copy competition climbers', { targetId, sourceId: fromId });
+                res.status(500).json({ error: 'Failed to copy competition climbers', inserted, skipped });
+            } finally {
+                if (inserted && targetType === 'boulder') {
+                    invalidateCache(`cache:competitions:${targetId}:climbers`);
+                }
+            }
+        };
+    }
+
+    app.post('/api/competitions/:id/climbers/copy-from', requireAuth, copyCompetitionClimbers('boulder'));
+    app.post('/api/speed-competitions/:id/climbers/copy-from', requireAuth, copyCompetitionClimbers('speed'));
+
     // Bulk upload climbers for boulder competition (CSV/Excel)
     app.post('/api/competitions/:id/climbers/bulk-upload', requireAuth, bulkLimiter, (req, res, next) => {
         console.log('[API] Bulk upload request received:', req.path, 'Competition ID:', req.params.id);
@@ -1778,7 +1811,7 @@
                 // Normalize column names
                 const name = row.name || row.nama || row['athlete name'] || row['nama atlet'] || '';
                 const bibNumber = row.bib_number || row.bib || row['bib number'] || row.nomor || row['nomor bib'] || '';
-                const team = row.team || row.tim || row['team name'] || row['nama tim'] || '';
+                const team = row.team || row.tim || row['team name'] || row['nama tim'] || row.kontingen || row.sekolah || row.school || row['tim / sekolah'] || '';
 
                 if (!name || !bibNumber) {
                     errors.push(`Row ${rowNum}: Missing required fields (name: ${name ? 'OK' : 'MISSING'}, bib_number: ${bibNumber ? 'OK' : 'MISSING'})`);
@@ -1898,6 +1931,105 @@
                 error: 'Failed to fetch photo',
                 message: error.message 
             });
+        }
+    });
+
+    // Bulk-match climber photos by BIB (Admin only)
+    app.post('/api/competitions/:id/climbers/photos/bulk-match', requireAuth, bulkLimiter, (req, res, next) => {
+        uploadBulkPhotos(req, res, (error) => {
+            if (error) {
+                const message = error.code === 'LIMIT_FILE_SIZE' ? 'Maximum size is 5MB per photo.' : error.message;
+                return res.status(400).json({ error: message });
+            }
+            next();
+        });
+    }, async (req, res) => {
+        const files = req.files || [];
+        const competitionId = parseEntryCompetitionId(req.params.id);
+        const publicDir = path.join(__dirname, 'public');
+        const unmatched = [];
+        const errors = [];
+        let updated = 0;
+
+        try {
+            if (!competitionId || !files.length) {
+                return res.status(400).json({ error: 'A valid competition ID and at least one photo are required' });
+            }
+
+            const [competitions] = await pool.execute('SELECT id FROM competitions WHERE id = ?', [competitionId]);
+            if (!competitions.length) {
+                return res.status(404).json({ error: 'Competition not found' });
+            }
+
+            const [climbers] = await pool.execute(
+                'SELECT id, bib_number, photo FROM climbers WHERE competition_id = ?',
+                [competitionId]
+            );
+            const climbersByBib = new Map(climbers.map(climber => [Number(climber.bib_number), climber]));
+            const sharp = require('sharp');
+
+            for (const file of files) {
+                const filename = file.originalname;
+                const numbers = path.parse(filename).name.match(/\d+/g);
+                const climber = numbers?.length === 1 ? climbersByBib.get(Number(numbers[0])) : null;
+                if (!climber) {
+                    unmatched.push(filename);
+                    continue;
+                }
+
+                const previousPhoto = climber.photo;
+                let savedPhoto;
+                try {
+                    const image = sharp(file.path, { limitInputPixels: 25_000_000 });
+                    const { format } = await image.metadata();
+                    if (!['jpeg', 'png', 'gif', 'webp'].includes(format)) {
+                        throw new Error('Unsupported image content');
+                    }
+                    const buffer = await image.rotate().resize(1600, 1600, {
+                        fit: 'inside',
+                        withoutEnlargement: true
+                    }).webp().toBuffer();
+                    savedPhoto = await saveUploadedImage({
+                        fieldname: 'photo',
+                        originalname: 'photo.webp',
+                        mimetype: 'image/webp',
+                        buffer
+                    }, uploadsDir);
+                    if (!savedPhoto) throw new Error('Photo storage returned no path');
+
+                    const params = [savedPhoto, climber.id, competitionId];
+                    if (previousPhoto != null) params.push(previousPhoto);
+                    const [result] = await pool.execute(
+                        `UPDATE climbers SET photo = ? WHERE id = ? AND competition_id = ?
+                         AND photo ${previousPhoto == null ? 'IS NULL' : '= ?'}`,
+                        params
+                    );
+                    if (result.affectedRows === 0) throw new Error('Climber photo changed during upload');
+
+                    climber.photo = savedPhoto;
+                    updated++;
+                } catch (error) {
+                    if (savedPhoto) {
+                        await deleteStoredFile(savedPhoto, publicDir).catch(cleanupError => logError(cleanupError, 'Clean up failed climber photo'));
+                    }
+                    logError(error, 'Save bulk climber photo', { competitionId, climberId: climber.id });
+                    errors.push({ filename, error: 'Failed to save photo' });
+                    continue;
+                }
+
+                if (previousPhoto && previousPhoto !== savedPhoto) {
+                    await deleteStoredFile(previousPhoto, publicDir).catch(error => logError(error, 'Clean up replaced climber photo'));
+                }
+            }
+
+            res.json({ success: true, updated, unmatched, errors });
+        } catch (error) {
+            logError(error, 'Bulk match climber photos', { competitionId });
+            res.status(500).json({ error: 'Failed to match climber photos' });
+        } finally {
+            if (updated) invalidateCache(`cache:competitions:${competitionId}:climbers`);
+            await Promise.all(files.map(file => fs.promises.unlink(file.path)
+                .catch(error => logError(error, 'Clean up climber photo upload'))));
         }
     });
 
@@ -2053,19 +2185,23 @@
     });
 
     // Import score calculator utilities
-    const { calculateBoulderScore } = require('./server/utils/scoreCalculator');
+    const { calculateBoulderScore, applyBoulderScoreAction } = require('./server/utils/scoreCalculator');
     const { 
         calculateQualificationScore, 
         calculateFinalsWinner,
         calculateClassicFinalsTotal,
         calculateClassicFinalsWinner,
-        rankQualificationScores 
+        rankQualificationScores,
+        seedSpeedBracket,
+        advanceSpeedBracket
     } = require('./server/utils/speedCalculator');
 
     // Import validation and transaction utilities
     const { 
         validate, 
-        speedQualificationScoreSchema, 
+        speedQualificationScoreSchema,
+        speedStatusSchema,
+        timeSchema,
         speedFinalsScoreSchema,
         speedClassicFinalsScoreSchema,
         boulderScoreActionSchema,
@@ -2075,6 +2211,66 @@
     } = require('./server/utils/validation');
     const { withTransaction, executeQuery } = require('./server/utils/transaction');
     const { logAuditEvent, hasAppealPermission } = require('./server/utils/auditLogger');
+
+    let boulderSchemaReady;
+    function ensureBoulderSchema() {
+        if (!boulderSchemaReady) {
+            const migrate = async (connection) => {
+                const [columns] = await connection.execute(
+                    "SELECT column_name AS column_name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'scores'"
+                );
+                const existing = new Set(columns.map(column => column.column_name));
+                for (const column of ['is_locked', 'is_disqualified', 'is_dns']) {
+                    if (existing.has(column)) continue;
+                    try {
+                        const ifMissing = isPostgres ? 'IF NOT EXISTS ' : '';
+                        await connection.execute(`ALTER TABLE scores ADD COLUMN ${ifMissing}${column} BOOLEAN NOT NULL DEFAULT FALSE`);
+                    } catch (error) {
+                        if (isPostgres || error.code !== 'ER_DUP_FIELDNAME') throw error;
+                    }
+                }
+
+                await connection.execute(`CREATE TABLE IF NOT EXISTS boulder_score_commands (
+                    command_key CHAR(64) PRIMARY KEY,
+                    score_id ${isPostgres ? 'BIGINT' : 'INT'} NOT NULL,
+                    action VARCHAR(24) NOT NULL,
+                    FOREIGN KEY (score_id) REFERENCES scores(id) ON DELETE CASCADE
+                )`);
+                await connection.execute(`CREATE TABLE IF NOT EXISTS audit_logs (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    user_id ${isPostgres ? 'BIGINT' : 'INT'} NOT NULL,
+                    action VARCHAR(100) NOT NULL,
+                    entity_type VARCHAR(50) NOT NULL,
+                    entity_id ${isPostgres ? 'BIGINT' : 'INT'},
+                    details JSON,
+                    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    ip_address VARCHAR(45),
+                    user_agent TEXT,
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+                )`);
+            };
+
+            const migration = isPostgres ? withTransaction(pool, async connection => {
+                await connection.execute('SELECT pg_advisory_xact_lock(2026120401)');
+                await migrate(connection);
+            }) : migrate(pool);
+
+            boulderSchemaReady = migration.catch(error => {
+                boulderSchemaReady = undefined;
+                throw error;
+            });
+        }
+        return boulderSchemaReady;
+    }
+
+    async function auditBoulderRevision(connection, req, action, existing, reason) {
+        await connection.execute(
+            `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, details, ip_address, user_agent)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [req.session.userId, action, 'boulder_score', existing.id,
+                JSON.stringify({ previous_score: existing, reason }), req.ip ?? null, req.get('user-agent') ?? null]
+        );
+    }
 
     // Get leaderboard with Kejurnas FPTI Points System
     app.get('/api/competitions/:id/leaderboard', async (req, res) => {
@@ -2204,7 +2400,7 @@
                         for (let i = 1; i <= totalBoulders; i++) {
                             const score = climberScores.find(s => s.boulder_number === i);
                             const isDisqualified = score ? (score.is_disqualified === 1 || score.is_disqualified === true) : false;
-                            if (isDisqualified) continue;
+                            if (isDisqualified || score?.is_dns) continue;
                             
                             const isTop = score ? (score.reached_top === 1 || score.reached_top === true) : false;
                             const topAttempts = score && score.top_attempt ? score.top_attempt : 0;
@@ -2242,15 +2438,16 @@
                     
                     const isDisqualified = score ? (score.is_disqualified === 1 || score.is_disqualified === true) : false;
                     
-                    // If disqualified, score is 0 for this boulder
-                    if (isDisqualified) {
+                    const isDns = Boolean(score?.is_dns);
+                    if (isDisqualified || isDns) {
                         boulderScores.push({
                             boulderIndex: i,
                             topAttempts: 0,
                             zoneAttempts: 0,
                             isTop: false,
                             isZone: false,
-                            isDisqualified: true,
+                            isDisqualified,
+                            isDns,
                             calculatedPoints: 0.0
                         });
                         continue;
@@ -2272,6 +2469,7 @@
                         isTop: isTop,
                         isZone: isZone,
                         isDisqualified: false,
+                        isDns: false,
                         calculatedPoints: calculatedPoints
                     });
                 }
@@ -2409,7 +2607,7 @@
                     for (let i = 1; i <= totalBoulders; i++) {
                         const score = climberScores.find(s => s.boulder_number === i);
                         const isDisqualified = score ? (score.is_disqualified === 1 || score.is_disqualified === true) : false;
-                        if (isDisqualified) continue;
+                        if (isDisqualified || score?.is_dns) continue;
                         
                         const isTop = score ? (score.reached_top === 1 || score.reached_top === true) : false;
                         const topAttempts = score && score.top_attempt ? score.top_attempt : 0;
@@ -2555,7 +2753,8 @@
                     zone_attempt: null,
                     top_attempt: null,
                     is_finalized: false,
-                    is_disqualified: false
+                    is_disqualified: false,
+                    is_dns: false
                 });
             }
             
@@ -2611,168 +2810,82 @@
     });
 
     // Update score (Judge only - requires authentication)
-    // REFACTORED: Added validation and is_locked check
     app.put('/api/competitions/:competitionId/climbers/:climberId/boulders/:boulderNumber', requireAuth, validate(boulderScoreActionSchema), async (req, res) => {
+        const { competitionId, climberId, boulderNumber } = req.params;
+        const { action, commandId } = req.body;
+        const suppliedCommandId = commandId ?? req.get('X-Command-Id')?.trim();
+        if (suppliedCommandId !== undefined && (!suppliedCommandId || suppliedCommandId.length > 128)) {
+            return res.status(400).json({ error: 'commandId must contain 1 to 128 characters.' });
+        }
+
         try {
-            const { competitionId, climberId, boulderNumber } = req.params;
-            const { action } = req.body; // Validated by schema: 'attempt', 'zone', 'top', 'finalize'
+            await ensureBoulderSchema();
+            const result = await withTransaction(pool, async (connection) => {
+                // Lock the climber before looking up the score, including when its row does not exist yet.
+                const [climbers] = await connection.execute(
+                    'SELECT id, competition_id FROM climbers WHERE id = ? AND competition_id = ? FOR UPDATE',
+                    [climberId, competitionId]
+                );
+                if (!climbers.length) return { status: 404, error: 'Climber not found in this competition.' };
 
-            // Get or create score record
-            let [scores] = await pool.execute(
-                'SELECT * FROM scores WHERE competition_id = ? AND climber_id = ? AND boulder_number = ?',
-                [competitionId, climberId, boulderNumber]
-            );
-
-            let score = scores.length > 0 ? scores[0] : null;
-            let attempts = score ? score.attempts : 0;
-            let reached_zone = score ? score.reached_zone : false;
-            let reached_top = score ? score.reached_top : false;
-            let zone_attempt = score ? score.zone_attempt : null;
-            let top_attempt = score ? score.top_attempt : null;
-            let is_finalized = score ? (score.is_finalized === 1 || score.is_finalized === true) : false;
-            let is_locked = score ? (score.is_locked === 1 || score.is_locked === true) : false;
-
-            // Check if score is locked (requires unlock via appeals endpoint)
-            // Allow disqualify and attempt actions even if finalized
-            // - disqualify: to toggle disqualification status
-            // - attempt: to add attempts for record keeping (even after finalized)
-            if (is_locked && action !== 'disqualify' && action !== 'attempt') {
-                return res.status(403).json({ 
-                    error: 'Score is locked. Use appeals endpoint to unlock first.' 
-                });
-            }
-            
-            // Block zone/top/finalize actions if already finalized (but allow attempt)
-            if (is_finalized && action !== 'disqualify' && action !== 'attempt') {
-                return res.status(403).json({ 
-                    error: 'Score is finalized. Cannot modify zone/top/finalize. Use appeals endpoint to unlock first.' 
-                });
-            }
-
-            let is_disqualified = score ? (score.is_disqualified === 1 || score.is_disqualified === true) : false;
-
-            // Handle actions
-            // Note: For 'attempt', we'll increment from locked score in transaction to handle concurrency
-            // So don't increment here - it will be handled in transaction
-            if (action === 'zone') {
-                if (reached_zone) {
-                    return res.status(400).json({ error: 'Zone already reached' });
-                }
-                reached_zone = true;
-                zone_attempt = attempts;
-            } else if (action === 'top') {
-                if (reached_top) {
-                    return res.status(400).json({ error: 'Top already reached' });
-                }
-                reached_top = true;
-                top_attempt = attempts;
-                // Auto-set zone if not already set
-                if (!reached_zone) {
-                    reached_zone = true;
-                    zone_attempt = attempts;
-                }
-                is_finalized = true; // Auto-finalize when top is reached
-            } else if (action === 'finalize') {
-                is_finalized = true;
-            } else if (action === 'disqualify') {
-                // Toggle disqualification status
-                is_disqualified = !is_disqualified;
-                if (is_disqualified) {
-                    is_finalized = true; // Auto-finalize when disqualified
-                    // Reset attempts and achievements when disqualifying
-                    attempts = 0;
-                    reached_zone = false;
-                    reached_top = false;
-                    zone_attempt = null;
-                    top_attempt = null;
-                } else {
-                    // When removing disqualification, unlock the score
-                    is_finalized = false;
-                }
-            }
-
-            // Insert or update score (use transaction with row-level lock to prevent race conditions)
-            await withTransaction(pool, async (connection) => {
-                // Use SELECT FOR UPDATE to lock the row and prevent concurrent updates
-                // This ensures data consistency when multiple judges update the same score simultaneously
-                let [lockedScores] = await connection.execute(
+                const [rows] = await connection.execute(
                     'SELECT * FROM scores WHERE competition_id = ? AND climber_id = ? AND boulder_number = ? FOR UPDATE',
                     [competitionId, climberId, boulderNumber]
                 );
-                
-                // Re-read score state after lock (in case it changed during lock acquisition)
-                const lockedScore = lockedScores.length > 0 ? lockedScores[0] : null;
-                
-                // Re-validate state after lock (prevent lost updates)
-                if (lockedScore) {
-                    // Check if score was finalized/locked by another process
-                    const isLocked = lockedScore.is_locked === 1 || lockedScore.is_locked === true;
-                    const isFinalized = lockedScore.is_finalized === 1 || lockedScore.is_finalized === true;
-                    
-                    // Allow attempt and disqualify even if locked/finalized, but block other actions
-                    if (isLocked && action !== 'disqualify' && action !== 'attempt') {
-                        throw new Error('Score was locked by another process');
-                    }
-                    
-                    // Allow attempt even if finalized, but block zone/top/finalize
-                    if (isFinalized && action !== 'disqualify' && action !== 'attempt') {
-                        throw new Error('Score was finalized by another process. Cannot modify zone/top/finalize.');
-                    }
-                    
-                    // Merge current state with locked state (use latest values)
-                    // For attempt action, we want to increment from the locked score's attempts
-                    if (action === 'attempt') {
-                        attempts = lockedScore.attempts + 1;
-                    } else {
-                        attempts = lockedScore.attempts || attempts;
-                    }
-                    reached_zone = lockedScore.reached_zone || reached_zone;
-                    reached_top = lockedScore.reached_top || reached_top;
-                    zone_attempt = lockedScore.zone_attempt || zone_attempt;
-                    top_attempt = lockedScore.top_attempt || top_attempt;
-                    is_disqualified = lockedScore.is_disqualified === 1 || lockedScore.is_disqualified === true;
-                    
-                    // Preserve finalized/locked status from database if action is attempt
-                    if (action === 'attempt') {
-                        is_finalized = isFinalized;
-                        is_locked = isLocked;
+                const existing = rows[0];
+                const commandKey = suppliedCommandId && createHash('sha256').update(JSON.stringify([
+                    String(climbers[0].competition_id), String(climbers[0].id), Number(boulderNumber), suppliedCommandId
+                ])).digest('hex');
+
+                if (commandKey && existing) {
+                    const [commands] = await connection.execute(
+                        'SELECT action FROM boulder_score_commands WHERE command_key = ?', [commandKey]
+                    );
+                    if (commands.length) {
+                        if (commands[0].action !== action) {
+                            return { status: 409, error: 'commandId was already used for a different action.' };
+                        }
+                        return { score: existing, replayed: true };
                     }
                 }
-                
-                if (lockedScore) {
+
+                const change = applyBoulderScoreAction(existing, action);
+                if (change.error) return change;
+                const { score } = change;
+                const values = [score.attempts, score.reached_zone, score.reached_top, score.zone_attempt,
+                    score.top_attempt, score.is_finalized, score.is_disqualified, score.is_locked, score.is_dns];
+                let scoreId = existing?.id;
+                if (existing) {
+                    if (['reopen', 'reset', 'disqualify', 'undo_top', 'undo_zone', 'dns'].includes(action)) {
+                        await auditBoulderRevision(connection, req, action, existing);
+                    }
                     await connection.execute(
-                        'UPDATE scores SET attempts = ?, reached_zone = ?, reached_top = ?, zone_attempt = ?, top_attempt = ?, is_finalized = ?, is_disqualified = ? WHERE id = ?',
-                        [attempts, reached_zone, reached_top, zone_attempt, top_attempt, is_finalized, is_disqualified, lockedScore.id]
+                        `UPDATE scores SET attempts = ?, reached_zone = ?, reached_top = ?, zone_attempt = ?,
+                            top_attempt = ?, is_finalized = ?, is_disqualified = ?, is_locked = ?, is_dns = ? WHERE id = ?`,
+                        [...values, scoreId]
                     );
-                    // Update score object with latest values
-                    score = {
-                        ...lockedScore,
-                        attempts: attempts,
-                        reached_zone: reached_zone,
-                        reached_top: reached_top,
-                        zone_attempt: zone_attempt,
-                        top_attempt: top_attempt,
-                        is_finalized: is_finalized,
-                        is_disqualified: is_disqualified
-                    };
                 } else {
-                    // New score record - handle attempt action
-                    let insertAttempts = 0;
-                    if (action === 'attempt') {
-                        insertAttempts = 1; // First attempt
-                    }
-                    
-                    const [result] = await connection.execute(
-                        'INSERT INTO scores (competition_id, climber_id, boulder_number, attempts, reached_zone, reached_top, zone_attempt, top_attempt, is_finalized, is_disqualified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                        [competitionId, climberId, boulderNumber, insertAttempts, reached_zone, reached_top, zone_attempt, top_attempt, is_finalized, is_disqualified]
+                    const [inserted] = await connection.execute(
+                        `INSERT INTO scores (competition_id, climber_id, boulder_number, attempts, reached_zone,
+                            reached_top, zone_attempt, top_attempt, is_finalized, is_disqualified, is_locked, is_dns)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                        [competitionId, climberId, boulderNumber, ...values]
                     );
-                    const [newScores] = await connection.execute('SELECT * FROM scores WHERE id = ?', [result.insertId]);
-                    if (newScores.length === 0) {
-                        throw new Error('Failed to retrieve created score');
-                    }
-                    score = newScores[0];
+                    scoreId = inserted.insertId;
                 }
+
+                if (commandKey) {
+                    await connection.execute(
+                        'INSERT INTO boulder_score_commands (command_key, score_id, action) VALUES (?, ?, ?)',
+                        [commandKey, scoreId, action]
+                    );
+                }
+                const [saved] = await connection.execute('SELECT * FROM scores WHERE id = ?', [scoreId]);
+                return { score: saved[0] };
             });
+            if (result.error) return res.status(result.status).json({ error: result.error });
+            const { score } = result;
+            if (result.replayed) return res.json(score);
 
             // Invalidate cache for this specific score and related caches (including batch cache)
             invalidateCache(`cache:score:${competitionId}:${climberId}:${boulderNumber}`);
@@ -2825,11 +2938,6 @@
             
             // Return sanitized error
             const isDevelopment = process.env.NODE_ENV === 'development';
-            if (error.message && error.message.includes('locked or finalized')) {
-                return res.status(409).json({ 
-                    error: 'Score was updated by another process. Please refresh and try again.' 
-                });
-            }
             
             res.status(500).json({ 
                 error: isDevelopment ? error.message : 'Failed to update score' 
@@ -3263,7 +3371,7 @@
                 // Normalize column names
                 const name = row.name || row.nama || row['athlete name'] || row['nama atlet'] || '';
                 const bibNumber = row.bib_number || row.bib || row['bib number'] || row.nomor || row['nomor bib'] || '';
-                const team = row.team || row.tim || row['team name'] || row['nama tim'] || '';
+                const team = row.team || row.tim || row['team name'] || row['nama tim'] || row.kontingen || row.sekolah || row.school || row['tim / sekolah'] || '';
 
                 if (!name || !bibNumber) {
                     errors.push(`Row ${rowNum}: Missing required fields (name: ${name ? 'OK' : 'MISSING'}, bib_number: ${bibNumber ? 'OK' : 'MISSING'})`);
@@ -3633,6 +3741,22 @@
     });
 
     // Get finals matches
+    function speedFinalsClimber(match, side, rank) {
+        const prefix = `climber_${side}`;
+        return {
+            id: match[`${prefix}_id`],
+            rank,
+            run1Time: match[`${prefix}_run1_time`],
+            run2Time: match[`${prefix}_run2_time`],
+            run1Status: match[`${prefix}_run1_status`] ?? 'VALID',
+            run2Status: match[`${prefix}_run2_status`] ?? 'VALID'
+        };
+    }
+
+    function speedFinalsTotal({ run1Time, run2Time, run1Status, run2Status }) {
+        return calculateClassicFinalsTotal(run1Time, run2Time, run1Status, run2Status).totalTime;
+    }
+
     app.get('/api/speed-competitions/:id/finals', async (req, res) => {
         try {
             // Get qualification ranks for seeding display
@@ -3675,193 +3799,19 @@
                 [req.params.id]
             );
             
-            // Add qualification rank and recalculate total times if needed
             const matchesWithRanks = matches.map(match => {
-                // Recalculate total times if run1 and run2 exist but total is null/0
-                let climber_a_total_time = match.climber_a_total_time;
-                let climber_b_total_time = match.climber_b_total_time;
-                
-                if (match.climber_a_run1_time && match.climber_a_run2_time && 
-                    match.climber_a_run1_status === 'VALID' && match.climber_a_run2_status === 'VALID' &&
-                    (!climber_a_total_time || climber_a_total_time === 0)) {
-                    climber_a_total_time = parseFloat(match.climber_a_run1_time) + parseFloat(match.climber_a_run2_time);
-                    console.log('[API] Recalculated climber_a_total_time:', climber_a_total_time, 'from', match.climber_a_run1_time, '+', match.climber_a_run2_time);
-                }
-                
-                if (match.climber_b_run1_time && match.climber_b_run2_time && 
-                    match.climber_b_run1_status === 'VALID' && match.climber_b_run2_status === 'VALID' &&
-                    (!climber_b_total_time || climber_b_total_time === 0)) {
-                    climber_b_total_time = parseFloat(match.climber_b_run1_time) + parseFloat(match.climber_b_run2_time);
-                    console.log('[API] Recalculated climber_b_total_time:', climber_b_total_time, 'from', match.climber_b_run1_time, '+', match.climber_b_run2_time);
-                }
-                
-                // Recalculate winner - BYE matches can win immediately, regular matches need both runs
-                let winner_id = match.winner_id;
-                
-                // For BYE matches, climber_a wins automatically (no need to wait for runs)
-                if (!match.climber_b_id) {
-                    // BYE: climber_a wins automatically
-                    if (winner_id !== match.climber_a_id) {
-                        console.log('[API] BYE match - setting winner to climber_a:', {
-                            match_id: match.id,
-                            stored_winner_id: winner_id,
-                            new_winner_id: match.climber_a_id
-                        });
-                        
-                        // Update winner in database
-                        pool.execute(
-                            'UPDATE speed_finals_matches SET winner_id = ? WHERE id = ?',
-                            [match.climber_a_id, match.id]
-                        ).catch(err => {
-                            console.error('[API] Error updating winner_id for BYE:', err);
-                        });
-                        
-                        winner_id = match.climber_a_id;
-                    }
-                } else {
-                    // Regular match: Only calculate winner if BOTH climbers have completed BOTH runs
-                    const aHasBothRuns = match.climber_a_run1_time !== null && match.climber_a_run2_time !== null && 
-                                         match.climber_a_run1_status === 'VALID' && match.climber_a_run2_status === 'VALID';
-                    const bHasBothRuns = match.climber_b_run1_time !== null && match.climber_b_run2_time !== null && 
-                                         match.climber_b_run1_status === 'VALID' && match.climber_b_run2_status === 'VALID';
-                    
-                    if (aHasBothRuns && bHasBothRuns) {
-                        // Parse times to ensure they are numbers (database might return strings)
-                        const run1TimeA = parseFloat(match.climber_a_run1_time);
-                        const run2TimeA = parseFloat(match.climber_a_run2_time);
-                        const run1TimeB = parseFloat(match.climber_b_run1_time);
-                        const run2TimeB = parseFloat(match.climber_b_run2_time);
-                        
-                        const aTotal = calculateClassicFinalsTotal(
-                            run1TimeA,
-                            run2TimeA,
-                            match.climber_a_run1_status,
-                            match.climber_a_run2_status
-                        );
-                        const bTotal = calculateClassicFinalsTotal(
-                            run1TimeB,
-                            run2TimeB,
-                            match.climber_b_run1_status,
-                            match.climber_b_run2_status
-                        );
-                        
-                        console.log('[API GET] Calling calculateClassicFinalsWinner with:', {
-                            climberA: {
-                                id: match.climber_a_id,
-                                run1Time: run1TimeA,
-                                run2Time: run2TimeA,
-                                run1Status: match.climber_a_run1_status,
-                                run2Status: match.climber_a_run2_status,
-                                rank: rankMap[match.climber_a_id] || null,
-                                calculatedTotal: aTotal.totalTime
-                            },
-                            climberB: {
-                                id: match.climber_b_id,
-                                run1Time: run1TimeB,
-                                run2Time: run2TimeB,
-                                run1Status: match.climber_b_run1_status,
-                                run2Status: match.climber_b_run2_status,
-                                rank: rankMap[match.climber_b_id] || null,
-                                calculatedTotal: bTotal.totalTime
-                            }
-                        });
-                        
-                        const calculatedWinner = calculateClassicFinalsWinner(
-                            {
-                                id: match.climber_a_id,
-                                run1Time: run1TimeA,
-                                run2Time: run2TimeA,
-                                run1Status: match.climber_a_run1_status,
-                                run2Status: match.climber_a_run2_status,
-                                rank: rankMap[match.climber_a_id] || null
-                            },
-                            {
-                                id: match.climber_b_id,
-                                run1Time: run1TimeB,
-                                run2Time: run2TimeB,
-                                run1Status: match.climber_b_run1_status,
-                                run2Status: match.climber_b_run2_status,
-                                rank: rankMap[match.climber_b_id] || null
-                            }
-                        );
-                        
-                        console.log('[API GET] calculateClassicFinalsWinner returned:', calculatedWinner);
-                        
-                        // If calculated winner differs from stored winner, update it
-                        if (calculatedWinner !== winner_id) {
-                            console.log('[API] Winner mismatch detected! Recalculating and updating:', {
-                                match_id: match.id,
-                                stored_winner_id: winner_id,
-                                calculated_winner_id: calculatedWinner,
-                                climber_a_total: aTotal.totalTime,
-                                climber_b_total: bTotal.totalTime,
-                                climber_a_id: match.climber_a_id,
-                                climber_b_id: match.climber_b_id
-                            });
-                            
-                            // Update winner in database
-                            pool.execute(
-                                'UPDATE speed_finals_matches SET winner_id = ? WHERE id = ?',
-                                [calculatedWinner, match.id]
-                            ).catch(err => {
-                                console.error('[API] Error updating winner_id:', err);
-                            });
-                            
-                            winner_id = calculatedWinner;
-                        }
-                    } else {
-                        // Not all runs completed yet - clear winner_id if it exists
-                        if (winner_id !== null) {
-                            console.log('[API] Clearing winner_id - not all runs completed:', {
-                                match_id: match.id,
-                                aHasBothRuns: aHasBothRuns,
-                                bHasBothRuns: bHasBothRuns
-                            });
-                            
-                            // Clear winner in database
-                            pool.execute(
-                                'UPDATE speed_finals_matches SET winner_id = NULL WHERE id = ?',
-                                [match.id]
-                            ).catch(err => {
-                                console.error('[API] Error clearing winner_id:', err);
-                            });
-                            
-                            winner_id = null;
-                        }
-                    }
-                }
-                
+                const a = speedFinalsClimber(match, 'a', rankMap[match.climber_a_id] ?? null);
+                const b = speedFinalsClimber(match, 'b', rankMap[match.climber_b_id] ?? null);
                 return {
                     ...match,
-                    climber_a_rank: rankMap[match.climber_a_id] || null,
-                    climber_b_rank: rankMap[match.climber_b_id] || null,
-                    climber_a_total_time: climber_a_total_time,
-                    climber_b_total_time: climber_b_total_time,
-                    winner_id: winner_id
+                    climber_a_rank: a.rank,
+                    climber_b_rank: b.rank,
+                    climber_a_total_time: speedFinalsTotal(a) ?? match.climber_a_total_time,
+                    climber_b_total_time: speedFinalsTotal(b) ?? match.climber_b_total_time,
+                    winner_id: match.is_finalized ? match.winner_id : match.winner_id ?? calculateClassicFinalsWinner(a, b)
                 };
             });
-            
-            // Sort: Small Final before Big Final (for display order)
-            matchesWithRanks.sort((a, b) => {
-                // First sort by stage priority
-                const stageOrder = {
-                    'Round of 16': 1,
-                    'Quarter Final': 2,
-                    'Semi Final': 3,
-                    'Small Final': 4, // Small Final comes before Big Final
-                    'Big Final': 5
-                };
-                const orderA = stageOrder[a.stage] || 99;
-                const orderB = stageOrder[b.stage] || 99;
-                
-                if (orderA !== orderB) {
-                    return orderA - orderB;
-                }
-                
-                // Then by match_order
-                return (a.match_order || 0) - (b.match_order || 0);
-            });
-            
+
             res.json(matchesWithRanks);
         } catch (error) {
             console.error('[API] Error fetching finals matches:', error);
@@ -3869,494 +3819,112 @@
         }
     });
 
-    // Timer endpoint for finals match (No auth required) - Speed Classic (Two runs per climber)
-    // This endpoint allows timer system to save single run data (run1 or run2) for a specific climber
-    app.put('/api/speed-competitions/:id/finals/:matchId/timer', async (req, res) => {
-        try {
-            console.log('[TIMER API] Finals timer route hit:', req.method, req.path);
-            console.log('[TIMER API] Received finals timer save request:', {
-                competitionId: req.params.id,
-                matchId: req.params.matchId,
-                body: req.body
-            });
-            
-            const { climber_id, lane, time, status, run_number } = req.body;
-            
-            if (!climber_id || !lane || !time || !run_number) {
-                return res.status(400).json({ error: 'Missing required fields: climber_id, lane, time, run_number' });
-            }
-            
-            // Get match data
-            const [matches] = await pool.execute(
-                'SELECT * FROM speed_finals_matches WHERE id = ? AND speed_competition_id = ?',
+    async function speedFinalsRanks(connection, competitionId) {
+        const [ranks] = await connection.execute(
+            'SELECT climber_id, rank FROM speed_qualification_scores WHERE speed_competition_id = ? AND rank IS NOT NULL',
+            [competitionId]
+        );
+        return Object.fromEntries(ranks.map(({ climber_id, rank }) => [climber_id, rank]));
+    }
+
+    async function readSpeedFinal(connection, id) {
+        const [matches] = await connection.execute(
+            `SELECT m.*, ca.name AS climber_a_name, ca.bib_number AS climber_a_bib, ca.team AS climber_a_team,
+                cb.name AS climber_b_name, cb.bib_number AS climber_b_bib, cb.team AS climber_b_team
+             FROM speed_finals_matches m
+             JOIN speed_climbers ca ON m.climber_a_id = ca.id
+             LEFT JOIN speed_climbers cb ON m.climber_b_id = cb.id
+             WHERE m.id = ?`, [id]
+        );
+        return matches[0];
+    }
+
+    async function updateSpeedFinal(req, getChanges) {
+        return withTransaction(pool, async connection => {
+            const [matches] = await connection.execute(
+                'SELECT * FROM speed_finals_matches WHERE id = ? AND speed_competition_id = ? FOR UPDATE',
                 [req.params.matchId, req.params.id]
             );
-            
-            if (matches.length === 0) {
-                return res.status(404).json({ error: 'Match not found' });
-            }
-            
             const match = matches[0];
-            
-            // Check for BYE match (climber_b_id is null)
-            if (!match.climber_b_id) {
-                // BYE match: only climber_a can save data
-                if (match.climber_a_id != climber_id) {
-                    return res.status(400).json({ error: 'This is a BYE match. Only climber A can save data.' });
-                }
-                // For BYE matches, climber_a automatically wins, but we still allow saving their times
-                // Note: winner_id should already be set to climber_a_id during bracket generation
+            if (!match) return { status: 404, error: 'Match not found' };
+            if (match.is_finalized) {
+                return { status: 403, error: 'Match is finalized. Use appeals endpoint to unlock first.' };
             }
-            
-            // Verify climber_id matches either climber_a_id or climber_b_id
-            const isClimberA = match.climber_a_id == climber_id;
-            const isClimberB = match.climber_b_id == climber_id;
-            
-            if (!isClimberA && !isClimberB) {
-                console.error('[TIMER API] Climber ID mismatch:', {
-                    climber_id,
-                    match_climber_a_id: match.climber_a_id,
-                    match_climber_b_id: match.climber_b_id,
-                    match_id: match.id,
-                    stage: match.stage
-                });
-                return res.status(400).json({ error: 'Climber ID does not match this match' });
-            }
-            
-            console.log('[TIMER API] Climber verification:', {
-                climber_id,
-                isClimberA,
-                isClimberB,
-                lane,
-                run_number,
-                match_id: match.id,
-                stage: match.stage
-            });
-            
-            // Speed Classic Rules:
-            // - Run 1: Climber A in Lane A, Climber B in Lane B
-            // - Run 2: Climber A in Lane B, Climber B in Lane A
-            // So we DON'T validate lane against climber position because in Run 2 they swap lanes
-            // The run_number from frontend already determines the correct mapping
-            
-            // Get current match data to preserve other runs
-            const currentMatch = match;
-            
-            // Determine which fields to update based on run_number and climber
-            let updateFields = {};
-            if (isClimberA) {
-                if (run_number === 1) {
-                    updateFields.climber_a_run1_time = time;
-                    updateFields.climber_a_run1_status = status || 'VALID';
-                } else if (run_number === 2) {
-                    updateFields.climber_a_run2_time = time;
-                    updateFields.climber_a_run2_status = status || 'VALID';
-                } else {
-                    return res.status(400).json({ error: 'run_number must be 1 or 2' });
-                }
-            } else {
-                if (run_number === 1) {
-                    updateFields.climber_b_run1_time = time;
-                    updateFields.climber_b_run1_status = status || 'VALID';
-                } else if (run_number === 2) {
-                    updateFields.climber_b_run2_time = time;
-                    updateFields.climber_b_run2_status = status || 'VALID';
-                } else {
-                    return res.status(400).json({ error: 'run_number must be 1 or 2' });
-                }
-            }
-            
-            // Prepare update query - preserve existing values for other runs
-            const run1TimeA = updateFields.climber_a_run1_time !== undefined ? updateFields.climber_a_run1_time : (currentMatch.climber_a_run1_time || null);
-            const run2TimeA = updateFields.climber_a_run2_time !== undefined ? updateFields.climber_a_run2_time : (currentMatch.climber_a_run2_time || null);
-            const run1StatusA = updateFields.climber_a_run1_status !== undefined ? updateFields.climber_a_run1_status : (currentMatch.climber_a_run1_status || 'VALID');
-            const run2StatusA = updateFields.climber_a_run2_status !== undefined ? updateFields.climber_a_run2_status : (currentMatch.climber_a_run2_status || 'VALID');
-            
-            const run1TimeB = updateFields.climber_b_run1_time !== undefined ? updateFields.climber_b_run1_time : (currentMatch.climber_b_run1_time || null);
-            const run2TimeB = updateFields.climber_b_run2_time !== undefined ? updateFields.climber_b_run2_time : (currentMatch.climber_b_run2_time || null);
-            const run1StatusB = updateFields.climber_b_run1_status !== undefined ? updateFields.climber_b_run1_status : (currentMatch.climber_b_run1_status || 'VALID');
-            const run2StatusB = updateFields.climber_b_run2_status !== undefined ? updateFields.climber_b_run2_status : (currentMatch.climber_b_run2_status || 'VALID');
-            
-            // Calculate total times
-            const aTotal = calculateClassicFinalsTotal(run1TimeA, run2TimeA, run1StatusA, run2StatusA);
-            // For BYE matches, climber_b times are always null/DNS
-            const bTotal = match.climber_b_id 
-                ? calculateClassicFinalsTotal(run1TimeB, run2TimeB, run1StatusB, run2StatusB)
-                : { totalTime: null, status: 'DNS', isValid: false };
-            
-            console.log('[TIMER API] Calculating totals:', {
-                climberA: {
-                    run1Time: run1TimeA,
-                    run2Time: run2TimeA,
-                    run1Status: run1StatusA,
-                    run2Status: run2StatusA,
-                    totalTime: aTotal.totalTime,
-                    isValid: aTotal.isValid,
-                    calculation: run1TimeA && run2TimeA ? `${run1TimeA} + ${run2TimeA} = ${run1TimeA + run2TimeA}` : 'N/A'
-                },
-                climberB: {
-                    run1Time: run1TimeB,
-                    run2Time: run2TimeB,
-                    run1Status: run1StatusB,
-                    run2Status: run2StatusB,
-                    totalTime: bTotal.totalTime,
-                    isValid: bTotal.isValid,
-                    calculation: run1TimeB && run2TimeB ? `${run1TimeB} + ${run2TimeB} = ${run1TimeB + run2TimeB}` : 'N/A'
-                }
-            });
-            
-            // Get qualification ranks for tiebreaker
-            const [ranks] = await pool.execute(
-                `SELECT climber_id, rank 
-                FROM speed_qualification_scores 
-                WHERE speed_competition_id = ? AND climber_id IN (?, ?)`,
-                [req.params.id, match.climber_a_id, match.climber_b_id || -1]
+            const changes = getChanges(match);
+            if (changes.error) return changes;
+
+            const ranks = await speedFinalsRanks(connection, req.params.id);
+            const updated = { ...match, ...changes };
+            const a = speedFinalsClimber(updated, 'a', ranks[match.climber_a_id]);
+            const b = speedFinalsClimber(updated, 'b', ranks[match.climber_b_id]);
+            const winnerId = calculateClassicFinalsWinner(a, b);
+            await connection.execute(
+                `UPDATE speed_finals_matches SET
+                    climber_a_run1_time = ?, climber_a_run2_time = ?, climber_a_total_time = ?,
+                    climber_a_run1_status = ?, climber_a_run2_status = ?,
+                    climber_b_run1_time = ?, climber_b_run2_time = ?, climber_b_total_time = ?,
+                    climber_b_run1_status = ?, climber_b_run2_status = ?, winner_id = ?
+                 WHERE id = ?`,
+                [a.run1Time ?? null, a.run2Time ?? null, speedFinalsTotal(a), a.run1Status, a.run2Status,
+                    b.run1Time ?? null, b.run2Time ?? null, speedFinalsTotal(b), b.run1Status, b.run2Status,
+                    winnerId, match.id]
             );
-            
-            const rankMap = {};
-            ranks.forEach(r => {
-                rankMap[r.climber_id] = r.rank;
-            });
-            
-            // Calculate winner
-            // Prepare climber data (always define for logging)
-            const climberAData = {
-                id: match.climber_a_id,
-                run1Time: run1TimeA,
-                run2Time: run2TimeA,
-                run1Status: run1StatusA,
-                run2Status: run2StatusA,
-                rank: rankMap[match.climber_a_id] || null
-            };
-            
-            const climberBData = match.climber_b_id ? {
-                id: match.climber_b_id,
-                run1Time: run1TimeB,
-                run2Time: run2TimeB,
-                run1Status: run1StatusB,
-                run2Status: run2StatusB,
-                rank: rankMap[match.climber_b_id] || null
-            } : null;
-            
-            // For BYE matches, climber_a automatically wins
-            let winnerId = match.winner_id; // Preserve existing winner_id
-            
-            // Only calculate winner if BOTH climbers have completed BOTH runs
-            if (!match.climber_b_id) {
-                // BYE: climber_a wins automatically (can set immediately)
-                winnerId = match.climber_a_id;
-            } else {
-                // Check if both climbers have completed both runs
-                const aHasBothRuns = run1TimeA !== null && run2TimeA !== null && 
-                                     run1StatusA === 'VALID' && run2StatusA === 'VALID';
-                const bHasBothRuns = run1TimeB !== null && run2TimeB !== null && 
-                                     run1StatusB === 'VALID' && run2StatusB === 'VALID';
-                
-                if (aHasBothRuns && bHasBothRuns) {
-                    // Both climbers have completed both runs - calculate winner
-                    console.log('[TIMER API] Calling calculateClassicFinalsWinner with:', {
-                        climberA: {
-                            id: climberAData.id,
-                            run1Time: climberAData.run1Time,
-                            run2Time: climberAData.run2Time,
-                            run1Status: climberAData.run1Status,
-                            run2Status: climberAData.run2Status,
-                            rank: climberAData.rank,
-                            calculatedTotal: aTotal.totalTime
-                        },
-                        climberB: {
-                            id: climberBData.id,
-                            run1Time: climberBData.run1Time,
-                            run2Time: climberBData.run2Time,
-                            run1Status: climberBData.run1Status,
-                            run2Status: climberBData.run2Status,
-                            rank: climberBData.rank,
-                            calculatedTotal: bTotal.totalTime
-                        }
-                    });
-                    winnerId = calculateClassicFinalsWinner(climberAData, climberBData);
-                    console.log('[TIMER API] calculateClassicFinalsWinner returned winnerId:', winnerId);
-                } else {
-                    // Not all runs completed yet - keep existing winner_id or set to null
-                    // Don't set winner until both climbers complete both runs
-                    winnerId = null;
-                }
+            return { match: await readSpeedFinal(connection, match.id) };
+        });
+    }
+
+    async function respondToSpeedFinalUpdate(req, res, result) {
+        if (result.error) return res.status(result.status).json({ error: result.error });
+        io.emit('speed-finals-updated', {
+            speed_competition_id: parseInt(req.params.id),
+            match_id: parseInt(req.params.matchId)
+        });
+        await flushRealtimeEvents();
+        return res.json(result.match);
+    }
+
+    // Save a single run from the Speed timer, including invalid results without a recorded time.
+    app.put('/api/speed-competitions/:id/finals/:matchId/timer', async (req, res) => {
+        try {
+            const { climber_id, lane, time, status = 'VALID', run_number } = req.body;
+            if (!climber_id || !['A', 'B'].includes(lane) || ![1, 2].includes(run_number)) {
+                return res.status(400).json({ error: 'climber_id, lane (A or B), and run_number (1 or 2) are required.' });
             }
-            
-            console.log('[TIMER API] Winner calculation:', {
-                climberA: {
-                    id: climberAData.id,
-                    totalTime: aTotal.totalTime,
-                    isValid: aTotal.isValid,
-                    rank: climberAData.rank
-                },
-                climberB: climberBData ? {
-                    id: climberBData.id,
-                    totalTime: bTotal.totalTime,
-                    isValid: bTotal.isValid,
-                    rank: climberBData.rank
-                } : { id: null, totalTime: null, isValid: false, rank: null, note: 'BYE match' },
-                winnerId: winnerId,
-                winnerIsA: winnerId === match.climber_a_id,
-                winnerIsB: winnerId === match.climber_b_id,
-                isBYE: !match.climber_b_id,
-                comparison: aTotal.totalTime && bTotal && bTotal.totalTime 
-                    ? `${aTotal.totalTime} vs ${bTotal.totalTime} = ${aTotal.totalTime < bTotal.totalTime ? 'A wins' : 'B wins'}`
-                    : match.climber_b_id ? 'N/A (incomplete data)' : 'BYE - A wins automatically'
+            const outcome = speedStatusSchema.safeParse(status);
+            const parsedTime = timeSchema.nullable().safeParse(time ?? null);
+            if (!outcome.success || !parsedTime.success || (status === 'VALID' && parsedTime.data === null)) {
+                return res.status(400).json({ error: 'Invalid run status or time.' });
+            }
+
+            const result = await updateSpeedFinal(req, match => {
+                let side;
+                if (String(match.climber_a_id) === String(climber_id)) side = 'a';
+                if (match.climber_b_id != null && String(match.climber_b_id) === String(climber_id)) side = 'b';
+                if (!side) return { status: 400, error: 'Climber ID does not match this match' };
+                const run = `climber_${side}_run${run_number}`;
+                return { [`${run}_time`]: parsedTime.data, [`${run}_status`]: status };
             });
-            
-            // Update match
-            await pool.execute(
-                `UPDATE speed_finals_matches 
-                SET 
-                    climber_a_run1_time = ?, 
-                    climber_a_run2_time = ?, 
-                    climber_a_total_time = ?,
-                    climber_a_run1_status = ?,
-                    climber_a_run2_status = ?,
-                    climber_b_run1_time = ?, 
-                    climber_b_run2_time = ?, 
-                    climber_b_total_time = ?,
-                    climber_b_run1_status = ?,
-                    climber_b_run2_status = ?,
-                    winner_id = ?
-                WHERE id = ?`,
-                [
-                    run1TimeA || null,
-                    run2TimeA || null,
-                    aTotal.totalTime,
-                    run1StatusA,
-                    run2StatusA,
-                    run1TimeB || null,
-                    run2TimeB || null,
-                    bTotal.totalTime,
-                    run1StatusB,
-                    run2StatusB,
-                    winnerId,
-                    req.params.matchId
-                ]
-            );
-            
-            // Emit WebSocket event
-            io.emit('speed-finals-updated', {
-                speed_competition_id: parseInt(req.params.id),
-                match_id: parseInt(req.params.matchId)
-            });
-            await flushRealtimeEvents();
-            
-            // Get updated match
-            const [updated] = await pool.execute(
-                `SELECT 
-                    m.*,
-                    ca.name as climber_a_name,
-                    ca.bib_number as climber_a_bib,
-                    cb.name as climber_b_name,
-                    cb.bib_number as climber_b_bib
-                FROM speed_finals_matches m
-                LEFT JOIN speed_climbers ca ON m.climber_a_id = ca.id
-                LEFT JOIN speed_climbers cb ON m.climber_b_id = cb.id
-                WHERE m.id = ?`,
-                [req.params.matchId]
-            );
-            
-            console.log('[TIMER API] Successfully saved finals match score');
-            res.json(updated[0]);
+            return await respondToSpeedFinalUpdate(req, res, result);
         } catch (error) {
-            console.error('[TIMER API] Error updating finals match score from timer:', error);
-            console.error('[TIMER API] Error stack:', error.stack);
-            res.status(500).json({ error: 'Failed to update finals match score', details: error.message });
+            console.error('[API] Error updating finals match score from timer:', error);
+            return res.status(500).json({ error: 'Failed to update finals match score' });
         }
     });
 
-    // Update finals match (Admin only) - Speed Classic (Two runs per climber)
+    // Save the complete score from the judge's finals form.
     app.put('/api/speed-competitions/:id/finals/:matchId', requireAuth, validate(speedClassicFinalsScoreSchema), async (req, res) => {
         try {
-            const { 
-                climber_a_run1_time, 
-                climber_a_run2_time, 
-                climber_a_run1_status, 
-                climber_a_run2_status,
-                climber_b_run1_time, 
-                climber_b_run2_time, 
-                climber_b_run1_status, 
-                climber_b_run2_status
-            } = req.body;
-            
-            // Get match data
-            const [matches] = await pool.execute(
-                'SELECT * FROM speed_finals_matches WHERE id = ?',
-                [req.params.matchId]
-            );
-            
-            if (matches.length === 0) {
-                return res.status(404).json({ error: 'Match not found' });
-            }
-            
-            const match = matches[0];
-            
-            // Check if match is finalized/locked (requires unlock via appeals endpoint)
-            if (match.is_finalized === 1 || match.is_finalized === true) {
-                return res.status(403).json({ 
-                    error: 'Match is finalized. Use appeals endpoint to unlock first.' 
-                });
-            }
-            
-            // Calculate total times for both climbers
-            const aTotal = calculateClassicFinalsTotal(
-                climber_a_run1_time,
-                climber_a_run2_time,
-                climber_a_run1_status || 'VALID',
-                climber_a_run2_status || 'VALID'
-            );
-            
-            const bTotal = calculateClassicFinalsTotal(
-                climber_b_run1_time,
-                climber_b_run2_time,
-                climber_b_run1_status || 'VALID',
-                climber_b_run2_status || 'VALID'
-            );
-            
-            // Get qualification ranks for tiebreaker
-            const [ranks] = await pool.execute(
-                `SELECT climber_id, rank 
-                FROM speed_qualification_scores 
-                WHERE speed_competition_id = ? AND climber_id IN (?, ?)`,
-                [req.params.id, match.climber_a_id, match.climber_b_id || -1]
-            );
-            
-            const rankMap = {};
-            ranks.forEach(r => {
-                rankMap[r.climber_id] = r.rank;
-            });
-            
-            // Calculate winner using classic finals logic
-            const climberAData = {
-                id: match.climber_a_id,
-                run1Time: climber_a_run1_time,
-                run2Time: climber_a_run2_time,
-                run1Status: climber_a_run1_status || 'VALID',
-                run2Status: climber_a_run2_status || 'VALID',
-                rank: rankMap[match.climber_a_id] || null
-            };
-            const climberBData = {
-                id: match.climber_b_id,
-                run1Time: climber_b_run1_time,
-                run2Time: climber_b_run2_time,
-                run1Status: climber_b_run1_status || 'VALID',
-                run2Status: climber_b_run2_status || 'VALID',
-                rank: rankMap[match.climber_b_id] || null
-            };
-            
-            // Only calculate winner if BOTH climbers have completed BOTH runs
-            let winnerId = match.winner_id; // Preserve existing winner_id initially
-            
-            if (!match.climber_b_id) {
-                // BYE: climber_a wins automatically
-                winnerId = match.climber_a_id;
-            } else {
-                // Check if both climbers have completed both runs
-                const aHasBothRuns = climber_a_run1_time !== null && climber_a_run2_time !== null && 
-                                     climber_a_run1_status === 'VALID' && climber_a_run2_status === 'VALID';
-                const bHasBothRuns = climber_b_run1_time !== null && climber_b_run2_time !== null && 
-                                     climber_b_run1_status === 'VALID' && climber_b_run2_status === 'VALID';
-                
-                if (aHasBothRuns && bHasBothRuns) {
-                    // Both climbers have completed both runs - calculate winner based on total time
-                    winnerId = calculateClassicFinalsWinner(climberAData, climberBData);
-                } else {
-                    // Not all runs completed yet - don't set winner until both climbers complete both runs
-                    winnerId = null;
-                }
-            }
-            
-            console.log('[API] Winner calculation (Admin):', {
-                climberA: {
-                    id: climberAData.id,
-                    totalTime: aTotal.totalTime,
-                    isValid: aTotal.isValid,
-                    rank: climberAData.rank,
-                    hasBothRuns: climber_a_run1_time !== null && climber_a_run2_time !== null && 
-                                climber_a_run1_status === 'VALID' && climber_a_run2_status === 'VALID'
-                },
-                climberB: {
-                    id: climberBData.id,
-                    totalTime: bTotal.totalTime,
-                    isValid: bTotal.isValid,
-                    rank: climberBData.rank,
-                    hasBothRuns: climber_b_run1_time !== null && climber_b_run2_time !== null && 
-                                climber_b_run1_status === 'VALID' && climber_b_run2_status === 'VALID'
-                },
-                winnerId: winnerId,
-                winnerIsA: winnerId === match.climber_a_id,
-                winnerIsB: winnerId === match.climber_b_id,
-                comparison: aTotal.totalTime && bTotal.totalTime 
-                    ? `${aTotal.totalTime} vs ${bTotal.totalTime} = ${aTotal.totalTime < bTotal.totalTime ? 'A wins' : 'B wins'}`
-                    : 'Waiting for both runs to complete'
-            });
-            
-            // Update match with two-run data
-            await pool.execute(
-                `UPDATE speed_finals_matches 
-                SET 
-                    climber_a_run1_time = ?, 
-                    climber_a_run2_time = ?, 
-                    climber_a_total_time = ?,
-                    climber_a_run1_status = ?,
-                    climber_a_run2_status = ?,
-                    climber_b_run1_time = ?, 
-                    climber_b_run2_time = ?, 
-                    climber_b_total_time = ?,
-                    climber_b_run1_status = ?,
-                    climber_b_run2_status = ?,
-                    winner_id = ?
-                WHERE id = ?`,
-                [
-                    climber_a_run1_time || null,
-                    climber_a_run2_time || null,
-                    aTotal.totalTime,
-                    climber_a_run1_status || 'VALID',
-                    climber_a_run2_status || 'VALID',
-                    climber_b_run1_time || null,
-                    climber_b_run2_time || null,
-                    bTotal.totalTime,
-                    climber_b_run1_status || 'VALID',
-                    climber_b_run2_status || 'VALID',
-                    winnerId,
-                    req.params.matchId
-                ]
-            );
-            
-            // Emit WebSocket event
-            io.emit('speed-finals-updated', {
-                speed_competition_id: parseInt(req.params.id),
-                match_id: parseInt(req.params.matchId)
-            });
-            await flushRealtimeEvents();
-            
-            // Get updated match with all details
-            const [updated] = await pool.execute(
-                `SELECT 
-                    m.*,
-                    ca.name as climber_a_name,
-                    ca.bib_number as climber_a_bib,
-                    ca.team as climber_a_team,
-                    cb.name as climber_b_name,
-                    cb.bib_number as climber_b_bib,
-                    cb.team as climber_b_team
-                FROM speed_finals_matches m
-                JOIN speed_climbers ca ON m.climber_a_id = ca.id
-                LEFT JOIN speed_climbers cb ON m.climber_b_id = cb.id
-                WHERE m.id = ?`,
-                [req.params.matchId]
-            );
-            
-            if (updated.length === 0) {
-                return res.status(404).json({ error: 'Match not found' });
-            }
-            res.json(updated[0]);
+            const result = await updateSpeedFinal(req, () => ({
+                climber_a_run1_time: req.body.climber_a_run1_time ?? null,
+                climber_a_run2_time: req.body.climber_a_run2_time ?? null,
+                climber_b_run1_time: req.body.climber_b_run1_time ?? null,
+                climber_b_run2_time: req.body.climber_b_run2_time ?? null,
+                ...req.body
+            }));
+            return await respondToSpeedFinalUpdate(req, res, result);
         } catch (error) {
             console.error('[API] Error updating finals match:', error);
-            res.status(500).json({ error: 'Failed to update finals match' });
+            return res.status(500).json({ error: 'Failed to update finals match' });
         }
     });
 
@@ -4379,46 +3947,36 @@
             // Unlock based on entity type
             let unlockResult;
             if (entity_type === 'boulder_score') {
-                // Reset boulder score (set all values to 0/default)
-                const [scores] = await pool.execute(
-                    'SELECT * FROM scores WHERE id = ?',
-                    [entity_id]
-                );
-                
-                if (scores.length === 0) {
-                    return res.status(404).json({ error: 'Score not found' });
-                }
-                
-                // Check if score is finalized
-                if (!scores[0].is_finalized) {
-                    return res.status(400).json({ error: 'Score is not finalized' });
-                }
-                
-                // Reset all score values to 0/default and unlock
-                await pool.execute(
-                    'UPDATE scores SET attempts = 0, reached_zone = FALSE, reached_top = FALSE, zone_attempt = NULL, top_attempt = NULL, is_finalized = FALSE, is_disqualified = FALSE WHERE id = ?',
-                    [entity_id]
-                );
-                
-                // Get updated score to emit socket event
-                const [updatedScores] = await pool.execute('SELECT * FROM scores WHERE id = ?', [entity_id]);
-                if (updatedScores.length > 0) {
-                    const socketData = {
-                        competition_id: updatedScores[0].competition_id,
-                        climber_id: updatedScores[0].climber_id,
-                        boulder_number: updatedScores[0].boulder_number,
-                        score: updatedScores[0]
-                    };
-                    io.emit('score-updated', socketData);
-                    
-                    // Invalidate cache
-                    invalidateCache(`cache:score:${updatedScores[0].competition_id}:${updatedScores[0].climber_id}:${updatedScores[0].boulder_number}`);
-                    invalidateCache(`cache:leaderboard:${updatedScores[0].competition_id}`);
-                    invalidateCache(`cache:batch_scores:${updatedScores[0].competition_id}:*`);
-                }
-                
-                unlockResult = { entity_type: 'boulder_score', entity_id, reset: true };
-                
+                // The legacy Boulder appeals form explicitly confirms a reset.
+                await ensureBoulderSchema();
+                const result = await withTransaction(pool, async connection => {
+                    const [scores] = await connection.execute('SELECT * FROM scores WHERE id = ? FOR UPDATE', [entity_id]);
+                    const existing = scores[0];
+                    if (!existing) return { status: 404, error: 'Score not found' };
+                    if (!existing.is_locked && !existing.is_finalized) {
+                        return { status: 400, error: 'Score is already open for editing' };
+                    }
+                    const { score } = applyBoulderScoreAction(existing, 'reset');
+                    await auditBoulderRevision(connection, req, 'unlock_score', existing, sanitizeString(reason));
+                    await connection.execute(
+                        `UPDATE scores SET attempts = 0, reached_zone = FALSE, reached_top = FALSE, zone_attempt = NULL,
+                         top_attempt = NULL, is_finalized = FALSE, is_disqualified = FALSE, is_locked = FALSE, is_dns = FALSE
+                         WHERE id = ?`, [entity_id]
+                    );
+                    return { score };
+                });
+                if (result.error) return res.status(result.status).json({ error: result.error });
+                const { score } = result;
+                io.emit('score-updated', {
+                    competition_id: score.competition_id,
+                    climber_id: score.climber_id,
+                    boulder_number: score.boulder_number,
+                    score
+                });
+                invalidateCache(`cache:score:${score.competition_id}:${score.climber_id}:${score.boulder_number}`);
+                invalidateCache(`cache:leaderboard:${score.competition_id}`);
+                invalidateCache(`cache:batch_scores:${score.competition_id}:*`);
+                unlockResult = { entity_type, entity_id, reset: true };
             } else if (entity_type === 'speed_qualification') {
                 // Unlock speed qualification score
                 const [scores] = await pool.execute(
@@ -4467,28 +4025,27 @@
                 return res.status(400).json({ error: 'Invalid entity_type' });
             }
             
-            // Log audit event
-            await logAuditEvent(pool, {
-                userId,
-                action: 'unlock_score',
-                entityType: entity_type,
-                entityId: entity_id,
-                details: {
-                    reason: sanitizeString(reason),
-                    unlocked_at: new Date().toISOString()
-                },
-                ipAddress,
-                userAgent
-            });
-            
-            const successMessage = unlockResult.entity_type === 'boulder_score' 
-                ? 'Score berhasil direset. Semua nilai dikembalikan ke 0.'
-                : 'Score unlocked successfully. You can now edit it.';
-            
+            if (entity_type !== 'boulder_score') {
+                await logAuditEvent(pool, {
+                    userId,
+                    action: 'unlock_score',
+                    entityType: entity_type,
+                    entityId: entity_id,
+                    details: {
+                        reason: sanitizeString(reason),
+                        unlocked_at: new Date().toISOString()
+                    },
+                    ipAddress,
+                    userAgent
+                });
+            }
+
             await flushRealtimeEvents();
             res.json({
                 success: true,
-                message: successMessage,
+                message: unlockResult.reset
+                    ? 'Score berhasil direset. Semua nilai dikembalikan ke 0.'
+                    : 'Score unlocked successfully. You can now edit it.',
                 ...unlockResult
             });
         } catch (error) {
@@ -4535,147 +4092,28 @@
             const updates = [];
             
             for (const match of matches) {
-                // Handle BYE matches - climber_a wins automatically
-                if (!match.climber_b_id) {
-                    // BYE: climber_a wins automatically (set immediately)
-                    if (match.winner_id !== match.climber_a_id) {
-                        await pool.execute(
-                            'UPDATE speed_finals_matches SET winner_id = ? WHERE id = ?',
-                            [match.climber_a_id, match.id]
-                        );
-                        updatedCount++;
-                        console.log('[API] BYE match - set winner to climber_a:', match.id);
-                    }
-                    continue;
-                }
-                
-                // Parse times to ensure they are numbers (database might return strings)
-                const run1TimeA = parseFloat(match.climber_a_run1_time);
-                const run2TimeA = parseFloat(match.climber_a_run2_time);
-                const run1TimeB = parseFloat(match.climber_b_run1_time);
-                const run2TimeB = parseFloat(match.climber_b_run2_time);
-                
-                // Calculate totals
-                const aTotal = calculateClassicFinalsTotal(
-                    run1TimeA,
-                    run2TimeA,
-                    match.climber_a_run1_status || 'VALID',
-                    match.climber_a_run2_status || 'VALID'
+                if (match.is_finalized) continue;
+                const a = speedFinalsClimber(match, 'a', rankMap[match.climber_a_id]);
+                const b = speedFinalsClimber(match, 'b', rankMap[match.climber_b_id]);
+                const calculatedWinner = calculateClassicFinalsWinner(a, b);
+                if (calculatedWinner == null || calculatedWinner === match.winner_id) continue;
+
+                await pool.execute(
+                    'UPDATE speed_finals_matches SET winner_id = ? WHERE id = ? AND (is_finalized = FALSE OR is_finalized IS NULL)',
+                    [calculatedWinner, match.id]
                 );
-                
-                const bTotal = calculateClassicFinalsTotal(
-                    run1TimeB,
-                    run2TimeB,
-                    match.climber_b_run1_status || 'VALID',
-                    match.climber_b_run2_status || 'VALID'
-                );
-                
-                console.log('[API] Processing match:', {
+                updatedCount++;
+                updates.push({
                     match_id: match.id,
                     stage: match.stage,
                     match_order: match.match_order,
-                    climber_a_id: match.climber_a_id,
-                    climber_b_id: match.climber_b_id,
-                    a_run1: match.climber_a_run1_time,
-                    a_run2: match.climber_a_run2_time,
-                    a_status1: match.climber_a_run1_status,
-                    a_status2: match.climber_a_run2_status,
-                    a_total: aTotal.totalTime,
-                    a_isValid: aTotal.isValid,
-                    b_run1: match.climber_b_run1_time,
-                    b_run2: match.climber_b_run2_time,
-                    b_status1: match.climber_b_run1_status,
-                    b_status2: match.climber_b_run2_status,
-                    b_total: bTotal.totalTime,
-                    b_isValid: bTotal.isValid,
-                    current_winner_id: match.winner_id
+                    old_winner_id: match.winner_id,
+                    new_winner_id: calculatedWinner,
+                    climber_a_total: speedFinalsTotal(a),
+                    climber_b_total: speedFinalsTotal(b)
                 });
-                
-                // Only calculate winner if BOTH climbers have completed BOTH runs
-                let calculatedWinner = match.winner_id; // Preserve existing winner_id initially
-                
-                // Check if both climbers have completed both runs
-                const aHasBothRuns = match.climber_a_run1_time !== null && match.climber_a_run2_time !== null && 
-                                     match.climber_a_run1_status === 'VALID' && match.climber_a_run2_status === 'VALID';
-                const bHasBothRuns = match.climber_b_run1_time !== null && match.climber_b_run2_time !== null && 
-                                     match.climber_b_run1_status === 'VALID' && match.climber_b_run2_status === 'VALID';
-                
-                if (aHasBothRuns && bHasBothRuns) {
-                    // Parse times to ensure they are numbers (database might return strings)
-                    const run1TimeA = parseFloat(match.climber_a_run1_time);
-                    const run2TimeA = parseFloat(match.climber_a_run2_time);
-                    const run1TimeB = parseFloat(match.climber_b_run1_time);
-                    const run2TimeB = parseFloat(match.climber_b_run2_time);
-                    
-                    // Both climbers have completed both runs - calculate winner based on total time
-                    calculatedWinner = calculateClassicFinalsWinner(
-                        {
-                            id: match.climber_a_id,
-                            run1Time: run1TimeA,
-                            run2Time: run2TimeA,
-                            run1Status: match.climber_a_run1_status || 'VALID',
-                            run2Status: match.climber_a_run2_status || 'VALID',
-                            rank: rankMap[match.climber_a_id] || null
-                        },
-                        {
-                            id: match.climber_b_id,
-                            run1Time: run1TimeB,
-                            run2Time: run2TimeB,
-                            run1Status: match.climber_b_run1_status || 'VALID',
-                            run2Status: match.climber_b_run2_status || 'VALID',
-                            rank: rankMap[match.climber_b_id] || null
-                        }
-                    );
-                } else {
-                    // Not all runs completed yet - don't set winner until both climbers complete both runs
-                    calculatedWinner = null;
-                }
-                
-                console.log('[API] Calculated winner:', {
-                    match_id: match.id,
-                    calculated_winner_id: calculatedWinner,
-                    current_winner_id: match.winner_id,
-                    aHasBothRuns: aHasBothRuns,
-                    bHasBothRuns: bHasBothRuns,
-                    will_update: calculatedWinner !== match.winner_id && (calculatedWinner !== null || match.winner_id !== null)
-                });
-                
-                // Update if different (only update if both runs are completed, or clear winner if runs not complete)
-                if (calculatedWinner !== match.winner_id && (calculatedWinner !== null || match.winner_id !== null)) {
-                    await pool.execute(
-                        'UPDATE speed_finals_matches SET winner_id = ? WHERE id = ?',
-                        [calculatedWinner, match.id]
-                    );
-                    
-                    updatedCount++;
-                    updates.push({
-                        match_id: match.id,
-                        stage: match.stage,
-                        match_order: match.match_order,
-                        old_winner_id: match.winner_id,
-                        new_winner_id: calculatedWinner,
-                        climber_a_total: aTotal.totalTime,
-                        climber_b_total: bTotal.totalTime
-                    });
-                    
-                    console.log('[API] ✅ Updated winner for match:', {
-                        match_id: match.id,
-                        stage: match.stage,
-                        old_winner: match.winner_id,
-                        new_winner: calculatedWinner,
-                        a_total: aTotal.totalTime,
-                        b_total: bTotal.totalTime
-                    });
-                } else {
-                    console.log('[API] ⏭️ No update needed for match:', {
-                        match_id: match.id,
-                        stage: match.stage,
-                        winner_id: match.winner_id,
-                        calculated_winner: calculatedWinner
-                    });
-                }
             }
-            
+
             console.log('[API] Recalculation complete:', {
                 total_matches: matches.length,
                 updated_count: updatedCount,
@@ -4761,436 +4199,114 @@
     });
 
     // Generate finals bracket automatically from qualification results (Admin only)
-    // REFACTORED: Now uses MySQL transactions for ACID compliance
+    async function lockSpeedCompetition(connection, id) {
+        const [competitions] = await connection.execute(
+            'SELECT id FROM speed_competitions WHERE id = ? FOR UPDATE', [id]
+        );
+        return competitions.length > 0;
+    }
+
+    async function insertSpeedBracketMatches(connection, competitionId, matches) {
+        const inserted = [];
+        for (const match of matches) {
+            const isBye = match.climber_b_id == null;
+            const [result] = await connection.execute(
+                `INSERT INTO speed_finals_matches
+                    (speed_competition_id, stage, climber_a_id, climber_b_id, match_order, winner_id, status_b)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                [competitionId, match.stage, match.climber_a_id, match.climber_b_id, match.order,
+                    isBye ? match.climber_a_id : null, isBye ? 'DNS' : 'VALID']
+            );
+            inserted.push(await readSpeedFinal(connection, result.insertId));
+        }
+        return inserted;
+    }
+
     app.post('/api/speed-competitions/:id/generate-bracket', requireAuth, validate(generateBracketSchema), async (req, res) => {
         try {
-            const { topCount = 8 } = req.body; // Validated by schema
-            
-            // Use transaction to ensure all-or-nothing bracket generation
-            const result = await withTransaction(pool, async (connection) => {
-                // Double-click protection: Check if bracket already exists
+            const { id } = req.params;
+            const { topCount } = req.body;
+            const result = await withTransaction(pool, async connection => {
+                if (!await lockSpeedCompetition(connection, id)) {
+                    return { status: 404, error: 'Speed competition not found.' };
+                }
                 const [existing] = await connection.execute(
-                    'SELECT COUNT(*) as count FROM speed_finals_matches WHERE speed_competition_id = ?',
-                    [req.params.id]
+                    'SELECT id FROM speed_finals_matches WHERE speed_competition_id = ? LIMIT 1', [id]
                 );
-                
-                if (existing[0].count > 0) {
-                    throw new Error('Bracket already exists. Delete existing matches first.');
-                }
-                
-                // Get qualification leaderboard
+                if (existing.length) return { status: 400, error: 'Bracket already exists. Delete existing matches first.' };
+
                 const [qualification] = await connection.execute(
-                    `SELECT sqs.*, sc.id as climber_id, sc.name, sc.bib_number, sc.team 
-                    FROM speed_qualification_scores sqs
-                    JOIN speed_climbers sc ON sqs.climber_id = sc.id
-                    WHERE sqs.speed_competition_id = ? AND sqs.status = 'VALID' AND sqs.rank IS NOT NULL
-                    ORDER BY sqs.rank ASC
-                    LIMIT ?`,
-                    [req.params.id, topCount]
+                    `SELECT climber_id
+                     FROM speed_qualification_scores
+                     WHERE speed_competition_id = ? AND status = 'VALID' AND rank IS NOT NULL
+                     ORDER BY rank ASC, climber_id ASC
+                     LIMIT ${topCount}`, [id]
                 );
-                
                 if (qualification.length < 2) {
-                    throw new Error('Need at least 2 qualified climbers to generate bracket');
+                    return { status: 400, error: 'Need at least 2 qualified climbers to generate bracket' };
                 }
-                
-                const matches = [];
-                
-                // Generate bracket based on topCount
-                // Speed Classic Seeding (FPTI/IFSC Standard):
-                // - Seed #1 dan #2 harus di sisi berbeda agar hanya bertemu di Final
-                // - Upper Bracket: #1 vs #8, #4 vs #5
-                // - Lower Bracket: #3 vs #6, #2 vs #7
-                // - BYE selalu diberikan ke Seed #1 jika peserta < 8
-                if (topCount === 8) {
-                    // Quarter Finals (4 matches) - Standard Tournament Seeding
-                    // Match 1: Seed #1 vs Seed #8 (atau BYE jika < 8) - Upper Bracket Top
-                    if (qualification.length >= 8) {
-                        matches.push({ stage: 'Quarter Final', climber_a: qualification[0], climber_b: qualification[7], order: 1 });
-                    } else if (qualification.length >= 1) {
-                        // BYE: Seed #1 (Rank 1) advances automatically - HARUS Seed #1 yang dapat BYE
-                        matches.push({ stage: 'Quarter Final', climber_a: qualification[0], climber_b: null, order: 1, is_bye: true });
-                    }
-                    
-                    // Match 2: Seed #4 vs Seed #5 - Upper Bracket Bottom
-                    if (qualification.length >= 5) {
-                        matches.push({ stage: 'Quarter Final', climber_a: qualification[3], climber_b: qualification[4], order: 2 });
-                    } else if (qualification.length >= 4) {
-                        // Jika hanya 4 peserta, Seed #4 dapat BYE (tapi ini jarang, biasanya minimal 5)
-                        matches.push({ stage: 'Quarter Final', climber_a: qualification[3], climber_b: null, order: 2, is_bye: true });
-                    }
-                    
-                    // Match 3: Seed #3 vs Seed #6 - Lower Bracket Top
-                    if (qualification.length >= 6) {
-                        matches.push({ stage: 'Quarter Final', climber_a: qualification[2], climber_b: qualification[5], order: 3 });
-                    } else if (qualification.length >= 3) {
-                        // Jika hanya 3 peserta, Seed #3 dapat BYE
-                        matches.push({ stage: 'Quarter Final', climber_a: qualification[2], climber_b: null, order: 3, is_bye: true });
-                    }
-                    
-                    // Match 4: Seed #2 vs Seed #7 - Lower Bracket Bottom
-                    // PENTING: Seed #2 TIDAK boleh dapat BYE jika ada Seed #1
-                    // Seed #2 HARUS bertanding (kecuali hanya ada 1-2 peserta total)
-                    if (qualification.length >= 7) {
-                        matches.push({ stage: 'Quarter Final', climber_a: qualification[1], climber_b: qualification[6], order: 4 });
-                    } else if (qualification.length >= 2) {
-                        // Hanya jika peserta < 7, Seed #2 bisa dapat BYE (tapi ini sangat jarang)
-                        // Untuk 7 peserta normal: Seed #1 dapat BYE, Seed #2 vs Seed #7
-                        if (qualification.length === 2) {
-                            // Hanya 2 peserta: Seed #2 dapat BYE
-                            matches.push({ stage: 'Quarter Final', climber_a: qualification[1], climber_b: null, order: 4, is_bye: true });
-                        } else {
-                            // 3-6 peserta: Seed #2 harus bertanding dengan seed terendah yang tersedia
-                            const opponentIndex = qualification.length - 1; // Seed terendah
-                            matches.push({ stage: 'Quarter Final', climber_a: qualification[1], climber_b: qualification[opponentIndex], order: 4 });
-                        }
-                    }
-                    
-                    // Logika BYE yang benar untuk 7 peserta (paling umum):
-                    // - Match 1: Seed #1 vs BYE ✓
-                    // - Match 2: Seed #4 vs Seed #5 ✓
-                    // - Match 3: Seed #3 vs Seed #6 ✓
-                    // - Match 4: Seed #2 vs Seed #7 ✓
-                    // Dengan ini, Seed #1 dan Seed #2 baru bertemu di Final
-                } else if (topCount === 16) {
-                    // Round of 16 (8 matches) - Mirror Seeding Pattern
-                    // Pattern: 1 vs 16, 8 vs 9, 5 vs 12, 4 vs 13, 3 vs 14, 6 vs 11, 7 vs 10, 2 vs 15
-                    const seedingPairs = [
-                        [0, 15],   // 1 vs 16
-                        [7, 8],    // 8 vs 9
-                        [4, 11],   // 5 vs 12
-                        [3, 12],   // 4 vs 13
-                        [2, 13],   // 3 vs 14
-                        [5, 10],   // 6 vs 11
-                        [6, 9],    // 7 vs 10
-                        [1, 14]    // 2 vs 15
-                    ];
-                    
-                    for (let i = 0; i < seedingPairs.length; i++) {
-                        const [indexA, indexB] = seedingPairs[i];
-                        if (qualification.length > indexA && qualification.length > indexB) {
-                            matches.push({
-                                stage: 'Round of 16',
-                                climber_a: qualification[indexA],
-                                climber_b: qualification[indexB],
-                                order: i + 1
-                            });
-                        } else if (qualification.length > indexA) {
-                            // BYE: Higher seed (lower index) gets BYE
-                            matches.push({
-                                stage: 'Round of 16',
-                                climber_a: qualification[indexA],
-                                climber_b: null,
-                                order: i + 1,
-                                is_bye: true
-                            });
-                        }
-                    }
-                } else {
-                    throw new Error('topCount must be 8 or 16');
-                }
-                
-                // Insert matches within transaction
-                const insertedMatches = [];
-                for (const match of matches) {
-                    // Handle BYE: if climber_b is null, set winner_id immediately to climber_a
-                    let winnerId = null;
-                    if (match.is_bye && match.climber_b === null) {
-                        winnerId = match.climber_a.climber_id;
-                    }
-                    
-                    const [result] = await connection.execute(
-                        `INSERT INTO speed_finals_matches 
-                        (speed_competition_id, stage, climber_a_id, climber_b_id, match_order, winner_id, status_b)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)`,
-                        [
-                            req.params.id, 
-                            match.stage, 
-                            match.climber_a.climber_id, 
-                            match.climber_b ? match.climber_b.climber_id : null, 
-                            match.order,
-                            winnerId,
-                            match.is_bye ? 'DNS' : 'VALID' // Mark BYE opponent as DNS
-                        ]
-                    );
-                    
-                    const [newMatch] = await connection.execute(
-                        `SELECT 
-                            m.*,
-                            ca.name as climber_a_name,
-                            ca.bib_number as climber_a_bib,
-                            ca.team as climber_a_team,
-                            cb.name as climber_b_name,
-                            cb.bib_number as climber_b_bib,
-                            cb.team as climber_b_team
-                        FROM speed_finals_matches m
-                        JOIN speed_climbers ca ON m.climber_a_id = ca.id
-                        LEFT JOIN speed_climbers cb ON m.climber_b_id = cb.id
-                        WHERE m.id = ?`,
-                        [result.insertId]
-                    );
-                    
-                    if (newMatch.length === 0) {
-                        throw new Error('Failed to retrieve created match');
-                    }
-                    insertedMatches.push(newMatch[0]);
-                }
-                
-                // Update competition status to 'finals' within transaction
-                await connection.execute(
-                    'UPDATE speed_competitions SET status = ? WHERE id = ?',
-                    ['finals', req.params.id]
-                );
-                
-                return { matches: insertedMatches, matchCount: matches.length, stage: matches[0]?.stage };
+                const bracket = seedSpeedBracket(qualification);
+                const matches = await insertSpeedBracketMatches(connection, id, bracket);
+                await connection.execute('UPDATE speed_competitions SET status = ? WHERE id = ?', ['finals', id]);
+                return { matches, stage: bracket[0].stage };
             });
-            
-            // Emit WebSocket event (only after successful transaction)
-            io.emit('speed-finals-updated', {
-                speed_competition_id: parseInt(req.params.id),
-                action: 'bracket_generated'
-            });
+
+            if (result.error) return res.status(result.status).json({ error: result.error });
+            io.emit('speed-finals-updated', { speed_competition_id: parseInt(id), action: 'bracket_generated' });
             await flushRealtimeEvents();
-            
             res.json({
                 success: true,
-                message: `Generated ${result.matchCount} ${result.stage} matches`,
+                message: `Generated ${result.matches.length} ${result.stage} matches`,
                 matches: result.matches
             });
         } catch (error) {
             console.error('[API] Error generating bracket:', error);
-            const statusCode = error.message.includes('already exists') || 
-                            error.message.includes('Need at least') || 
-                            error.message.includes('must be') ? 400 : 500;
-            res.status(statusCode).json({ error: 'Failed to generate bracket: ' + error.message });
+            res.status(500).json({ error: 'Failed to generate bracket' });
         }
     });
 
-    // Generate next round matches (Semi Final, Small Final, Big Final) based on completed matches
     app.post('/api/speed-competitions/:id/generate-next-round', requireAuth, async (req, res) => {
         try {
-            // Double-click protection: Check what rounds already exist
-            const [existingRounds] = await pool.execute(
-                `SELECT DISTINCT stage 
-                FROM speed_finals_matches 
-                WHERE speed_competition_id = ?`,
-                [req.params.id]
-            );
-            
-            const existingStages = existingRounds.map(r => r.stage);
-            
-            // Get all matches
-            const [allMatches] = await pool.execute(
-                `SELECT * FROM speed_finals_matches 
-                WHERE speed_competition_id = ?
-                ORDER BY 
-                    CASE stage
-                        WHEN 'Round of 16' THEN 1
-                        WHEN 'Quarter Final' THEN 2
-                        WHEN 'Semi Final' THEN 3
-                        WHEN 'Small Final' THEN 4
-                        WHEN 'Big Final' THEN 5
-                    END,
-                    match_order ASC`,
-                [req.params.id]
-            );
-            
-            const quarterFinals = allMatches.filter(m => m.stage === 'Quarter Final');
-            const semiFinals = allMatches.filter(m => m.stage === 'Semi Final');
-            const smallFinal = allMatches.find(m => m.stage === 'Small Final');
-            const bigFinal = allMatches.find(m => m.stage === 'Big Final');
-            
-            // Double-click protection: Prevent duplicate generation
-            if (existingStages.includes('Semi Final') && semiFinals.length > 0) {
-                // Semi Finals already exist, check if we should generate Finals
-                if (existingStages.includes('Small Final') || existingStages.includes('Big Final')) {
-                    return res.status(400).json({ error: 'All rounds already generated. No new matches to create.' });
+            const { id } = req.params;
+            const result = await withTransaction(pool, async connection => {
+                if (!await lockSpeedCompetition(connection, id)) {
+                    return { status: 404, error: 'Speed competition not found.' };
                 }
-            } else if (existingStages.includes('Small Final') && existingStages.includes('Big Final')) {
-                return res.status(400).json({ error: 'All rounds already generated. No new matches to create.' });
-            }
-            
-            const newMatches = [];
-            
-            // Generate Semi Finals if all Quarter Finals are completed
-            if (quarterFinals.length > 0 && semiFinals.length === 0 && !existingStages.includes('Semi Final')) {
-                const completedQuarterFinals = quarterFinals.filter(m => m.winner_id);
-                
-                if (completedQuarterFinals.length === quarterFinals.length) {
-                    // Get qualification ranks for dynamic seeding
-                    const [qualificationRanks] = await pool.execute(
-                        `SELECT climber_id, rank 
-                        FROM speed_qualification_scores 
-                        WHERE speed_competition_id = ? AND rank IS NOT NULL`,
-                        [req.params.id]
+                const [existing] = await connection.execute(
+                    'SELECT * FROM speed_finals_matches WHERE speed_competition_id = ? FOR UPDATE', [id]
+                );
+                const ranks = await speedFinalsRanks(connection, id);
+                const resolved = existing.map(match => {
+                    if (match.winner_id != null || match.is_finalized) return match;
+                    const a = speedFinalsClimber(match, 'a', ranks[match.climber_a_id]);
+                    const b = speedFinalsClimber(match, 'b', ranks[match.climber_b_id]);
+                    return { ...match, winner_id: calculateClassicFinalsWinner(a, b) };
+                });
+                const next = advanceSpeedBracket(resolved, ranks);
+                if (next.error) return { status: 400, error: next.error };
+                const previousStage = { 'Quarter Final': 'Round of 16', 'Semi Final': 'Quarter Final',
+                    'Small Final': 'Semi Final', 'Big Final': 'Semi Final' }[next.matches[0].stage];
+                for (const match of resolved) {
+                    if (match.stage !== previousStage || match.winner_id == null) continue;
+                    await connection.execute(
+                        'UPDATE speed_finals_matches SET winner_id = ? WHERE id = ? AND winner_id IS NULL',
+                        [match.winner_id, match.id]
                     );
-                    
-                    const rankMap = {};
-                    qualificationRanks.forEach(q => {
-                        rankMap[q.climber_id] = q.rank;
-                    });
-                    
-                    const qf1 = quarterFinals.find(m => m.match_order === 1);
-                    const qf2 = quarterFinals.find(m => m.match_order === 2);
-                    const qf3 = quarterFinals.find(m => m.match_order === 3);
-                    const qf4 = quarterFinals.find(m => m.match_order === 4);
-                    
-                    // Semi Final 1: Winner of QF1 vs Winner of QF2
-                    // Dynamic seeding: Higher seed (lower rank number) goes to Lane A
-                    if (qf1?.winner_id && qf2?.winner_id) {
-                        const rank1 = rankMap[qf1.winner_id] || 999;
-                        const rank2 = rankMap[qf2.winner_id] || 999;
-                        
-                        newMatches.push({
-                            stage: 'Semi Final',
-                            climber_a_id: rank1 < rank2 ? qf1.winner_id : qf2.winner_id, // Higher seed in Lane A
-                            climber_b_id: rank1 < rank2 ? qf2.winner_id : qf1.winner_id, // Lower seed in Lane B
-                            order: 1
-                        });
-                    }
-                    
-                    // Semi Final 2: Winner of QF3 vs Winner of QF4
-                    // Dynamic seeding: Higher seed (lower rank number) goes to Lane A
-                    if (qf3?.winner_id && qf4?.winner_id) {
-                        const rank3 = rankMap[qf3.winner_id] || 999;
-                        const rank4 = rankMap[qf4.winner_id] || 999;
-                        
-                        newMatches.push({
-                            stage: 'Semi Final',
-                            climber_a_id: rank3 < rank4 ? qf3.winner_id : qf4.winner_id, // Higher seed in Lane A
-                            climber_b_id: rank3 < rank4 ? qf4.winner_id : qf3.winner_id, // Lower seed in Lane B
-                            order: 2
-                        });
-                    }
                 }
-            }
-            
-            // Generate Small Final and Big Final if both Semi Finals are completed
-            if (semiFinals.length > 0 && !smallFinal && !bigFinal) {
-                const completedSemiFinals = semiFinals.filter(m => m.winner_id);
-                
-                if (completedSemiFinals.length === semiFinals.length) {
-                    // Get qualification ranks for dynamic seeding
-                    const [qualificationRanks] = await pool.execute(
-                        `SELECT climber_id, rank 
-                        FROM speed_qualification_scores 
-                        WHERE speed_competition_id = ? AND rank IS NOT NULL`,
-                        [req.params.id]
-                    );
-                    
-                    const rankMap = {};
-                    qualificationRanks.forEach(q => {
-                        rankMap[q.climber_id] = q.rank;
-                    });
-                    
-                    const semiFinal1 = semiFinals.find(m => m.match_order === 1);
-                    const semiFinal2 = semiFinals.find(m => m.match_order === 2);
-                    
-                    if (semiFinal1 && semiFinal2) {
-                        // Small Final: Loser of SF1 vs Loser of SF2 (for 3rd place)
-                        const loserSF1 = semiFinal1.winner_id === semiFinal1.climber_a_id ? semiFinal1.climber_b_id : semiFinal1.climber_a_id;
-                        const loserSF2 = semiFinal2.winner_id === semiFinal2.climber_a_id ? semiFinal2.climber_b_id : semiFinal2.climber_a_id;
-                        
-                        // Dynamic seeding: Higher seed (lower rank number) goes to Lane A
-                        if (loserSF1 && loserSF2) {
-                            const rankLoser1 = rankMap[loserSF1] || 999;
-                            const rankLoser2 = rankMap[loserSF2] || 999;
-                            
-                            newMatches.push({
-                                stage: 'Small Final',
-                                climber_a_id: rankLoser1 < rankLoser2 ? loserSF1 : loserSF2, // Higher seed in Lane A
-                                climber_b_id: rankLoser1 < rankLoser2 ? loserSF2 : loserSF1, // Lower seed in Lane B
-                                order: 1
-                            });
-                        }
-                        
-                        // Big Final: Winner of SF1 vs Winner of SF2 (for 1st place)
-                        // Dynamic seeding: Higher seed (lower rank number) goes to Lane A
-                        if (semiFinal1.winner_id && semiFinal2.winner_id) {
-                            const rankWinner1 = rankMap[semiFinal1.winner_id] || 999;
-                            const rankWinner2 = rankMap[semiFinal2.winner_id] || 999;
-                            
-                            newMatches.push({
-                                stage: 'Big Final',
-                                climber_a_id: rankWinner1 < rankWinner2 ? semiFinal1.winner_id : semiFinal2.winner_id, // Higher seed in Lane A
-                                climber_b_id: rankWinner1 < rankWinner2 ? semiFinal2.winner_id : semiFinal1.winner_id, // Lower seed in Lane B
-                                order: 1
-                            });
-                        }
-                    }
-                }
-            }
-            
-            if (newMatches.length === 0) {
-                // Provide more specific error message
-                let errorMessage = 'No new matches to generate. ';
-                
-                if (quarterFinals.length > 0 && semiFinals.length === 0) {
-                    const completedQF = quarterFinals.filter(m => m.winner_id).length;
-                    errorMessage += `Complete Quarter Final first (${completedQF}/${quarterFinals.length} matches completed).`;
-                } else if (semiFinals.length > 0 && !smallFinal && !bigFinal) {
-                    const completedSF = semiFinals.filter(m => m.winner_id).length;
-                    errorMessage += `Complete Semi Final first (${completedSF}/${semiFinals.length} matches completed).`;
-                } else if (smallFinal && bigFinal) {
-                    errorMessage += 'All rounds already generated.';
-                } else {
-                    errorMessage += 'Complete current round first.';
-                }
-                
-                return res.status(400).json({ error: errorMessage });
-            }
-            
-            // Use transaction to ensure all-or-nothing match generation
-            const result = await withTransaction(pool, async (connection) => {
-                // Insert new matches within transaction
-                const insertedMatches = [];
-                for (const match of newMatches) {
-                    const [result] = await connection.execute(
-                        `INSERT INTO speed_finals_matches 
-                        (speed_competition_id, stage, climber_a_id, climber_b_id, match_order)
-                        VALUES (?, ?, ?, ?, ?)`,
-                        [req.params.id, match.stage, match.climber_a_id, match.climber_b_id, match.order]
-                    );
-                    
-                    const [newMatch] = await connection.execute(
-                        `SELECT 
-                            m.*,
-                            ca.name as climber_a_name,
-                            ca.bib_number as climber_a_bib,
-                            ca.team as climber_a_team,
-                            cb.name as climber_b_name,
-                            cb.bib_number as climber_b_bib,
-                            cb.team as climber_b_team
-                        FROM speed_finals_matches m
-                        JOIN speed_climbers ca ON m.climber_a_id = ca.id
-                        LEFT JOIN speed_climbers cb ON m.climber_b_id = cb.id
-                        WHERE m.id = ?`,
-                        [result.insertId]
-                    );
-                    
-                    if (newMatch.length === 0) {
-                        throw new Error('Failed to retrieve created match');
-                    }
-                    insertedMatches.push(newMatch[0]);
-                }
-                
-                return insertedMatches;
+                return { matches: await insertSpeedBracketMatches(connection, id, next.matches) };
             });
-            
-            // Emit WebSocket event (only after successful transaction)
-            io.emit('speed-finals-updated', {
-                speed_competition_id: parseInt(req.params.id),
-                action: 'next_round_generated'
-            });
+
+            if (result.error) return res.status(result.status).json({ error: result.error });
+            io.emit('speed-finals-updated', { speed_competition_id: parseInt(id), action: 'next_round_generated' });
             await flushRealtimeEvents();
-            
             res.json({
                 success: true,
-                message: `Generated ${newMatches.length} new match(es)`,
-                matches: result
+                message: `Generated ${result.matches.length} new match(es)`,
+                matches: result.matches
             });
         } catch (error) {
             console.error('[API] Error generating next round:', error);
-            res.status(500).json({ error: 'Failed to generate next round: ' + error.message });
+            res.status(500).json({ error: 'Failed to generate next round' });
         }
     });
 
@@ -5569,19 +4685,7 @@
                 showQrNote: '',
                 autoCycle: true
             },
-            introSlate: {
-                visible: false,
-                durationSec: 12,
-                theme: 'cobalt-rush', // 'cobalt-rush' | 'championship-gold' | 'midnight-neon' | 'clean-studio'
-                eyebrow: 'SIRKUIT PANJAT TEBING',
-                headline: 'SOLO RAYA 2026',
-                subheadline: 'GRAND FINAL — BOULDER & SPEED CHAMPIONSHIP',
-                venue: 'FPTI KARANGANYAR • JAWA TENGAH',
-                dateLabel: 'LIVE STREAMING RESMI',
-                ctaBadge: 'PERTANDINGAN SEGERA DIMULAI',
-                showLogos: true,
-                showSponsors: true
-            },
+            introSlate: { ...DEFAULT_OPENING, visible: false },
             ticker: { visible: false, text: 'SIRKUIT PANJAT TEBING SOLO RAYA 2026 — LIVE STREAMING RESMI', showSponsors: true },
             bumper: { visible: false, title: 'SEGERA DIMULAI', subtitle: 'Sirkuit Panjat Tebing Solo Raya 2026', countdownEndTime: null, showSponsors: true },
             replay: { active: false, mode: 'replay', label: 'REPLAY', sublabel: '', metricLabel: '', speedLabel: 'SLOW-MO', savedPath: '', clipTimestamp: null, durationSec: 0, recapCurrent: 0, recapTotal: 0 },
@@ -5630,13 +4734,17 @@
 
     const pendingDbWrites = new Set();
 
-    function persistSettingToDb(key, obj) {
-        const task = pool.execute(
+    function writeBroadcastSetting(key, value) {
+        return pool.execute(
             `INSERT INTO broadcast_settings (setting_key, setting_value)
              VALUES (?, ?)
              ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
-            [key, JSON.stringify(obj)]
-        ).catch((err) => console.warn(`[DB] Failed persisting ${key}:`, err.message));
+            [key, JSON.stringify(value)]
+        );
+    }
+
+    function persistSettingToDb(key, obj) {
+        const task = writeBroadcastSetting(key, obj).catch((err) => console.warn(`[DB] Failed persisting ${key}:`, err.message));
         pendingDbWrites.add(task);
         task.finally(() => pendingDbWrites.delete(task));
         return task;
@@ -5653,7 +4761,11 @@
         persistSettingToDb('branding', branding);
     }
 
-    function mergeBroadcastState(patch) {
+    function getOpeningConfig() {
+        return savedOpeningConfig || legacyOpeningConfig || openingConfigFrom(stageState.layers.introSlate);
+    }
+
+    function mergeBroadcastState(patch, hydrating = false) {
         if (!patch || typeof patch !== 'object') return stageState;
         const next = { ...stageState };
         const scalarKeys = [
@@ -5690,6 +4802,14 @@
             next.layers = { ...stageState.layers };
             for (const layerKey of Object.keys(stageState.layers)) {
                 if (patch.layers[layerKey] && typeof patch.layers[layerKey] === 'object') {
+                    if (layerKey === 'introSlate' && !hydrating) {
+                        const visible = patch.layers.introSlate.visible;
+                        if (typeof visible === 'boolean') {
+                            const current = stageState.layers.introSlate;
+                            next.layers.introSlate = applyOpeningVisibility(current, visible, visible && !current.visible ? getOpeningConfig() : undefined);
+                        }
+                        continue;
+                    }
                     next.layers[layerKey] = {
                         ...stageState.layers[layerKey],
                         ...patch.layers[layerKey]
@@ -5720,15 +4840,14 @@
         stageState = next;
         if (
             !patch.skipPresetPersist &&
-            (patch.layers?.introSlate || patch.layers?.sponsorShowcase || patch.stinger || patch.boulderFormat)
+            (patch.layers?.sponsorShowcase || patch.stinger || patch.boulderFormat)
         ) {
             const { nonce: _omitNonce, ...stingerPrefs } = next.stinger || {};
-            const { visible: _omitIntroVis, ...introPrefs } = next.layers?.introSlate || {};
             const { visible: _omitSponsorVis, ...sponsorPrefs } = next.layers?.sponsorShowcase || {};
             persistSettingToDb('presets', {
                 boulderFormat: next.boulderFormat,
                 stinger: stingerPrefs,
-                layers: { introSlate: introPrefs, sponsorShowcase: sponsorPrefs }
+                layers: { sponsorShowcase: sponsorPrefs }
             });
         }
         return stageState;
@@ -5763,6 +4882,65 @@
             supabaseUrl: supabaseUrl || '',
             supabaseAnonKey: process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || ''
         });
+    });
+
+    app.get('/api/broadcast/opening', requireAuth, async (req, res) => {
+        await ensureInitialized();
+        if (IS_VERCEL) await hydrateStageAndBoulderFromDb(true);
+        res.setHeader('Cache-Control', 'no-store');
+        res.json(getOpeningConfig());
+    });
+
+    app.put('/api/broadcast/opening', requireAuth, async (req, res) => {
+        const storagePrefix = useSupabaseStorage
+            ? `${supabaseUrl}/storage/v1/object/public/${process.env.SUPABASE_STORAGE_BUCKET || 'uploads'}/`
+            : '';
+        const result = parseOpeningConfig(req.body, storagePrefix);
+        if (!result.success) {
+            return res.status(422).json({ error: 'Periksa kembali teks dan foto intro.' });
+        }
+        await ensureInitialized();
+        try {
+            await writeBroadcastSetting('opening_config', result.data);
+            savedOpeningConfig = result.data;
+            res.json(result.data);
+        } catch (error) {
+            console.error('[DB] Failed saving opening config:', error.message);
+            res.status(500).json({ error: 'Pengaturan intro belum tersimpan. Coba lagi.' });
+        }
+    });
+
+    const openingPhotoUpload = multer({
+        storage: multer.memoryStorage(),
+        limits: { fileSize: 4 * 1024 * 1024, files: 1, fields: 0 }
+    }).single('image');
+
+    app.post('/api/broadcast/opening/photo', requireAuth, (req, res, next) => {
+        openingPhotoUpload(req, res, (error) => {
+            if (error?.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'Ukuran foto maksimal 4 MB.' });
+            if (error || !req.file) return res.status(400).json({ error: 'Pilih satu foto untuk diunggah.' });
+            next();
+        });
+    }, async (req, res) => {
+        let buffer;
+        try {
+            const photo = require('sharp')(req.file.buffer, { limitInputPixels: 25_000_000 });
+            const { format, pages } = await photo.metadata();
+            if (!['jpeg', 'png', 'webp'].includes(format) || pages > 1) {
+                return res.status(415).json({ error: 'Gunakan foto JPG, PNG, atau WebP statis.' });
+            }
+            buffer = await photo.rotate().resize({ width: 1920, height: 1080, fit: 'inside', withoutEnlargement: true }).flatten({ background: '#0b101e' }).webp({ quality: 86 }).toBuffer();
+        } catch {
+            return res.status(415).json({ error: 'Foto tidak dapat dibaca atau resolusinya terlalu besar.' });
+        }
+        try {
+            if (IS_VERCEL && !useSupabaseStorage) throw new Error('Storage is not configured');
+            const url = await saveUploadedImage({ buffer, filename: `opening-${randomUUID()}.webp`, mimetype: 'image/webp' }, uploadsDir);
+            res.status(201).json({ url });
+        } catch (error) {
+            console.error('[STORAGE] Failed saving opening photo:', error.message);
+            res.status(500).json({ error: 'Foto belum terunggah. Coba lagi.' });
+        }
     });
 
     app.get('/api/broadcast/state', async (req, res) => {
@@ -6973,12 +6151,14 @@ app.get('/berita/:id', async (req, res, next) => {
             socket.emit('broadcast-state', stageState);
         });
 
-        socket.on('broadcast:update', (patch) => {
+        socket.on('broadcast:update', async (patch) => {
+            await ensureInitialized();
             mergeBroadcastState(patch);
             broadcastStageState();
         });
 
-        socket.on('broadcast:toggle-layer', (data) => {
+        socket.on('broadcast:toggle-layer', async (data) => {
+            await ensureInitialized();
             if (!data || !data.layer || !stageState.layers[data.layer]) return;
             const currentLayer = stageState.layers[data.layer];
             const nextVisible = data.visible !== undefined ? Boolean(data.visible) : !currentLayer.visible;
@@ -7138,6 +6318,7 @@ app.get('/berita/:id', async (req, res, next) => {
     app.use(errorHandler);
 
     if ((require.main === module || isPassenger) && !IS_VERCEL) {
+        ensureBoulderSchema().catch(error => console.error('[DB] Boulder schema migration failed:', error));
         startBoulderTimerLoop();
         const onListen = () => {
             console.log('='.repeat(50));

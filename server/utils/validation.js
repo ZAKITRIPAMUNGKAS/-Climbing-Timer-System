@@ -63,9 +63,11 @@ const speedClassicFinalsScoreSchema = z.object({
 
 // Boulder Score Action Schema
 const boulderScoreActionSchema = z.object({
-    action: z.enum(['attempt', 'zone', 'top', 'finalize', 'disqualify'], {
-        errorMap: () => ({ message: 'Action must be attempt, zone, top, finalize, or disqualify' })
-    })
+    action: z.enum([
+        'attempt', 'undo_attempt', 'zone', 'undo_zone', 'top', 'undo_top',
+        'finalize', 'disqualify', 'dns', 'reopen', 'reset'
+    ]),
+    commandId: z.string().trim().min(1).max(128).optional()
 });
 
 // Generate Bracket Schema
@@ -77,7 +79,8 @@ const generateBracketSchema = z.object({
 const unlockScoreSchema = z.object({
     reason: z.string().optional().default('User mengkonfirmasi perubahan nilai sebagai juri'),
     entity_type: z.enum(['boulder_score', 'speed_qualification', 'speed_final']),
-    entity_id: z.number().int().positive()
+    // PostgreSQL returns BIGINT IDs as decimal strings.
+    entity_id: z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d{0,18}$/)])
 });
 
 // Validation middleware factory
@@ -95,7 +98,7 @@ function validate(schema) {
             if (error instanceof z.ZodError) {
                 return res.status(400).json({
                     error: 'Validation failed',
-                    details: error.errors.map(e => ({
+                    details: error.issues.map(e => ({
                         path: e.path.join('.'),
                         message: e.message
                     }))

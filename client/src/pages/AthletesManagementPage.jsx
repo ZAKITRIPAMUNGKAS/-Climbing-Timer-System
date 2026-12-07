@@ -302,7 +302,52 @@ function AthletesManagementPage() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Card View */}
+        <div className="md:hidden divide-y divide-slate-200">
+          {filteredAthletes.length === 0 ? (
+            <div className="px-4 py-10 text-center text-sm text-slate-500">
+              {searchQuery ? 'Tidak ada atlet yang sesuai dengan pencarian.' : 'Belum ada data atlet.'}
+            </div>
+          ) : (
+            filteredAthletes.map((athlete, index) => (
+              <div key={athlete.id} className="p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-slate-900">
+                      <span className="text-slate-400 mr-1.5 admin-num">{index + 1}.</span>
+                      {athlete.name}
+                    </div>
+                    <div className="text-xs text-slate-600 mt-0.5">{athlete.school || '-'}</div>
+                  </div>
+                  <StatusBadge tone="neutral">{athlete.category || 'Boulder'}</StatusBadge>
+                </div>
+                {athlete.achievement && (
+                  <p className="text-xs text-slate-600 line-clamp-2">{athlete.achievement}</p>
+                )}
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => handleEdit(athlete)}
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg cursor-pointer"
+                  >
+                    <Edit size={14} />
+                    <span>Edit</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(athlete.id)}
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-medium text-red-700 bg-white hover:bg-red-50 border border-red-200 rounded-lg cursor-pointer"
+                  >
+                    <Trash2 size={14} />
+                    <span>Hapus</span>
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full">
             <thead className="bg-slate-50 border-b border-slate-200">
               <tr>

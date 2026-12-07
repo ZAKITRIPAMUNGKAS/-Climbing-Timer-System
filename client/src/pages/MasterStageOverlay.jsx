@@ -94,7 +94,6 @@ const DEFAULT_STAGE_STATE = {
     },
     introSlate: {
       visible: false,
-      durationSec: 12,
       theme: 'cobalt-rush',
       eyebrow: 'SIRKUIT PANJAT TEBING',
       headline: 'SOLO RAYA 2026',
@@ -146,7 +145,8 @@ const DEFAULT_STAGE_STATE = {
  */
 function MasterStageOverlay() {
   const [searchParams] = useSearchParams()
-  const previewMode = searchParams.get('preview') === 'true'
+  const isolatedPreview = searchParams.get('pv') === '1'
+  const previewMode = isolatedPreview || ['true', '1'].includes(searchParams.get('preview'))
   const lockUrlParams = searchParams.get('lock') === 'true'
   const urlCompetitionId = searchParams.get('competition')
   const urlCategory = searchParams.get('category')
@@ -189,8 +189,6 @@ function MasterStageOverlay() {
     return () => window.removeEventListener('resize', updateScale)
   }, [])
 
-  const socketRef = useRef(null)
-  const boulderSocketRef = useRef(null)
   const lastStingerNonceRef = useRef(0)
   const lastEphemeralStingerRef = useRef('')
   const lastStingerFiredAtRef = useRef(0)
@@ -313,9 +311,6 @@ function MasterStageOverlay() {
   }, [stageState.speedRound])
 
   useEffect(() => {
-    const socket = io()
-    socketRef.current = socket
-
     const applyStageState = (nextState, behindCurtain = false) => {
       if (behindCurtain) {
         setInstantSwap(true)
@@ -347,10 +342,12 @@ function MasterStageOverlay() {
     }
 
     const onPreviewMessage = (event) => {
-      if (event.origin !== window.location.origin) return
-      if (event.data?.type === 'broadcast-preview-patch' && event.data.patch) {
+      if (event.origin !== window.location.origin || event.source !== window.parent) return
+      if (event.data?.type === 'broadcast-preview-patch' && event.data.patch && typeof event.data.patch === 'object') {
         const patch = event.data.patch
-        if (patch._triggerStinger) {
+        if (isolatedPreview) {
+          applyStageState(patch, false)
+        } else if (patch._triggerStinger) {
           if (patch._triggerStinger.clientId) {
             seenClientStingerIdsRef.current.add(patch._triggerStinger.clientId)
             if (seenClientStingerIdsRef.current.size > 30) {
@@ -380,6 +377,12 @@ function MasterStageOverlay() {
     }
     window.addEventListener('message', onPreviewMessage)
 
+    if (isolatedPreview) {
+      fetchSponsors()
+      return () => window.removeEventListener('message', onPreviewMessage)
+    }
+
+    const socket = io()
     const triggerStingerCurtain = (stingerObj) => {
       if (!stingerObj) return 0
       const { cutMs, totalMs } = resolveStingerTiming(stingerObj.style || 'diagonal-wipe', stingerObj.speed)
@@ -414,7 +417,7 @@ function MasterStageOverlay() {
           nextState.stinger?.clientId && seenClientStingerIdsRef.current.has(nextState.stinger.clientId)
         )
         const recentlyPlayedInPreview =
-          isEmbeddedPreview && Date.now() - lastStingerFiredAtRef.current < 4000
+          isEmbeddedPreview && Date.now() - lastStingerFiredAtRef.current < 350
 
         lastStingerNonceRef.current = nextState.stinger.nonce
         if (alreadyPlayedClientId || recentlyPlayedInPreview) {
@@ -559,7 +562,6 @@ function MasterStageOverlay() {
     fetchSponsors()
 
     const bSocket = io('/boulder')
-    boulderSocketRef.current = bSocket
     bSocket.on('sync-time', (data) => {
       setBoulderTimer((prev) => ({
         phase: data.phase,
@@ -587,7 +589,7 @@ function MasterStageOverlay() {
       socket.disconnect()
       bSocket.disconnect()
     }
-  }, [fetchSponsors])
+  }, [fetchSponsors, isolatedPreview])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -803,6 +805,7 @@ function MasterStageOverlay() {
   const bgmPlaying = Boolean(bgmLayer.playing)
   const bgmTrackId = bgmLayer.trackId || 'summit-horizon'
   const bgmVolume = bgmLayer.volume ?? 0.35
+  const bgmMuted = Boolean(bgmLayer.muted)
   const bgmCustomUrl = bgmLayer.customUrl || ''
   const bgmShowNowPlaying = bgmLayer.showNowPlaying !== false
   const bgmPeriodicSec = Math.max(15, Number(bgmLayer.periodicSec) || 45)
@@ -823,12 +826,14 @@ function MasterStageOverlay() {
 
   useEffect(() => {
     const isEmbeddedPreview = typeof window !== 'undefined' && window.self !== window.top
-    if (!isEmbeddedPreview) {
+    if (isolatedPreview) bgmPlayerRef.current?.stop()
+    if (!isolatedPreview && !isEmbeddedPreview) {
       if (!bgmPlayerRef.current) {
         bgmPlayerRef.current = new BroadcastBgmPlayer()
       }
       if (bgmPlaying) {
         bgmPlayerRef.current.start(bgmTrackId, bgmVolume, bgmCustomUrl)
+        bgmPlayerRef.current.setVolume(bgmMuted ? 0 : bgmVolume)
       } else {
         bgmPlayerRef.current.stop()
       }
@@ -847,7 +852,7 @@ function MasterStageOverlay() {
       setNowPlayingToast(null)
     }
     lastBgmSignatureRef.current = sig
-  }, [bgmPlaying, bgmTrackId, bgmVolume, bgmCustomUrl, bgmLayer.title, bgmShowNowPlaying, bgmAnnounceNonce, triggerNowPlaying])
+  }, [isolatedPreview, bgmPlaying, bgmTrackId, bgmVolume, bgmMuted, bgmCustomUrl, bgmLayer.title, bgmShowNowPlaying, bgmAnnounceNonce, triggerNowPlaying])
 
   useEffect(() => {
     if (!bgmPlaying || !bgmShowNowPlaying) return undefined
@@ -899,10 +904,10 @@ function MasterStageOverlay() {
 
   const layoutEnterTransition = instantSwap
     ? { duration: 0 }
-    : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
+    : { duration: 0.32, ease: [0.16, 1, 0.3, 1] }
   const layoutExitTransition = instantSwap
     ? { duration: 0 }
-    : { duration: 0.13, ease: [0.4, 0, 1, 1] }
+    : { duration: 0.18, ease: [0.4, 0, 1, 1] }
 
   return (
     <MotionConfig reducedMotion="never">
@@ -1355,7 +1360,14 @@ function MasterStageOverlay() {
 
           {/* 13. HTML5 STINGER TRANSITION CURTAIN (Kept outside sceneKey so OBS pulses never cut off an active stinger) */}
           <AnimatePresence>
-            {activeStinger && <BroadcastStingerOverlay stinger={activeStinger} branding={branding} />}
+            {activeStinger && (
+              <BroadcastStingerOverlay
+                stinger={activeStinger}
+                branding={branding}
+                sfxMuted={Boolean(layers?.bgm?.muted)}
+                sfxVolume={layers?.bgm?.volume ?? 0.65}
+              />
+            )}
           </AnimatePresence>
           </div>
         </div>
@@ -1893,9 +1905,28 @@ function SpeedLowerThirdWrapper({ raceState, competition, climbers, speedRound, 
 
 function ReplayViewportFrame({ mode = 'replay', fullSafe = false }) {
   const isHighlight = mode === 'highlight'
-  const cornerColor = isHighlight ? 'border-amber-400/90' : 'border-red-500/90'
-  const glowColor = isHighlight ? 'bg-amber-400/70' : 'bg-red-500/75'
+  const color = isHighlight ? '#F5C542' : '#DC2626'
   const posClass = fullSafe ? 'fixed broadcast-safe' : 'absolute inset-3'
+  // Chamfered L-shaped corner brackets only; the centre of the frame stays untouched.
+  const bracket = (v, h) => ({
+    position: 'absolute',
+    [v]: 0,
+    [h]: 0,
+    width: 56,
+    height: 56,
+    [`border${v === 'top' ? 'Top' : 'Bottom'}`]: `4px solid ${color}`,
+    [`border${h === 'left' ? 'Left' : 'Right'}`]: `4px solid ${color}`,
+    filter: `drop-shadow(0 0 6px ${color}99)`
+  })
+  const tick = (side) => ({
+    position: 'absolute',
+    [side]: 0,
+    left: '50%',
+    transform: 'translateX(-50%)',
+    width: 120,
+    height: 3,
+    background: `linear-gradient(90deg, transparent, ${color}, transparent)`
+  })
 
   return (
     <motion.div
@@ -1908,15 +1939,12 @@ function ReplayViewportFrame({ mode = 'replay', fullSafe = false }) {
       className={`pointer-events-none ${posClass} z-20`}
       aria-hidden="true"
     >
-      {/* 4 subtle corner viewfinder brackets */}
-      <span className={`absolute top-0 left-0 w-7 h-7 border-t-[3px] border-l-[3px] ${cornerColor} rounded-tl-sm`} />
-      <span className={`absolute top-0 right-0 w-7 h-7 border-t-[3px] border-r-[3px] ${cornerColor} rounded-tr-sm`} />
-      <span className={`absolute bottom-0 left-0 w-7 h-7 border-b-[3px] border-l-[3px] ${cornerColor} rounded-bl-sm`} />
-      <span className={`absolute bottom-0 right-0 w-7 h-7 border-b-[3px] border-r-[3px] ${cornerColor} rounded-br-sm`} />
-
-      {/* Center rim hairlines (unobtrusive broadcast framing) */}
-      <span className={`absolute top-0 left-1/2 -translate-x-1/2 w-28 h-[2px] ${glowColor} rounded-full`} />
-      <span className={`absolute bottom-0 left-1/2 -translate-x-1/2 w-28 h-[2px] ${glowColor} rounded-full`} />
+      <span style={bracket('top', 'left')} />
+      <span style={bracket('top', 'right')} />
+      <span style={bracket('bottom', 'left')} />
+      <span style={bracket('bottom', 'right')} />
+      <span style={tick('top')} />
+      <span style={tick('bottom')} />
     </motion.div>
   )
 }
@@ -1937,114 +1965,92 @@ function ReplayLabel({ replay }) {
     return () => clearInterval(timer)
   }, [replay?.clipTimestamp, replay?.active])
 
-  const formattedTimecode = `${String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:${(elapsedSec % 60)
-    .toFixed(1)
-    .padStart(4, '0')}`
+  const totalTenths = Math.max(0, Math.floor(elapsedSec * 10))
+  const tcMins = Math.floor(totalTenths / 600)
+  const tcSecs = Math.floor((totalTenths % 600) / 10)
+  const tcTenths = totalTenths % 10
+  const formattedTimecode = `${String(tcMins).padStart(2, '0')}:${String(tcSecs).padStart(2, '0')}.${tcTenths}`
   const titleText = isRecap
     ? `REKAP ${replay.recapCurrent}/${replay.recapTotal}`
     : replay?.label || (isHighlight ? 'HIGHLIGHT MOMENT' : 'INSTANT REPLAY')
 
+  const accent = isHighlight ? '#F5C542' : '#DC2626'
+  const accentSoft = isHighlight ? '#FBD34D' : '#EF4444'
+  const chamfer = 'polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%)'
+  const chipBase = 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-black uppercase tracking-[0.14em] text-white bg-[#0F172A]/95 border-b-2'
+
   return (
     <div className="flex flex-col items-start gap-2">
-      <div className="inline-flex flex-col items-stretch">
-        <div className="flex items-center gap-2">
-          <BroadcastPlate
-            as="div"
-            tone="obsidian"
-            wrapClassName="!w-auto"
-            className={`relative overflow-hidden px-4 py-2 flex items-center gap-2.5 border-l-4 ${
-              isHighlight ? 'border-l-amber-400' : 'border-l-red-500'
-            }`}
+      <div className="inline-flex flex-col items-stretch drop-shadow-[0_8px_20px_rgba(0,0,0,0.55)]">
+        <div className="flex items-stretch gap-1">
+          {/* Primary tag: REPLAY / HIGHLIGHT */}
+          <div
+            className="relative overflow-hidden flex items-center gap-2.5 pl-4 pr-6 py-2 text-white"
+            style={{
+              background: `linear-gradient(180deg, ${accentSoft}, ${accent})`,
+              clipPath: 'polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%)',
+              color: isHighlight ? '#1A1200' : '#fff'
+            }}
           >
-            {/* Subtle diagonal light sheen pass */}
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-transparent via-white/25 to-transparent replay-sheen-bar"
+              className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-transparent via-white/30 to-transparent replay-sheen-bar"
             />
-            <span className="relative flex items-center justify-center w-6 h-6 rounded-full bg-white/10 flex-shrink-0">
-              {isHighlight ? (
-                <Star size={14} className="text-amber-300 fill-amber-300" />
-              ) : (
-                <RotateCcw size={14} className="text-red-400 replay-icon-spin" />
-              )}
+            {isHighlight ? (
+              <Star size={18} className="relative fill-current" />
+            ) : (
+              <RotateCcw size={18} className="relative replay-icon-spin" />
+            )}
+            <span className="relative text-[17px] font-black italic tracking-[0.14em] uppercase leading-none" style={{ fontFamily: "'Montserrat', sans-serif" }}>
+              {titleText}
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                className={`size-2 rounded-full flex-shrink-0 animate-pulse ${
-                  isHighlight ? 'bg-amber-400' : 'bg-red-500'
-                }`}
-              />
-              <span
-                className="text-sm font-black italic tracking-[0.12em] uppercase text-white"
-                style={{ fontFamily: "'Montserrat', sans-serif" }}
-              >
-                {titleText}
-              </span>
-            </span>
-            <TripleSlashAccent color={isHighlight ? '#FBBF24' : '#EF4444'} className="h-4 ml-0.5" size="sm" />
-          </BroadcastPlate>
+            <span className="relative size-2 rounded-full bg-current animate-pulse" />
+          </div>
 
           {replay?.speedLabel && (
-            <BroadcastPlate
-              as="span"
-              tone="cobalt"
-              className="relative overflow-hidden broadcast-pill !px-3.5 !py-2"
-            >
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-transparent via-sky-200/25 to-transparent replay-sheen-bar"
-              />
-              <span className="relative z-10 inline-flex items-center gap-1.5">
-                <span>{replay.speedLabel}</span>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/15 text-sky-200">
-                  0.5×
-                </span>
-              </span>
-            </BroadcastPlate>
+            <span className={chipBase} style={{ clipPath: chamfer, borderColor: '#22D3EE' }}>
+              <span className="text-cyan-300">{replay.speedLabel}</span>
+              <span className="font-mono px-1.5 py-0.5 bg-cyan-400/15 text-cyan-200">0.5×</span>
+            </span>
           )}
 
-          <BroadcastPlate
-            as="span"
-            tone="paper"
-            className="broadcast-pill !px-3 !py-2 !text-[#0A2472] tabular-nums"
-          >
-            <span className="text-[10px] font-black tracking-widest opacity-70">
-              {isHighlight ? 'HLT' : 'RPL'}
-            </span>
-            <span style={{ fontFamily: "'Chakra Petch', monospace" }} className="font-bold">
+          <span className={`${chipBase} tabular-nums`} style={{ clipPath: chamfer, borderColor: accent }}>
+            <span className="text-[10px] opacity-60">{isHighlight ? 'HLT' : 'RPL'}</span>
+            <span style={{ fontFamily: "'Chakra Petch', monospace" }} className="text-sm font-bold tracking-normal">
               {formattedTimecode}
             </span>
-          </BroadcastPlate>
+          </span>
+
+          {durationSec > 0 && (
+            <span className={`${chipBase} tabular-nums`} style={{ clipPath: chamfer, borderColor: '#64748B' }}>
+              <span style={{ fontFamily: "'Chakra Petch', monospace" }} className="text-sm font-bold tracking-normal">
+                {durationSec.toFixed(durationSec % 1 ? 1 : 0)}s
+              </span>
+            </span>
+          )}
 
           {replay?.metricLabel && (
-            <BroadcastPlate as="span" tone="paper" className="broadcast-pill !py-2 !text-emerald-700">
-              {replay.metricLabel}
-            </BroadcastPlate>
+            <span className={chipBase} style={{ clipPath: chamfer, borderColor: '#10B981' }}>
+              <span className="text-emerald-300">{replay.metricLabel}</span>
+            </span>
           )}
         </div>
 
-        {/* Sleek Replay Progress / Slow-Mo Scan Track */}
-        <div className="mt-1 h-[3px] w-full rounded-full bg-[#040D29]/80 overflow-hidden border border-white/15">
+        {/* Replay progress / scan track */}
+        <div className="mt-1 h-[3px] w-full bg-black/60 overflow-hidden">
           {durationSec > 0 ? (
             <motion.div
               key={`rpl-prog-${replay?.clipTimestamp || durationSec}`}
               initial={{ scaleX: 0 }}
               animate={{ scaleX: 1 }}
               transition={{ duration: durationSec, ease: 'linear' }}
-              style={{ transformOrigin: 'left', willChange: 'transform' }}
-              className={`h-full w-full ${
-                isHighlight
-                  ? 'bg-gradient-to-r from-amber-400 via-yellow-300 to-white'
-                  : 'bg-gradient-to-r from-red-500 via-amber-400 to-white'
-              }`}
+              style={{ transformOrigin: 'left', willChange: 'transform', background: `linear-gradient(90deg, ${accent}, ${accentSoft}, #fff)` }}
+              className="h-full w-full"
             />
           ) : (
             <div
-              className={`h-full w-1/3 rounded-full replay-scan-indicator ${
-                isHighlight
-                  ? 'bg-gradient-to-r from-transparent via-amber-400 to-transparent'
-                  : 'bg-gradient-to-r from-transparent via-red-500 to-transparent'
-              }`}
+              className="h-full w-1/3 replay-scan-indicator"
+              style={{ background: `linear-gradient(90deg, transparent, ${accent}, transparent)` }}
             />
           )}
         </div>
@@ -2055,13 +2061,10 @@ function ReplayLabel({ replay }) {
           initial={{ x: -16, opacity: 0 }}
           animate={{ x: 0, opacity: 1 }}
           transition={{ delay: 0.08, duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          className="flex items-center gap-2.5 pl-3 pr-5 py-1.5 bg-[#090E1A]/90 border-l-4"
+          style={{ borderColor: accent, clipPath: chamfer }}
         >
-          <BroadcastPlate as="div" tone="obsidian" wrapClassName="!w-auto" className="px-4 py-1.5 flex items-center gap-2.5">
-            <span className={`size-2 rounded-full flex-shrink-0 ${isHighlight ? 'bg-amber-400' : 'bg-red-500'}`} />
-            <span className="text-xs sm:text-sm font-bold text-white uppercase tracking-wider">
-              {replay.sublabel}
-            </span>
-          </BroadcastPlate>
+          <span className="text-xs sm:text-sm font-bold text-white uppercase tracking-[0.14em]">{replay.sublabel}</span>
         </motion.div>
       )}
     </div>

@@ -27,7 +27,20 @@ function normalizeDuration(raw) {
   return v;
 }
 
-export function StudioPlaylistPanel({ items = [], activeItemId, onSelectCue, onAddCue, onRemoveCue }) {
+function CueBadge({ kind }) {
+  return kind === 'now' ? (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-white px-1.5 py-0.5 text-[10px] font-black tracking-wider text-red-600">
+      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-red-500 motion-safe:animate-pulse" />
+      NOW
+    </span>
+  ) : (
+    <span className="inline-flex shrink-0 items-center rounded-md border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-black tracking-wider text-emerald-700">
+      NEXT
+    </span>
+  );
+}
+
+export function StudioPlaylistPanel({ items = [], activeItemId, nextItemId, onSelectCue, onAddCue, onRemoveCue }) {
   const formId = useId();
   const [formOpen, setFormOpen] = useState(false);
   const [title, setTitle] = useState('');
@@ -50,6 +63,10 @@ export function StudioPlaylistPanel({ items = [], activeItemId, onSelectCue, onA
   };
 
   const list = Array.isArray(items) ? items : [];
+  // NEXT: pakai nextItemId bila dikirim parent, jika tidak = cue setelah NOW (atau cue pertama).
+  const activeIndex = list.findIndex((item) => item.id === activeItemId);
+  const resolvedNextId =
+    nextItemId !== undefined && nextItemId !== null ? nextItemId : list[activeIndex + 1]?.id ?? null;
 
   return (
     <section
@@ -82,17 +99,21 @@ export function StudioPlaylistPanel({ items = [], activeItemId, onSelectCue, onA
           <ul className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5" aria-label="Daftar cue">
             {list.map((item) => {
               const active = item.id === activeItemId;
+              const isNext = !active && item.id === resolvedNextId;
               return (
                 <li key={item.id} className="group relative">
                   <button
                     type="button"
                     onClick={() => onSelectCue?.(item)}
                     aria-current={active ? 'true' : undefined}
+                    aria-label={`${item.title}${active ? ' — sedang berjalan (NOW)' : isNext ? ' — berikutnya (NEXT)' : ''}`}
                     className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs transition-colors ${FOCUS_RING} ${
                       item.isCustom ? 'pr-9' : ''
                     } ${
                       active
                         ? 'bg-[#2538EB] border border-[#2538EB] text-white shadow-[0_6px_16px_rgba(37,56,235,0.25)]'
+                        : isNext
+                        ? 'bg-emerald-50/60 hover:bg-white border border-emerald-300 text-slate-900'
                         : 'bg-[#F8FAFC] hover:bg-white hover:border-slate-300 border border-slate-200/80 text-slate-800'
                     }`}
                   >
@@ -101,6 +122,8 @@ export function StudioPlaylistPanel({ items = [], activeItemId, onSelectCue, onA
                     ) : (
                       <Folder className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
                     )}
+                    {active && <CueBadge kind="now" />}
+                    {isNext && <CueBadge kind="next" />}
                     <span className="min-w-0 flex-1 truncate font-semibold">{item.title}</span>
                     <span
                       className={`shrink-0 font-mono tabular-nums ${active ? 'text-blue-100' : 'text-slate-500'} text-[11px]`}
