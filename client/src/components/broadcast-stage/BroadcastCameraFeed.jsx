@@ -70,21 +70,34 @@ export function BroadcastCameraFeed({
 
   if (cleanUrl) {
     const isVideoFile = /\.(mp4|webm|m3u8)(\?|$)/i.test(cleanUrl)
-    return isVideoFile ? (
-      <video
-        src={cleanUrl}
-        autoPlay
-        muted
-        playsInline
-        loop
-        className={`w-full h-full object-cover ${transformClass} ${className}`}
-      />
-    ) : (
-      <img
-        src={cleanUrl}
-        alt="Live Camera Feed"
-        className={`w-full h-full object-cover ${transformClass} ${className}`}
-      />
+    return (
+      <div className={`relative w-full h-full overflow-hidden bg-[#040B1F] ${className}`}>
+        {isVideoFile ? (
+          <video
+            src={cleanUrl}
+            autoPlay
+            muted
+            playsInline
+            loop
+            onLoadedData={() => setCamError('')}
+            onError={() => setCamError('Stream URL tidak dapat dimuat')}
+            className={`w-full h-full object-cover ${transformClass}`}
+          />
+        ) : (
+          <img
+            src={cleanUrl}
+            alt="Live Camera Feed"
+            onLoad={() => setCamError('')}
+            onError={() => setCamError('Stream URL tidak dapat dimuat')}
+            className={`w-full h-full object-cover ${transformClass}`}
+          />
+        )}
+        {camError && (
+          <div className="absolute inset-0 flex items-center justify-center bg-[#040B1F]/80 text-xs font-semibold text-slate-300 px-4 text-center">
+            {camError}
+          </div>
+        )}
+      </div>
     )
   }
 

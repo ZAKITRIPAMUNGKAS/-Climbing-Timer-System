@@ -92,10 +92,12 @@ export function StudioSimpleMode({
   selectedLtVariant = 'lt-default',
   onSelectLtVariant,
   onTriggerStinger,
+  onOpenSetupWizard,
   onOpenBrandingSponsors,
   onStartBreakCountdown,
   tickerDraft = '',
   onChangeTickerDraft,
+  onUpdateTicker,
   streamActive = false,
   outputUnknown = false,
   recordActive = false

@@ -30,6 +30,7 @@ function ClimbersManagementPage() {
   const [showUploadModal, setShowUploadModal] = useState(false)
   const [showCopyModal, setShowCopyModal] = useState(false)
   const [copySourceKey, setCopySourceKey] = useState('')
+  const [copyTeamsOnly, setCopyTeamsOnly] = useState(false)
   const [copying, setCopying] = useState(false)
   const [copyError, setCopyError] = useState('')
 
@@ -273,6 +274,7 @@ function ClimbersManagementPage() {
 
   const openCopyModal = () => {
     setCopySourceKey('')
+    setCopyTeamsOnly(selectedCompetition.round === 'final' || selectedCompetition.status === 'finals')
     setCopyError('')
     setShowCopyModal(true)
   }
@@ -295,7 +297,7 @@ function ClimbersManagementPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ sourceId: source.id, sourceType: source.type })
+        body: JSON.stringify({ sourceId: source.id, sourceType: source.type, teamsOnly: copyTeamsOnly })
       })
 
       let data = {}
@@ -312,6 +314,14 @@ function ClimbersManagementPage() {
 
       setShowCopyModal(false)
       fetchClimbers()
+      if (copyTeamsOnly) {
+        Swal.fire({
+          icon: data.updated ? 'success' : 'info',
+          title: data.updated ? 'Tim / Sekolah diperbarui' : 'Tidak ada tim yang dapat diisi',
+          text: `${data.updated} Tim / Sekolah diisi. Daftar peserta tidak berubah.`
+        })
+        return
+      }
       const parts = []
       if (data.inserted !== undefined) parts.push(`${data.inserted} peserta disalin`)
       if (data.skipped) parts.push(`${data.skipped} dilewati (sudah ada)`)
@@ -805,7 +815,9 @@ function ClimbersManagementPage() {
 
             <div className="p-6 space-y-4">
               <p className="text-sm text-slate-600">
-                Peserta (nama, BIB, tim) dari kompetisi sumber akan disalin ke kompetisi ini. Peserta yang sudah ada tidak akan diduplikasi.
+                {copyTeamsOnly
+                  ? 'Hanya isi Tim / Sekolah yang kosong jika nama dan BIB cocok. Peserta baru tidak ditambahkan.'
+                  : 'Peserta (nama, BIB, tim) dari kompetisi sumber akan disalin. Peserta yang sudah ada tidak akan diduplikasi.'}
               </p>
               <div>
                 <label htmlFor="copy-source-select" className="block text-sm font-semibold text-gray-700 mb-2">
@@ -828,6 +840,15 @@ function ClimbersManagementPage() {
                   ))}
                 </select>
               </div>
+              <label className="flex items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={copyTeamsOnly}
+                  disabled={copying}
+                  onChange={(e) => setCopyTeamsOnly(e.target.checked)}
+                />
+                Hanya isi Tim / Sekolah yang kosong
+              </label>
               {copyError && (
                 <div role="alert" className="flex items-start gap-2 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm">
                   <AlertCircle size={18} className="shrink-0 mt-0.5" />
@@ -856,7 +877,7 @@ function ClimbersManagementPage() {
                 ) : (
                   <Copy size={16} />
                 )}
-                {copying ? 'Menyalin...' : 'Salin Peserta'}
+                {copying ? 'Menyalin...' : copyTeamsOnly ? 'Isi Tim / Sekolah' : 'Salin Peserta'}
               </button>
             </div>
           </div>

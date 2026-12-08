@@ -25,6 +25,21 @@ test('Space on a focused button never takes; Alt+T is reserved outside controls'
   assert.equal(getStudioCommand({ code: 'KeyT', altKey: true, repeat: true }), null)
 })
 
+test('Digit1-Digit7 select scenes 1-7 outside controls, blocked in controls or with modifiers', () => {
+  const outside = { closest: () => null }
+  const focused = { closest: () => ({}) }
+  const editable = { isContentEditable: true, closest: () => null }
+  assert.equal(getStudioCommand({ code: 'Digit1', target: outside }), 'scene:1')
+  assert.equal(getStudioCommand({ code: 'Digit7', target: outside }), 'scene:7')
+  assert.equal(getStudioCommand({ code: 'Digit8', target: outside }), null)
+  assert.equal(getStudioCommand({ code: 'Digit2', target: focused }), null)
+  assert.equal(getStudioCommand({ code: 'Digit2', target: editable }), null)
+  assert.equal(getStudioCommand({ code: 'Digit2', altKey: true, target: outside }), null)
+  assert.equal(getStudioCommand({ code: 'Digit2', ctrlKey: true, target: outside }), null)
+  assert.equal(getStudioCommand({ code: 'Digit2', shiftKey: true, target: outside }), null)
+  assert.equal(getStudioCommand({ code: 'Digit2', repeat: true, target: outside }), null)
+})
+
 test('record-only never signals on air and a dropped connection makes output unknown', () => {
   assert.deepEqual(getObsOutputStatus(true, false, true), { outputUnknown: false, streamActive: false, recordActive: true })
   assert.deepEqual(getObsOutputStatus(false, true, false), { outputUnknown: true, streamActive: false, recordActive: false })

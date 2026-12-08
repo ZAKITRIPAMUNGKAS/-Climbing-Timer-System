@@ -24,6 +24,15 @@ function isRemoteUrl(val) {
   return typeof val === 'string' && /^https?:\/\//i.test(val.trim());
 }
 
+function isUploadedLogoUrl(value) {
+  if (typeof value !== 'string' || value.length > 500) return false;
+  const filename = /^[\w-]+\.(?:png|jpe?g)$/i;
+  if (value.startsWith('/uploads/')) return filename.test(value.slice('/uploads/'.length));
+  if (!supabaseUrl) return false;
+  const prefix = `${supabaseUrl}/storage/v1/object/public/${bucketName}/`;
+  return value.startsWith(prefix) && filename.test(value.slice(prefix.length));
+}
+
 function makeUniqueFilename(file) {
   const ext = path.extname(file.originalname || '').toLowerCase() || '.jpg';
   const base = (file.fieldname || 'file').replace(/[^a-zA-Z0-9_-]/g, '');
@@ -99,6 +108,7 @@ module.exports = {
   bucketName,
   isRemoteUrl,
   saveUploadedImage,
+  isUploadedLogoUrl,
   deleteStoredFile,
   getSupabaseStorageClient
 };

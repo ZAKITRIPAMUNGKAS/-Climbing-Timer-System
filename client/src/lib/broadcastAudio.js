@@ -349,10 +349,10 @@ export class BroadcastBgmPlayer {
 // Transition stinger SFX
 // ---------------------------------------------------------------------------
 
-const STINGER_CHIMES = {
-  gold: [783.99, 1174.66, 1567.98, 2349.32], // G5 D6 G6 D7 — bright victory
-  crimson: [554.37, 830.61, 1108.73, 1661.22], // C#5 G#5 C#6 G#6 — tense replay
-  cobalt: [659.25, 987.77, 1318.51, 1975.53] // E5 B5 E6 B6 — clean live
+const STINGER_CHORDS = {
+  gold: [196.0, 293.66, 440.0, 493.88], // G3 D4 A4 B4 — warm championship brass/synth stab
+  crimson: [138.59, 207.65, 311.13], // C#3 G#3 D#4 — tense replay stab
+  cobalt: [146.83, 220.0, 329.63] // D3 A3 E4 — modern FIFA/ESPN live broadcast stab
 }
 
 let stingerCtx = null
@@ -377,8 +377,9 @@ const STINGER_STYLE_TIMING = {
 }
 
 /**
- * Plays the main transition intro SFX: rising filtered-noise whoosh, sub-bass
- * punch on the cut point, and a harmonic broadcast chime.
+ * Plays a modern sports-broadcast stinger SFX:
+ * stereo wide pre-impact whoosh -> tight breath gap -> layered sub+mid+snap impact ->
+ * warm detuned chord stab -> smooth downward air tail.
  */
 export function playStingerSfx({ style, variant, accent, volume = 0.55, muted = false, cutSeconds } = {}) {
   const level = Math.max(0, Math.min(1, Number(volume)))
@@ -389,84 +390,141 @@ export function playStingerSfx({ style, variant, accent, volume = 0.55, muted = 
     const schedule = () => {
       if (ctx.state !== 'running') return
       const t0 = ctx.currentTime + 0.02
-      const hit = t0 + (Number.isFinite(cutSeconds) && cutSeconds > 0.1 ? cutSeconds : STINGER_STYLE_TIMING[style] ?? 0.5) // cut point
-      const rise = hit - t0
+      const hit = t0 + (Number.isFinite(cutSeconds) && cutSeconds > 0.1 ? cutSeconds : STINGER_STYLE_TIMING[style] ?? 0.5)
+      const rise = Math.max(0.12, hit - t0)
 
-    const isGold = accent === 'gold' || variant === 'highlight'
-    const isReplay = !isGold && (accent === 'crimson' || variant === 'replay-enter' || variant === 'replay')
-    const chimes = isGold ? STINGER_CHIMES.gold : isReplay ? STINGER_CHIMES.crimson : STINGER_CHIMES.cobalt
+      const isGold = accent === 'gold' || variant === 'highlight'
+      const isReplay = !isGold && (accent === 'crimson' || variant === 'replay-enter' || variant === 'replay')
+      const chord = isGold ? STINGER_CHORDS.gold : isReplay ? STINGER_CHORDS.crimson : STINGER_CHORDS.cobalt
 
-    const out = ctx.createGain()
-    out.gain.value = level
-    const comp = ctx.createDynamicsCompressor()
-    comp.threshold.value = -14
-    comp.ratio.value = 6
-    out.connect(comp)
-    comp.connect(ctx.destination)
+      const out = ctx.createGain()
+      out.gain.value = level
+      const comp = ctx.createDynamicsCompressor()
+      comp.threshold.value = -14
+      comp.ratio.value = 6
+      out.connect(comp)
+      comp.connect(ctx.destination)
 
-    // 1. Whoosh: bandpass-swept noise rising into the impact
-    const noise = ctx.createBufferSource()
-    noise.buffer = createNoiseBuffer(ctx, Math.max(1, rise + 0.6))
-    const bp = ctx.createBiquadFilter()
-    bp.type = 'bandpass'
-    bp.Q.value = 1.4
-    bp.frequency.setValueAtTime(250, t0)
-    bp.frequency.exponentialRampToValueAtTime(6500, hit)
-    bp.frequency.exponentialRampToValueAtTime(900, hit + 0.45)
-    const wg = ctx.createGain()
-    wg.gain.setValueAtTime(0.0001, t0)
-    wg.gain.exponentialRampToValueAtTime(0.7, hit - 0.02)
-    wg.gain.exponentialRampToValueAtTime(0.0001, hit + 0.5)
-    noise.connect(bp)
-    bp.connect(wg)
-    wg.connect(out)
-    noise.start(t0)
-    noise.stop(hit + 0.55)
+      const routePan = (node, pan) => {
+        if (typeof ctx.createStereoPanner === 'function') {
+          const panner = ctx.createStereoPanner()
+          panner.pan.value = pan
+          node.connect(panner)
+          panner.connect(out)
+        } else {
+          node.connect(out)
+        }
+      }
 
-    // 2. Sub-bass punch at the cut point
-    const sub = ctx.createOscillator()
-    const sg = ctx.createGain()
-    sub.type = 'sine'
-    sub.frequency.setValueAtTime(130, hit)
-    sub.frequency.exponentialRampToValueAtTime(38, hit + 0.22)
-    sg.gain.setValueAtTime(0.0001, hit - 0.005)
-    sg.gain.exponentialRampToValueAtTime(1, hit + 0.008)
-    sg.gain.exponentialRampToValueAtTime(0.0001, hit + 0.6)
-    sub.connect(sg)
-    sg.connect(out)
-    sub.start(hit - 0.005)
-    sub.stop(hit + 0.65)
+      // 1. Stereo Wide Pre-Impact Whoosh with tight 25ms breath gap before impact
+      const breath = Math.max(t0 + 0.05, hit - 0.025)
+      ;[-0.55, 0.55].forEach((pan, idx) => {
+        const noise = ctx.createBufferSource()
+        noise.buffer = createNoiseBuffer(ctx, rise + 0.15)
+        const bp = ctx.createBiquadFilter()
+        bp.type = 'bandpass'
+        bp.Q.value = 1.6
+        bp.frequency.setValueAtTime(idx === 0 ? 220 : 280, t0)
+        bp.frequency.exponentialRampToValueAtTime(idx === 0 ? 5200 : 6200, breath)
+        const wg = ctx.createGain()
+        wg.gain.setValueAtTime(0.0001, t0)
+        wg.gain.exponentialRampToValueAtTime(0.45, breath - 0.01)
+        wg.gain.exponentialRampToValueAtTime(0.0001, hit)
+        noise.connect(bp)
+        bp.connect(wg)
+        routePan(wg, pan)
+        noise.start(t0)
+        noise.stop(hit + 0.05)
+      })
 
-    // 3. Impact transient (short noise burst)
-    const click = ctx.createBufferSource()
-    click.buffer = createNoiseBuffer(ctx, 0.3)
-    const hp = ctx.createBiquadFilter()
-    hp.type = 'highpass'
-    hp.frequency.value = 1800
-    const cg = ctx.createGain()
-    cg.gain.setValueAtTime(0.5, hit)
-    cg.gain.exponentialRampToValueAtTime(0.0001, hit + 0.14)
-    click.connect(hp)
-    hp.connect(cg)
-    cg.connect(out)
-    click.start(hit)
-    click.stop(hit + 0.2)
+      // 2a. Sub-bass impact drop (115Hz -> 34Hz)
+      const sub = ctx.createOscillator()
+      const sg = ctx.createGain()
+      sub.type = 'sine'
+      sub.frequency.setValueAtTime(115, hit)
+      sub.frequency.exponentialRampToValueAtTime(34, hit + 0.18)
+      sg.gain.setValueAtTime(0.0001, hit - 0.004)
+      sg.gain.exponentialRampToValueAtTime(0.95, hit + 0.008)
+      sg.gain.exponentialRampToValueAtTime(0.0001, hit + 0.45)
+      sub.connect(sg)
+      sg.connect(out)
+      sub.start(hit - 0.004)
+      sub.stop(hit + 0.5)
 
-    // 4. Harmonic broadcast chime (staggered partials, glassy decay)
-    chimes.forEach((freq, i) => {
-      const start = hit + 0.02 + i * 0.045
-      const osc = ctx.createOscillator()
-      const g = ctx.createGain()
-      osc.type = i % 2 === 0 ? 'sine' : 'triangle'
-      osc.frequency.setValueAtTime(freq, start)
-      g.gain.setValueAtTime(0.0001, start)
-      g.gain.exponentialRampToValueAtTime(0.22 / (1 + i * 0.5), start + 0.008)
-      g.gain.exponentialRampToValueAtTime(0.0001, start + 0.9 - i * 0.1)
-      osc.connect(g)
-      g.connect(out)
-      osc.start(start)
-      osc.stop(start + 1)
-    })
+      // 2b. Mid-body punch (triangle 340Hz -> 88Hz over 65ms)
+      const mid = ctx.createOscillator()
+      const mg = ctx.createGain()
+      mid.type = 'triangle'
+      mid.frequency.setValueAtTime(340, hit)
+      mid.frequency.exponentialRampToValueAtTime(88, hit + 0.065)
+      mg.gain.setValueAtTime(0.0001, hit)
+      mg.gain.exponentialRampToValueAtTime(0.55, hit + 0.005)
+      mg.gain.exponentialRampToValueAtTime(0.0001, hit + 0.12)
+      mid.connect(mg)
+      mg.connect(out)
+      mid.start(hit)
+      mid.stop(hit + 0.14)
+
+      // 2c. Crisp 2.4kHz transient snap
+      const snap = ctx.createBufferSource()
+      snap.buffer = createNoiseBuffer(ctx, 0.12)
+      const snapBp = ctx.createBiquadFilter()
+      snapBp.type = 'bandpass'
+      snapBp.Q.value = 1.8
+      snapBp.frequency.value = 2400
+      const cg = ctx.createGain()
+      cg.gain.setValueAtTime(0.55, hit)
+      cg.gain.exponentialRampToValueAtTime(0.0001, hit + 0.09)
+      snap.connect(snapBp)
+      snapBp.connect(cg)
+      cg.connect(out)
+      snap.start(hit)
+      snap.stop(hit + 0.11)
+
+      // 3. Warm Detuned Broadcast Chord Stab (sawtooth + triangle, sweeping lowpass)
+      const chordBus = ctx.createGain()
+      const lp = ctx.createBiquadFilter()
+      lp.type = 'lowpass'
+      lp.Q.value = 0.85
+      lp.frequency.setValueAtTime(3200, hit)
+      lp.frequency.exponentialRampToValueAtTime(850, hit + 0.55)
+      chordBus.connect(lp)
+      lp.connect(out)
+
+      chord.forEach((freq, i) => {
+        ;[-5, 5].forEach((cents, detuneIdx) => {
+          const osc = ctx.createOscillator()
+          const g = ctx.createGain()
+          osc.type = detuneIdx === 0 ? 'sawtooth' : 'triangle'
+          osc.frequency.setValueAtTime(freq, hit)
+          osc.detune.setValueAtTime(cents, hit)
+          const peak = (0.14 / (1 + i * 0.25))
+          g.gain.setValueAtTime(0.0001, hit)
+          g.gain.exponentialRampToValueAtTime(peak, hit + 0.014)
+          g.gain.exponentialRampToValueAtTime(0.0001, hit + 0.62)
+          osc.connect(g)
+          g.connect(chordBus)
+          osc.start(hit)
+          osc.stop(hit + 0.66)
+        })
+      })
+
+      // 4. Smooth downward air-tail whoosh
+      const tail = ctx.createBufferSource()
+      tail.buffer = createNoiseBuffer(ctx, 0.45)
+      const tailLp = ctx.createBiquadFilter()
+      tailLp.type = 'lowpass'
+      tailLp.frequency.setValueAtTime(2800, hit + 0.08)
+      tailLp.frequency.exponentialRampToValueAtTime(320, hit + 0.45)
+      const tg = ctx.createGain()
+      tg.gain.setValueAtTime(0.0001, hit + 0.08)
+      tg.gain.exponentialRampToValueAtTime(0.22, hit + 0.14)
+      tg.gain.exponentialRampToValueAtTime(0.0001, hit + 0.45)
+      tail.connect(tailLp)
+      tailLp.connect(tg)
+      tg.connect(out)
+      tail.start(hit + 0.08)
+      tail.stop(hit + 0.48)
     }
     if (ctx.state === 'running') {
       schedule()

@@ -15,9 +15,10 @@
     const { cacheMiddleware, invalidateCache } = require('./server/utils/cache');
     require('dotenv').config();
     const { pool, isPostgres, createPgSessionStore } = require('./server/db');
-    const { useSupabaseStorage, isRemoteUrl, saveUploadedImage, deleteStoredFile } = require('./server/storage');
+    const { useSupabaseStorage, isRemoteUrl, saveUploadedImage, deleteStoredFile, isUploadedLogoUrl } = require('./server/storage');
     const { attachRealtimeBridge, isSupabaseRealtimeEnabled, publishRealtimeEvent, flushRealtimeEvents, supabaseUrl } = require('./server/realtime');
     const { DEFAULT_OPENING, openingConfigFrom, parseOpeningConfig, applyOpeningVisibility } = require('./server/utils/openingConfig');
+    const { getImportedTeam, fillMissingTeams } = require('./server/utils/climberTeams');
     // const { SerialPort } = require('serialport'); // Uncomment ketika hardware ready
 
     const IS_VERCEL = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
@@ -1404,7 +1405,7 @@
             const [competitions] = await pool.execute(
                 `SELECT id, name, status, total_boulders, location, 
                         COALESCE(DATE_FORMAT(event_date, '%Y-%m-%d'), NULL) as event_date, 
-                        round, created_at, updated_at 
+                        round, logo_url, created_at, updated_at 
                  FROM competitions ORDER BY created_at DESC`
             );
             res.json(competitions);
@@ -1422,7 +1423,7 @@
             const [competitions] = await pool.execute(
                 `SELECT id, name, status, total_boulders, location, 
                         COALESCE(DATE_FORMAT(event_date, '%Y-%m-%d'), NULL) as event_date, 
-                        round, created_at, updated_at 
+                        round, logo_url, created_at, updated_at 
                  FROM competitions WHERE status = ? ORDER BY created_at DESC LIMIT 1`, 
                 ['active']
             );
@@ -1446,7 +1447,7 @@
             const [competitions] = await pool.execute(
                 `SELECT id, name, status, total_boulders, location, 
                         COALESCE(DATE_FORMAT(event_date, '%Y-%m-%d'), NULL) as event_date, 
-                        round, created_at, updated_at 
+                        round, logo_url, created_at, updated_at 
                  FROM competitions WHERE id = ?`, 
                 [req.params.id]
             );
@@ -1463,7 +1464,10 @@
     // Create competition (Admin only)
     app.post('/api/competitions', requireAuth, async (req, res) => {
         try {
-            const { name, total_boulders, status, location, event_date, round } = req.body;
+            const { name, total_boulders, status, location, event_date, round, logo_url = null } = req.body;
+            if (logo_url !== null && !isUploadedLogoUrl(logo_url)) {
+                return res.status(400).json({ error: 'Logo event harus berupa unggahan PNG atau JPEG.' });
+            }
             
             if (!name) {
                 return res.status(400).json({ error: 'Competition name is required' });
@@ -1480,15 +1484,15 @@
             }
 
             const [result] = await pool.execute(
-                'INSERT INTO competitions (name, total_boulders, status, location, event_date, round) VALUES (?, ?, ?, ?, ?, ?)',
-                [name, total_boulders || 4, status || 'active', location || null, normalizedEventDate, round || 'qualification']
+                'INSERT INTO competitions (name, total_boulders, status, location, event_date, round, logo_url) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                [name, total_boulders || 4, status || 'active', location || null, normalizedEventDate, round || 'qualification', logo_url]
             );
 
             // Format event_date as YYYY-MM-DD string to avoid timezone issues
             const [competitions] = await pool.execute(
                 `SELECT id, name, status, total_boulders, location, 
                         COALESCE(DATE_FORMAT(event_date, '%Y-%m-%d'), NULL) as event_date, 
-                        round, created_at, updated_at 
+                        round, logo_url, created_at, updated_at 
                  FROM competitions WHERE id = ?`, 
                 [result.insertId]
             );
@@ -1515,7 +1519,10 @@
     // Update competition (Admin only)
     app.put('/api/competitions/:id', requireAuth, async (req, res) => {
         try {
-            const { name, status, total_boulders, location, event_date, round } = req.body;
+            const { name, status, total_boulders, location, event_date, round, logo_url } = req.body;
+            if (logo_url != null && !isUploadedLogoUrl(logo_url)) {
+                return res.status(400).json({ error: 'Logo event harus berupa unggahan PNG atau JPEG.' });
+            }
 
             // Normalize event_date to prevent timezone issues - extract only YYYY-MM-DD part
             let normalizedEventDate = null;
@@ -1527,9 +1534,10 @@
                 }
             }
 
+            const logoChange = logo_url === undefined ? [] : [logo_url];
             const [result] = await pool.execute(
-                'UPDATE competitions SET name = ?, status = ?, total_boulders = ?, location = ?, event_date = ?, round = ? WHERE id = ?',
-                [name, status, total_boulders, location || null, normalizedEventDate, round || 'qualification', req.params.id]
+                `UPDATE competitions SET name = ?, status = ?, total_boulders = ?, location = ?, event_date = ?, round = ?${logoChange.length ? ', logo_url = ?' : ''} WHERE id = ?`,
+                [name, status, total_boulders, location || null, normalizedEventDate, round || 'qualification', ...logoChange, req.params.id]
             );
 
             if (result.affectedRows === 0) {
@@ -1544,7 +1552,7 @@
             const [competitions] = await pool.execute(
                 `SELECT id, name, status, total_boulders, location, 
                         COALESCE(DATE_FORMAT(event_date, '%Y-%m-%d'), NULL) as event_date, 
-                        round, created_at, updated_at 
+                        round, logo_url, created_at, updated_at 
                  FROM competitions WHERE id = ?`, 
                 [req.params.id]
             );
@@ -1652,7 +1660,10 @@
 
     function copyCompetitionClimbers(defaultTargetType) {
         return async (req, res) => {
-            const { sourceId, sourceType, type } = req.body || {};
+            if (req.body?.teamsOnly !== undefined && typeof req.body.teamsOnly !== 'boolean') {
+                return res.status(400).json({ error: 'teamsOnly must be a boolean' });
+            }
+            const { sourceId, sourceType, teamsOnly } = req.body || {};
             const targetId = parseEntryCompetitionId(req.params.id);
             const fromId = parseEntryCompetitionId(sourceId);
             if (!targetId || !fromId || (sourceType !== 'boulder' && sourceType !== 'speed')) {
@@ -1664,6 +1675,7 @@
             const target = climberCopyTables[targetType];
             let inserted = 0;
             let skipped = 0;
+            let updated = 0;
 
             try {
                 const [[sourceCompetition], [targetCompetition]] = await Promise.all([
@@ -1678,6 +1690,10 @@
                     `SELECT name, bib_number, team FROM ${source.climbers} WHERE ${source.competitionKey} = ? ORDER BY bib_number ASC`,
                     [fromId]
                 );
+                if (teamsOnly === true) {
+                    updated = await withTransaction(pool, connection => fillMissingTeams(connection, target, targetId, climbers));
+                    return res.json({ success: true, updated });
+                }
                 for (const climber of climbers) {
                     try {
                         await pool.execute(
@@ -1696,7 +1712,7 @@
                 logError(error, 'Copy competition climbers', { targetId, sourceId: fromId });
                 res.status(500).json({ error: 'Failed to copy competition climbers', inserted, skipped });
             } finally {
-                if (inserted && targetType === 'boulder') {
+                if ((inserted || updated) && targetType === 'boulder') {
                     invalidateCache(`cache:competitions:${targetId}:climbers`);
                 }
             }
@@ -1811,7 +1827,7 @@
                 // Normalize column names
                 const name = row.name || row.nama || row['athlete name'] || row['nama atlet'] || '';
                 const bibNumber = row.bib_number || row.bib || row['bib number'] || row.nomor || row['nomor bib'] || '';
-                const team = row.team || row.tim || row['team name'] || row['nama tim'] || row.kontingen || row.sekolah || row.school || row['tim / sekolah'] || '';
+                const team = getImportedTeam(row);
 
                 if (!name || !bibNumber) {
                     errors.push(`Row ${rowNum}: Missing required fields (name: ${name ? 'OK' : 'MISSING'}, bib_number: ${bibNumber ? 'OK' : 'MISSING'})`);
@@ -2659,14 +2675,15 @@
                 // Create final competition
                 const finalName = `${qualificationComp.name} - Final`;
                 const [finalResult] = await connection.execute(
-                    'INSERT INTO competitions (name, status, total_boulders, location, event_date, round) VALUES (?, ?, ?, ?, ?, ?)',
+                    'INSERT INTO competitions (name, status, total_boulders, location, event_date, round, logo_url) VALUES (?, ?, ?, ?, ?, ?, ?)',
                     [
                         finalName,
                         'active',
                         qualificationComp.total_boulders || 4,
                         qualificationComp.location || null,
                         qualificationComp.event_date || null,
-                        'final'
+                        'final',
+                        qualificationComp.logo_url
                     ]
                 );
                 
@@ -2674,13 +2691,10 @@
                 
                 // Copy qualified climbers to final competition
                 for (const climber of qualifiedClimbers) {
-                    // Get original climber data
-                    const originalClimber = climbers.find(c => c.id === climber.id);
-                    if (!originalClimber) continue;
-                    
+                    // The ranked entry retains the original participant identity and team.
                     await connection.execute(
                         'INSERT INTO climbers (competition_id, name, bib_number, team) VALUES (?, ?, ?, ?)',
-                        [finalCompetitionId, originalClimber.name, originalClimber.bib_number, originalClimber.team || '']
+                        [finalCompetitionId, climber.name, climber.bib_number, climber.team]
                     );
                 }
                 
@@ -2688,7 +2702,7 @@
                 const [finalComps] = await connection.execute(
                     `SELECT id, name, status, total_boulders, location, 
                             COALESCE(DATE_FORMAT(event_date, '%Y-%m-%d'), NULL) as event_date, 
-                            round, created_at, updated_at 
+                            round, logo_url, created_at, updated_at 
                      FROM competitions WHERE id = ?`,
                     [finalCompetitionId]
                 );
@@ -2994,7 +3008,10 @@
     // Create speed competition (Admin only)
     app.post('/api/speed-competitions', requireAuth, async (req, res) => {
         try {
-            const { name, status, location, event_date } = req.body;
+            const { name, status, location, event_date, logo_url = null } = req.body;
+            if (logo_url !== null && !isUploadedLogoUrl(logo_url)) {
+                return res.status(400).json({ error: 'Logo event harus berupa unggahan PNG atau JPEG.' });
+            }
             
             console.log('[API] Creating speed competition:', { name, status, location, event_date });
             
@@ -3016,24 +3033,19 @@
                 }
             }
 
-            // Build INSERT query - check if columns exist by trying to insert with optional fields
-            // First try with location and event_date if they're provided
             let result;
             try {
-                // Try to insert with location and event_date first
-                const insertQuery = 'INSERT INTO speed_competitions (name, status, location, event_date) VALUES (?, ?, ?, ?)';
-                const insertValues = [name, competitionStatus, location || null, normalizedEventDate];
-                [result] = await pool.execute(insertQuery, insertValues);
-            } catch (insertError) {
-                // If columns don't exist, fall back to basic insert
-                if (insertError.code === 'ER_BAD_FIELD_ERROR') {
-                    console.log('[API] location/event_date columns not found, using basic insert');
-                    const insertQuery = 'INSERT INTO speed_competitions (name, status) VALUES (?, ?)';
-                    const insertValues = [name, competitionStatus];
-                    [result] = await pool.execute(insertQuery, insertValues);
-                } else {
-                    throw insertError;
-                }
+                [result] = await pool.execute(
+                    'INSERT INTO speed_competitions (name, status, location, event_date, logo_url) VALUES (?, ?, ?, ?, ?)',
+                    [name, competitionStatus, location || null, normalizedEventDate, logo_url]
+                );
+            } catch (error) {
+                if (error.code !== 'ER_BAD_FIELD_ERROR') throw error;
+                // Older MySQL schemas do not have Speed location/date columns.
+                [result] = await pool.execute(
+                    'INSERT INTO speed_competitions (name, status, logo_url) VALUES (?, ?, ?)',
+                    [name, competitionStatus, logo_url]
+                );
             }
 
             const [competitions] = await pool.execute('SELECT * FROM speed_competitions WHERE id = ?', [result.insertId]);
@@ -3071,7 +3083,10 @@
     // Update speed competition (Admin only)
     app.put('/api/speed-competitions/:id', requireAuth, async (req, res) => {
         try {
-            const { name, status, location, event_date } = req.body;
+            const { name, status, location, event_date, logo_url } = req.body;
+            if (logo_url != null && !isUploadedLogoUrl(logo_url)) {
+                return res.status(400).json({ error: 'Logo event harus berupa unggahan PNG atau JPEG.' });
+            }
 
             // Normalize event_date to prevent timezone issues - extract only YYYY-MM-DD part
             let normalizedEventDate = null;
@@ -3102,6 +3117,10 @@
             if (event_date !== undefined) {
                 updateFields.push('event_date = ?');
                 updateValues.push(normalizedEventDate);
+            }
+            if (logo_url !== undefined) {
+                updateFields.push('logo_url = ?');
+                updateValues.push(logo_url);
             }
 
             if (updateFields.length === 0) {
@@ -3371,7 +3390,7 @@
                 // Normalize column names
                 const name = row.name || row.nama || row['athlete name'] || row['nama atlet'] || '';
                 const bibNumber = row.bib_number || row.bib || row['bib number'] || row.nomor || row['nomor bib'] || '';
-                const team = row.team || row.tim || row['team name'] || row['nama tim'] || row.kontingen || row.sekolah || row.school || row['tim / sekolah'] || '';
+                const team = getImportedTeam(row);
 
                 if (!name || !bibNumber) {
                     errors.push(`Row ${rowNum}: Missing required fields (name: ${name ? 'OK' : 'MISSING'}, bib_number: ${bibNumber ? 'OK' : 'MISSING'})`);

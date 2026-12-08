@@ -1,7 +1,8 @@
-import React from 'react';
-import { CircleStop, LoaderCircle, Radio, Video, Volume2 } from 'lucide-react';
+import React from 'react'
+import { CircleStop, LoaderCircle, Radio, Video, Volume2 } from 'lucide-react'
 
-const FOCUS_RING = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2538EB]';
+const FOCUS_RING =
+  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-300'
 
 export function StudioRightSidebar({
   obsConnected = false,
@@ -18,67 +19,192 @@ export function StudioRightSidebar({
   replayBufferActive = false,
   replayPending = false,
   onSaveReplayClip,
-  obsFeedback = '',
+  obsFeedback = ''
 }) {
-  const online = obsConnected && !outputUnknown;
-  const state = obsConnecting ? 'Menghubungkan OBS' : !obsConnected ? 'OBS terputus' : outputUnknown ? 'Status output belum diketahui' : 'OBS terhubung';
-  const streamBusy = streamPending;
-  const recordBusy = recordPending;
+  const online = obsConnected && !outputUnknown
+  const state = obsConnecting
+    ? 'Menghubungkan OBS'
+    : !obsConnected
+    ? 'OBS terputus'
+    : outputUnknown
+    ? 'Status output belum diketahui'
+    : 'OBS terhubung'
+
   return (
-    <aside className="flex flex-col gap-2 self-start rounded-xl border border-slate-200 bg-white p-2.5" aria-label="Status dan kontrol OBS">
+    <aside
+      className="flex flex-col gap-2 self-start rounded-lg border border-[#2A2D34] bg-[#181A1E] p-3 text-zinc-100"
+      aria-label="Status dan kontrol OBS"
+    >
       <div className="space-y-2">
         <header className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span className={`h-2 w-2 shrink-0 rounded-full ${online ? 'bg-emerald-500' : obsConnecting ? 'animate-pulse bg-amber-500' : 'bg-slate-400'}`} aria-hidden="true" />
-            <span className="truncate text-xs font-bold text-slate-800" role="status">{state}</span>
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              className={`size-2 shrink-0 rounded-full ${
+                online ? 'bg-[#16A34A]' : obsConnecting ? 'animate-pulse bg-[#D97706]' : 'bg-zinc-500'
+              }`}
+              aria-hidden="true"
+            />
+            <span className="truncate text-xs font-bold text-zinc-100" role="status">
+              {state}
+            </span>
           </div>
         </header>
 
         <div className="grid grid-cols-2 gap-1.5">
-          <button type="button" onClick={() => { if (streamActive && !window.confirm('Hentikan siaran langsung?')) return; onToggleStream?.(); }} disabled={!online || streamBusy} aria-pressed={streamActive} className={`inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 ${FOCUS_RING} ${streamActive ? 'bg-red-600 hover:bg-red-700' : 'bg-emerald-600 hover:bg-emerald-700'}`}>
-            {streamBusy ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : streamActive ? <CircleStop className="h-4 w-4" aria-hidden="true" /> : <Radio className="h-4 w-4" aria-hidden="true" />}
-            {streamBusy ? 'Menunggu…' : streamActive ? 'Hentikan siaran' : 'Mulai siaran'}
+          <button
+            type="button"
+            onClick={() => {
+              if (streamActive && !window.confirm('Hentikan siaran langsung?')) return
+              onToggleStream?.()
+            }}
+            disabled={!online || streamPending}
+            aria-pressed={streamActive}
+            className={`inline-flex min-h-9 items-center justify-center gap-2 rounded-md px-3 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500 cursor-pointer ${FOCUS_RING} ${
+              streamActive ? 'bg-[#DC2626] hover:bg-red-500' : 'bg-[#16A34A] hover:bg-emerald-500'
+            }`}
+          >
+            {streamPending ? (
+              <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+            ) : streamActive ? (
+              <CircleStop className="size-4" aria-hidden="true" />
+            ) : (
+              <Radio className="size-4" aria-hidden="true" />
+            )}
+            {streamPending ? 'Menunggu…' : streamActive ? 'Hentikan siaran' : 'Mulai siaran'}
           </button>
-          <button type="button" onClick={() => { if (recordActive && !window.confirm('Hentikan rekaman?')) return; onToggleRecord?.(); }} disabled={!online || recordBusy} aria-pressed={recordActive} className={`inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-500 ${FOCUS_RING} ${recordActive ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}>
-            {recordBusy ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Video className="h-4 w-4" aria-hidden="true" />}
-            {recordBusy ? 'Menunggu…' : recordActive ? 'Hentikan rekaman' : 'Mulai rekaman'}
+          <button
+            type="button"
+            onClick={() => {
+              if (recordActive && !window.confirm('Hentikan rekaman?')) return
+              onToggleRecord?.()
+            }}
+            disabled={!online || recordPending}
+            aria-pressed={recordActive}
+            className={`inline-flex min-h-9 items-center justify-center gap-2 rounded-md border px-3 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:border-[#2A2D34] disabled:bg-[#0E0F12] disabled:text-zinc-500 cursor-pointer ${FOCUS_RING} ${
+              recordActive
+                ? 'border-[#DC2626] bg-[#DC2626]/20 text-red-200 hover:bg-[#DC2626]/30'
+                : 'border-[#2F333B] bg-[#0E0F12] text-zinc-200 hover:border-zinc-500'
+            }`}
+          >
+            {recordPending ? (
+              <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Video className="size-4" aria-hidden="true" />
+            )}
+            {recordPending ? 'Menunggu…' : recordActive ? 'Hentikan rekaman' : 'Mulai rekaman'}
           </button>
         </div>
 
-        <button type="button" onClick={onSaveReplayClip} disabled={!online || !replayBufferActive || replayPending || !onSaveReplayClip} className={`flex min-h-9 w-full items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 ${FOCUS_RING}`}>
-          {replayPending && <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+        <button
+          type="button"
+          onClick={onSaveReplayClip}
+          disabled={!online || !replayBufferActive || replayPending || !onSaveReplayClip}
+          className={`flex min-h-9 w-full items-center justify-center gap-2 rounded-md border border-[#2F333B] bg-[#0E0F12] px-3 py-2 text-xs font-semibold text-zinc-200 hover:border-zinc-500 disabled:cursor-not-allowed disabled:border-[#2A2D34] disabled:bg-[#0E0F12] disabled:text-zinc-500 cursor-pointer ${FOCUS_RING}`}
+        >
+          {replayPending && <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />}
           {replayPending ? 'Menyimpan klip…' : 'Simpan klip replay'}
         </button>
       </div>
-      {(obsActionError || obsFeedback) && <p className={`text-xs ${obsActionError ? 'text-red-700' : 'text-slate-600'}`} role={obsActionError ? 'alert' : 'status'}>{obsActionError || obsFeedback}</p>}
-      {!online && <p className="text-[11px] leading-snug text-slate-500">Kontrol output aktif setelah OBS terhubung.</p>}
-      {obsAudio && <StudioObsAudio compact inputs={obsAudio.inputs} changeInput={obsAudio.changeInput} error={obsAudio.error} connected={obsConnected} />}
+      {(obsActionError || obsFeedback) && (
+        <p className={`text-xs ${obsActionError ? 'text-red-300' : 'text-emerald-300'}`} role={obsActionError ? 'alert' : 'status'}>
+          {obsActionError || obsFeedback}
+        </p>
+      )}
+      {!online && (
+        <p className="text-[11px] leading-snug text-zinc-400">Kontrol output aktif setelah OBS terhubung.</p>
+      )}
+      {obsAudio && (
+        <StudioObsAudio compact inputs={obsAudio.inputs} changeInput={obsAudio.changeInput} error={obsAudio.error} connected={obsConnected} />
+      )}
     </aside>
-  );
+  )
 }
 
 export function StudioObsAudio({ inputs = [], changeInput, error = '', connected = false, compact = false }) {
   return (
-    <section className={compact ? 'space-y-2 border-t border-slate-200 pt-2' : 'space-y-3 rounded-2xl border border-slate-200 bg-white p-4'} aria-label="Audio OBS">
-      <h2 className="flex items-center gap-2 text-xs font-bold text-slate-900"><Volume2 className="h-4 w-4" aria-hidden="true" />Audio OBS</h2>
-      {error && <p className="text-xs text-red-700" role="alert">{error}</p>}
-      {!connected ? <p className="text-xs text-slate-500">Hubungkan OBS untuk mengatur audio.</p> : inputs.length === 0 ? <p className="text-xs text-slate-500">Tidak ada input audio yang tersedia.</p> : (
-        <ul className="space-y-3">
-          {inputs.map((input) => <li key={input.name} className="space-y-2">
-            <div className="flex items-center justify-between gap-3">
-              <span className="min-w-0 truncate text-xs font-semibold text-slate-700">{input.name}</span>
-              <button type="button" onClick={() => changeInput?.(input.name, !input.muted)} disabled={!connected} aria-pressed={input.muted} className={`rounded-lg border px-2 py-1 text-[11px] font-semibold disabled:opacity-50 ${FOCUS_RING}`}>{input.muted ? 'Aktifkan' : 'Bisukan'}</button>
-            </div>
-            <label className="flex items-center gap-2 text-[11px] text-slate-500">
-              <span className="sr-only">Volume {input.name}</span>
-              <input type="range" min="0" max="2" step="0.01" value={input.volume} disabled={!connected} onChange={(event) => changeInput?.(input.name, Number(event.target.value))} className={`min-w-0 flex-1 accent-[#2538EB] ${FOCUS_RING}`} />
-              <span className="w-12 text-right font-mono">{Math.round(input.volume * 100)}%</span>
-            </label>
-          </li>)}
+    <section
+      className={
+        compact
+          ? 'space-y-2 border-t border-[#2A2D34] pt-2.5'
+          : 'space-y-3 rounded-lg border border-[#2A2D34] bg-[#181A1E] p-4 text-zinc-100'
+      }
+      aria-label="Audio OBS"
+    >
+      <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-zinc-200">
+        <Volume2 className="size-4 text-zinc-300" aria-hidden="true" />
+        Mixer Audio OBS
+      </h2>
+      {error && (
+        <p className="text-xs text-red-300" role="alert">
+          {error}
+        </p>
+      )}
+      {!connected ? (
+        <p className="text-xs text-zinc-400">Hubungkan OBS WebSocket untuk mengatur volume sumber audio OBS.</p>
+      ) : inputs.length === 0 ? (
+        <p className="text-xs text-zinc-400">Tidak ada input audio OBS yang terdeteksi.</p>
+      ) : (
+        <ul className="space-y-2.5">
+          {inputs.map((input) => {
+            const meterPct = input.muted || input.meterDb == null ? 0 : Math.max(0, Math.min(100, ((input.meterDb + 60) / 60) * 100))
+            const meterColor = input.meterDb != null && input.meterDb >= -3
+              ? 'bg-[#DC2626]'
+              : input.meterDb != null && input.meterDb >= -12
+              ? 'bg-[#D97706]'
+              : 'bg-[#16A34A]'
+            const meterLabel = input.muted ? 'MUTE' : input.meterDb == null ? '-∞ dB' : `${input.meterDb.toFixed(1)} dB`
+            return (
+              <li key={input.name} className="space-y-1.5 rounded-md border border-[#2A2D34] bg-[#0E0F12] p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 truncate text-xs font-semibold text-zinc-100">{input.name}</span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {input.clipping && !input.muted && (
+                      <span className="rounded-sm bg-[#DC2626] px-1 py-0.5 font-mono text-[9px] font-black text-white">
+                        CLIP
+                      </span>
+                    )}
+                    <span className="font-mono text-[10px] tabular-nums text-zinc-400">{meterLabel}</span>
+                    <button
+                      type="button"
+                      onClick={() => changeInput?.(input.name, !input.muted)}
+                      disabled={!connected}
+                      aria-pressed={input.muted}
+                      className={`rounded border px-2 py-0.5 text-[11px] font-bold transition-colors disabled:opacity-50 cursor-pointer ${FOCUS_RING} ${
+                        input.muted
+                          ? 'border-[#DC2626] bg-[#DC2626]/20 text-red-200'
+                          : 'border-[#2F333B] bg-[#181A1E] text-zinc-200 hover:border-zinc-500'
+                      }`}
+                    >
+                      {input.muted ? 'Dibisukan' : 'Bisukan'}
+                    </button>
+                  </div>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-sm bg-[#1F2228]" aria-hidden="true">
+                  <div className={`h-full transition-[width] duration-75 ${meterColor}`} style={{ width: `${meterPct}%` }} />
+                </div>
+                <label className="flex items-center gap-2 text-[11px] text-zinc-400">
+                  <span className="sr-only">Volume {input.name}</span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.01"
+                    value={input.volume}
+                    disabled={!connected}
+                    onChange={(event) => changeInput?.(input.name, Number(event.target.value))}
+                    className={`min-w-0 flex-1 accent-zinc-200 ${FOCUS_RING}`}
+                  />
+                  <span className="w-11 text-right font-mono tabular-nums text-zinc-200">
+                    {Math.round(input.volume * 100)}%
+                  </span>
+                </label>
+              </li>
+            )
+          })}
         </ul>
       )}
     </section>
-  );
+  )
 }
 
-export default StudioRightSidebar;
+export default StudioRightSidebar

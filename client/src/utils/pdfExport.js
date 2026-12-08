@@ -1,6 +1,5 @@
-import jsPDF from 'jspdf'
-// Import jspdf-autotable as a function (required for Vite/modern bundlers)
-import autoTable from 'jspdf-autotable'
+import { jsPDF } from 'jspdf'
+import { autoTable } from 'jspdf-autotable'
 import * as XLSX from 'xlsx'
 
 /**
@@ -9,19 +8,20 @@ import * as XLSX from 'xlsx'
  * @param {Object} competition - Competition object
  * @param {String} round - Round name (e.g., "Qualification", "Final")
  */
-export function generateStartListPDF(climbers, competition, round = 'Qualification') {
+export async function generateStartListPDF(climbers, competition, round = 'Qualification') {
   const doc = new jsPDF()
+  await addCompetitionLogos(doc, competition, 14)
   
   // Title
   doc.setFontSize(18)
-  doc.text(competition.name || 'Competition', 14, 20)
+  doc.text(competition.name || 'Competition', 14, 40)
   
   doc.setFontSize(14)
-  doc.text(`Start List - ${round}`, 14, 30)
+  doc.text(`Start List - ${round}`, 14, 50)
   
   // Date
   doc.setFontSize(10)
-  doc.text(`Generated: ${new Date().toLocaleString('id-ID')}`, 14, 40)
+  doc.text(`Generated: ${new Date().toLocaleString('id-ID')}`, 14, 60)
   
   // Table data
   const tableData = [...climbers]
@@ -37,7 +37,7 @@ export function generateStartListPDF(climbers, competition, round = 'Qualificati
   
   // Generate table
   autoTable(doc, {
-    startY: 50,
+    startY: 70,
     head: [['No', 'Bib', 'Name', 'Team']],
     body: tableData,
     theme: 'striped',
@@ -73,19 +73,20 @@ export function generateStartListPDF(climbers, competition, round = 'Qualificati
  * @param {Object} competition - Competition object
  * @param {String} round - Round name (e.g., "Qualification", "Final")
  */
-export function generateResultListPDF(leaderboard, competition, round = 'Qualification') {
+export async function generateResultListPDF(leaderboard, competition, round = 'Qualification') {
   const doc = new jsPDF()
+  await addCompetitionLogos(doc, competition, 14)
   
   // Title
   doc.setFontSize(18)
-  doc.text(competition.name || 'Competition', 14, 20)
+  doc.text(competition.name || 'Competition', 14, 40)
   
   doc.setFontSize(14)
-  doc.text(`Result List - ${round}`, 14, 30)
+  doc.text(`Result List - ${round}`, 14, 50)
   
   // Date
   doc.setFontSize(10)
-  doc.text(`Generated: ${new Date().toLocaleString('id-ID')}`, 14, 40)
+  doc.text(`Generated: ${new Date().toLocaleString('id-ID')}`, 14, 60)
   
   // Determine table columns based on competition type
   const isSpeed = competition.type === 'speed' || competition.type === 'speed_climbing'
@@ -143,7 +144,7 @@ export function generateResultListPDF(leaderboard, competition, round = 'Qualifi
   
   // Generate table
   autoTable(doc, {
-    startY: 50,
+    startY: 70,
     head: [headers],
     body: tableData,
     theme: 'striped',
@@ -173,23 +174,27 @@ export function generateResultListPDF(leaderboard, competition, round = 'Qualifi
   doc.save(filename)
 }
 
-/**
- * Helper function to load image as base64
- */
-async function loadImageAsBase64(imagePath) {
+async function addLogo(doc, url, y, alignRight = false) {
+  if (!url) return
   try {
-    const response = await fetch(imagePath)
-    const blob = await response.blob()
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onloadend = () => resolve(reader.result)
-      reader.onerror = reject
-      reader.readAsDataURL(blob)
-    })
+    const response = await fetch(url)
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    const image = new Uint8Array(await response.arrayBuffer())
+    const { width, height, fileType } = doc.getImageProperties(image)
+    const scale = Math.min(20 / width, 16 / height)
+    const imageWidth = width * scale
+    const x = alignRight ? doc.internal.pageSize.getWidth() - 15 - imageWidth : 15
+    doc.addImage(image, fileType, x, y, imageWidth, height * scale, undefined, 'FAST')
   } catch (error) {
-    console.error('Error loading image:', error)
-    return null
+    console.error('Error adding logo to PDF:', error)
   }
+}
+
+async function addCompetitionLogos(doc, competition, y) {
+  await Promise.all([
+    addLogo(doc, '/logo.jpeg', y),
+    addLogo(doc, competition.logo_url, y, true)
+  ])
 }
 
 /**
@@ -201,11 +206,6 @@ async function loadImageAsBase64(imagePath) {
  * @param {Object} options - Additional options: { eventName, location, date, categoryName, cutoffRank }
  */
 export async function generateOfficialResultPDF(leaderboard, competition, round = 'Qualification', categoryType = 'Boulder', options = {}) {
-  // Load logos first (left and right)
-  const logoBase64 = await loadImageAsBase64('/logo.jpeg')
-  const logoRightBase64 = await loadImageAsBase64('/header_surat_kanan.png')
-  
-  // Create jsPDF instance - same way as other functions that work
   const doc = new jsPDF()
   const pageWidth = doc.internal.pageSize.getWidth()
   const pageHeight = doc.internal.pageSize.getHeight()
@@ -279,113 +279,10 @@ export async function generateOfficialResultPDF(leaderboard, competition, round 
     }
   }
   
-  // Header section - Start from higher position to accommodate logos
-  let currentY = 30 // Start lower to avoid logo cutoff at top and give space for both logos
-  
-  // Helper function to get image dimensions
-  const getImageDimensions = (base64) => {
-    return new Promise((resolve) => {
-      const img = new Image()
-      img.onload = () => {
-        resolve({ width: img.width, height: img.height })
-      }
-      img.onerror = () => {
-        // Fallback to square if can't load
-        resolve({ width: 1, height: 1 })
-      }
-      img.src = base64
-    })
-  }
-  
-  // Helper function to add image with proper aspect ratio
-  const addImageWithAspectRatio = async (base64, x, y, maxWidth, maxHeight, format = 'JPEG') => {
-    if (!base64) return false
-    
-    try {
-      const imgDims = await getImageDimensions(base64)
-      const aspectRatio = imgDims.width / imgDims.height
-      
-      // Calculate dimensions maintaining aspect ratio
-      let imgWidth = maxWidth
-      let imgHeight = maxHeight
-      
-      // Maintain aspect ratio - fit within max bounds
-      if (maxWidth / maxHeight > aspectRatio) {
-        // Height is the limiting factor
-        imgHeight = maxHeight
-        imgWidth = imgHeight * aspectRatio
-      } else {
-        // Width is the limiting factor
-        imgWidth = maxWidth
-        imgHeight = imgWidth / aspectRatio
-      }
-      
-      // Add image to PDF - maintain aspect ratio, don't stretch
-      doc.addImage(base64, format, x, y, imgWidth, imgHeight, undefined, 'FAST')
-      return true
-    } catch (error) {
-      console.error('Error adding image to PDF:', error)
-      return false
-    }
-  }
-  
-  // Logo (left) - FPTI logo
-  const logoMaxWidth = 20
-  const logoMaxHeight = 16
-  const logoX = 15
-  const logoY = currentY - 2 // Position logo lower (more to the bottom)
-  
-  if (logoBase64) {
-    const logoAdded = await addImageWithAspectRatio(logoBase64, logoX, logoY, logoMaxWidth, logoMaxHeight, 'JPEG')
-    if (!logoAdded) {
-      // Fallback: Draw placeholder if image add fails
-      doc.setDrawColor(200, 200, 200)
-      doc.setFillColor(255, 255, 255)
-      doc.rect(logoX, logoY, logoMaxWidth, logoMaxHeight, 'FD')
-      doc.setFontSize(7)
-      doc.setFont(undefined, 'normal')
-      doc.setTextColor(150, 150, 150)
-      doc.text('LOGO', logoX + logoMaxWidth / 2, logoY + logoMaxHeight / 2, { align: 'center', baseline: 'middle' })
-    }
-  } else {
-    // Fallback: Draw placeholder if logo fails to load
-    doc.setDrawColor(200, 200, 200)
-    doc.setFillColor(255, 255, 255)
-    doc.rect(logoX, logoY, logoMaxWidth, logoMaxHeight, 'FD')
-    doc.setFontSize(7)
-    doc.setFont(undefined, 'normal')
-    doc.setTextColor(150, 150, 150)
-    doc.text('LOGO', logoX + logoMaxWidth / 2, logoY + logoMaxHeight / 2, { align: 'center', baseline: 'middle' })
-  }
-  
-  // Logo (right) - header_surat_kanan.png
-  const logoRightMaxWidth = 20
-  const logoRightMaxHeight = 16
-  const logoRightX = pageWidth - 15 - logoRightMaxWidth // Position from right edge
-  const logoRightY = currentY - 2 // Same Y position as left logo (aligned with left logo)
-  
-  if (logoRightBase64) {
-    const logoRightAdded = await addImageWithAspectRatio(logoRightBase64, logoRightX, logoRightY, logoRightMaxWidth, logoRightMaxHeight, 'PNG')
-    if (!logoRightAdded) {
-      // Fallback: Draw placeholder if image add fails
-      doc.setDrawColor(200, 200, 200)
-      doc.setFillColor(255, 255, 255)
-      doc.rect(logoRightX, logoRightY, logoRightMaxWidth, logoRightMaxHeight, 'FD')
-      doc.setFontSize(7)
-      doc.setFont(undefined, 'normal')
-      doc.setTextColor(150, 150, 150)
-      doc.text('LOGO', logoRightX + logoRightMaxWidth / 2, logoRightY + logoRightMaxHeight / 2, { align: 'center', baseline: 'middle' })
-    }
-  } else {
-    // Fallback: Draw placeholder if logo fails to load
-    doc.setDrawColor(200, 200, 200)
-    doc.setFillColor(255, 255, 255)
-    doc.rect(logoRightX, logoRightY, logoRightMaxWidth, logoRightMaxHeight, 'FD')
-    doc.setFontSize(7)
-    doc.setFont(undefined, 'normal')
-    doc.setTextColor(150, 150, 150)
-    doc.text('LOGO', logoRightX + logoRightMaxWidth / 2, logoRightY + logoRightMaxHeight / 2, { align: 'center', baseline: 'middle' })
-  }
+  // Keep the FPTI header and place the competition's logo on the right.
+  let currentY = 30
+  await addCompetitionLogos(doc, competition, currentY - 2)
+
   
   // Center header - positioned between the two logos
   doc.setFontSize(10)
@@ -868,7 +765,7 @@ export async function generateOfficialResultPDF(leaderboard, competition, round 
   doc.text(namePlaceholder, signatureX + (pageWidth - 10 - signatureX) / 2 - nameWidth / 2, footerY + 7, { align: 'center' })
   
   // Save PDF
-  const filename = `Official_Result_${competition.name || 'competition'}_${round}_${categoryType}.pdf`.replace(/[^a-z0-9]/gi, '_')
+  const filename = `Official_Result_${competition.name || 'competition'}_${round}_${categoryType}`.replace(/[^a-z0-9]/gi, '_') + '.pdf'
   doc.save(filename)
 }
 

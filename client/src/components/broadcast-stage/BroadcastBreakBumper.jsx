@@ -2,12 +2,27 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import gsap from 'gsap'
 import { DUR, EASE, GSAP_EASE } from '../../lib/broadcastMotion'
-import { TripleSlashAccent } from './BroadcastSvgsAndChrome'
 import { BroadcastSponsorGlass } from './BroadcastSponsorSuite'
 
 const BUMPER_THEMES = {
-  dark: { canvas: 'radial-gradient(ellipse at 72% 32%, #12369E, #061338 54%, #030A20)', text: '#F8FAFF', rule: '#93C5FD', accent: '#7DD3FC' },
-  light: { canvas: 'radial-gradient(ellipse at 63% 30%, #FFFFFF, #ECF3FF 56%, #CFDDF5)', text: '#0A2472', rule: '#2555AB', accent: '#1D4ED8' }
+  dark: {
+    surface: '#08173B',
+    panel: '#090D16',
+    ink: '#FFFFFF',
+    muted: '#94A3B8',
+    accent: '#DC1C2E',
+    paper: '#F4F5F7',
+    rule: 'rgba(255, 255, 255, 0.16)'
+  },
+  light: {
+    surface: '#F2F4F7',
+    panel: '#FFFFFF',
+    ink: '#08173B',
+    muted: '#475569',
+    accent: '#DC1C2E',
+    paper: '#08173B',
+    rule: 'rgba(8, 23, 59, 0.16)'
+  }
 }
 
 function formatClock(seconds) {
@@ -15,8 +30,8 @@ function formatClock(seconds) {
   return `${minutes}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-function CountdownRing({ endTime, accent }) {
-  const stroke = useRef(null)
+function CountdownBlock({ endTime, theme }) {
+  const barRef = useRef(null)
   const [seconds, setSeconds] = useState(() => Math.max(0, Math.ceil((endTime - Date.now()) / 1000)))
 
   useLayoutEffect(() => {
@@ -26,7 +41,9 @@ function CountdownRing({ endTime, accent }) {
     const draw = () => {
       const remaining = Math.max(0, endTime - Date.now())
       const fraction = initialRemaining === 0 ? 0 : Math.min(1, remaining / initialRemaining)
-      stroke.current.setAttribute('stroke-dashoffset', String(1 - fraction))
+      if (barRef.current) {
+        barRef.current.style.transform = `scaleX(${fraction})`
+      }
 
       const nextSecond = Math.ceil(remaining / 1000)
       if (nextSecond !== lastSecond) {
@@ -41,37 +58,35 @@ function CountdownRing({ endTime, accent }) {
   }, [endTime])
 
   return (
-    <div data-countdown-beat className="relative mx-auto grid aspect-square w-[clamp(185px,27cqh,292px)] place-items-center">
-      <svg aria-hidden="true" viewBox="0 0 160 160" className="absolute inset-0 h-full w-full" fill="none">
-        <circle cx="80" cy="80" r="78" stroke="currentColor" opacity=".26" strokeWidth="1.5" strokeDasharray="1 4" />
-        <circle cx="80" cy="80" r="69" stroke="currentColor" opacity=".18" strokeWidth="4.5" />
-        <circle ref={stroke} cx="80" cy="80" r="69" pathLength="1" stroke={accent} strokeWidth="4.5"
-          strokeDasharray="1 1" strokeDashoffset="1" strokeLinecap="round" transform="rotate(-90 80 80)" />
-        <circle cx="80" cy="80" r="61" stroke="currentColor" opacity=".18" />
-      </svg>
-      <div className="relative text-center">
-        <div className="text-sm font-black uppercase tracking-[0.16em]">MULAI DALAM</div>
-        <div role="timer" className="bc-data mt-1 text-[clamp(36px,8cqh,82px)] font-black leading-none tabular-nums">{formatClock(seconds)}</div>
+    <div
+      data-countdown-beat
+      className="inline-flex flex-col min-w-[320px] border"
+      style={{ backgroundColor: theme.panel, borderColor: theme.rule }}
+    >
+      <div className="flex items-center justify-between gap-6 px-6 py-4">
+        <div className="flex flex-col items-start">
+          <span className="bc-data text-[11px] font-bold uppercase tracking-[0.22em]" style={{ color: theme.accent }}>
+            STANDBY COUNTDOWN
+          </span>
+          <span className="bc-data text-sm font-bold uppercase tracking-[0.16em] mt-1" style={{ color: theme.muted }}>
+            MULAI DALAM
+          </span>
+        </div>
+        <div
+          role="timer"
+          className="bc-data text-[64px] font-bold leading-none tabular-nums"
+          style={{ color: theme.ink }}
+        >
+          {formatClock(seconds)}
+        </div>
       </div>
-    </div>
-  )
-}
-
-function BumperArena({ theme }) {
-  return (
-    <div data-bumper-arena aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden" style={{ background: theme.canvas }}>
-      <div data-bumper-grid className="absolute -inset-[5%] opacity-[0.12]" style={{
-        backgroundImage: `linear-gradient(${theme.rule} 1px, transparent 1px), linear-gradient(90deg, ${theme.rule} 1px, transparent 1px)`,
-        backgroundSize: '84px 66px',
-        maskImage: 'linear-gradient(145deg, transparent, black 66%)',
-        willChange: 'transform'
-      }} />
-      <svg viewBox="0 0 960 540" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 h-full w-full" fill="none" stroke={theme.rule}>
-        <path data-bumper-vector pathLength="1" opacity=".26" strokeWidth="1.5"
-          d="M0 483 135 387 216 423 332 340 433 417 517 364 591 423 729 265 851 412 912 376 960 395M650 355 705 346 729 265 759 377 785 333 851 412" />
-        <path data-bumper-vector pathLength="1" opacity=".28" strokeWidth="1"
-          d="M48 117h166l95-86m573 492H708l-25-27M123 211v-36m-18 18h36m699-21v-36m-18 18h36M30 71h900M30 474h900" />
-      </svg>
+      <div className="h-1.5 w-full overflow-hidden" style={{ backgroundColor: theme.rule }}>
+        <div
+          ref={barRef}
+          className="h-full w-full origin-left"
+          style={{ backgroundColor: theme.accent, transform: 'scaleX(1)' }}
+        />
+      </div>
     </div>
   )
 }
@@ -91,52 +106,107 @@ export function BroadcastBreakBumper({ bumper, sponsors = [], branding }) {
     const context = gsap.context(() => {
       const select = gsap.utils.selector(root)
       const timeline = gsap.timeline({ defaults: { ease: GSAP_EASE.out } })
-        .fromTo(select('[data-bumper-arena]'), { opacity: 0 }, { opacity: 1, duration: 0.52 }, 0)
-        .fromTo(select('[data-bumper-vector]'), { strokeDasharray: '1 1', strokeDashoffset: 1 }, {
-          strokeDashoffset: 0, duration: 0.78, stagger: 0.1
-        }, 0)
-        .fromTo(select('[data-event-beat]'), { opacity: 0, y: -16 }, { opacity: 1, y: 0, duration: 0.31, stagger: 0.04 }, 0.18)
-        .fromTo(select('[data-copy-beat]'), { opacity: 0, y: 22 }, { opacity: 1, y: 0, duration: 0.45, stagger: 0.06 }, 0.32)
+        .fromTo(select('[data-bumper-blade]'), { xPercent: 18, opacity: 0 }, { xPercent: 0, opacity: 1, duration: 0.48, stagger: 0.06 }, 0)
+        .fromTo(select('[data-event-beat]'), { opacity: 0, y: -12 }, { opacity: 1, y: 0, duration: 0.3, stagger: 0.04 }, 0.12)
+        .fromTo(select('[data-title-line]'), { yPercent: 110 }, { yPercent: 0, duration: 0.54 }, 0.2)
+        .fromTo(select('[data-copy-beat]'), { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.38, stagger: 0.06 }, 0.3)
 
       const countdown = select('[data-countdown-beat]')
       if (countdown.length) {
-        timeline.fromTo(countdown, { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.45 }, 0.45)
+        timeline.fromTo(countdown, { clipPath: 'inset(0 100% 0 0)', opacity: 0.6 }, { clipPath: 'inset(0 0% 0 0)', opacity: 1, duration: 0.42 }, 0.38)
       }
       const sponsorBeats = select('[data-sponsor-beat], [data-sponsor-bar]')
       if (sponsorBeats.length) {
-        timeline.fromTo(sponsorBeats, { opacity: 0, y: 14 }, {
-          opacity: 1, y: 0, duration: 0.38, stagger: { amount: 0.14 }
-        }, 0.65)
+        timeline.fromTo(sponsorBeats, { opacity: 0, y: 12 }, {
+          opacity: 1, y: 0, duration: 0.34, stagger: { amount: 0.12 }
+        }, 0.5)
       }
-      gsap.to(select('[data-bumper-grid]'), { x: 30, y: 18, duration: 9, repeat: -1, yoyo: true, ease: 'sine.inOut' })
     }, root)
     return () => context.revert()
   }, [themeKey])
 
   return (
-    <motion.div ref={root} exit={{ opacity: 0 }} transition={{ duration: DUR.plate, ease: EASE.out }}
-      className="fixed inset-0 z-30 isolate overflow-hidden px-[96px] py-[54px]" style={{ color: theme.text }}>
-      <BumperArena theme={theme} />
-      <div className="relative z-10 mx-auto flex h-full max-w-[1460px] flex-col justify-center gap-5 text-center">
-        <header className="flex flex-wrap items-center justify-center gap-3">
+    <motion.div
+      ref={root}
+      exit={{ opacity: 0 }}
+      transition={{ duration: DUR.plate, ease: EASE.out }}
+      className="fixed inset-0 z-30 isolate overflow-hidden px-[96px] py-[64px] flex flex-col justify-between"
+      style={{ backgroundColor: theme.surface, color: theme.ink }}
+    >
+      {/* Architectural right-edge diagonal blade accent */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-y-0 right-0 w-[16%] overflow-hidden">
+        <div
+          data-bumper-blade
+          className="absolute inset-0"
+          style={{ backgroundColor: theme.accent, clipPath: 'polygon(64% 0, 100% 0, 100% 100%, 34% 100%)' }}
+        />
+        <div
+          data-bumper-blade
+          className="absolute inset-0"
+          style={{ backgroundColor: theme.paper, clipPath: 'polygon(72% 0, 100% 0, 100% 100%, 42% 100%)' }}
+        />
+        <div
+          data-bumper-blade
+          className="absolute inset-0"
+          style={{ backgroundColor: '#090D16', clipPath: 'polygon(76% 0, 100% 0, 100% 100%, 46% 100%)' }}
+        />
+      </div>
+
+      {/* Header row */}
+      <header className="relative z-10 flex flex-wrap items-center gap-4 max-w-[82%]">
+        <div className="flex items-center gap-2">
           {logos.map((logo, index) => (
-            <span data-event-beat key={`${logo}-${index}`} className="h-12 w-12 shrink-0 rounded-lg border border-[#0A2472]/15 bg-white p-1.5 shadow-lg">
+            <span
+              data-event-beat
+              key={`${logo}-${index}`}
+              className="size-12 shrink-0 bg-white p-1.5 border border-black/10 flex items-center justify-center"
+            >
               <img src={logo} alt={`Logo acara ${index + 1}`} className="h-full w-full object-contain" />
             </span>
           ))}
-          <span data-event-beat className="inline-flex items-center gap-3 rounded-full bg-[#0A2472] px-4 py-2 text-sm font-black uppercase tracking-[0.13em] text-white">
-            <TripleSlashAccent color="#7DD3FC" className="h-4 shrink-0" size="sm" />
-            {branding?.kicker || 'Sirkuit'} {branding?.eventTitle || 'Panjat Tebing'} {branding?.eventSubtitle || 'Solo Raya 2026'}
-          </span>
-        </header>
-        <div className="py-2">
-          <h1 data-copy-beat className="bc-display break-words text-[clamp(36px,5.4cqw,104px)] font-black italic uppercase leading-[0.98] tracking-[-0.04em]">
-            {bumper?.title || 'SEGERA DIMULAI'}
-          </h1>
-          {bumper?.subtitle && <p data-copy-beat className="mt-2 text-[clamp(16px,1.65cqw,30px)] font-bold">{bumper.subtitle}</p>}
         </div>
-        {hasCountdown && <CountdownRing endTime={endTime} accent={theme.accent} />}
-        {active.length > 0 && <div data-sponsor-bar className="pt-2"><BroadcastSponsorGlass sponsors={active} /></div>}
+        <div data-event-beat className="h-8 w-px" style={{ backgroundColor: theme.rule }} aria-hidden="true" />
+        <div data-event-beat className="flex items-center gap-2.5 bc-data text-xs font-bold uppercase tracking-[0.2em]">
+          <span className="size-2 bg-[#DC1C2E]" aria-hidden="true" />
+          <span>
+            {branding?.kicker || 'SIRKUIT'} · {branding?.eventTitle || 'PANJAT TEBING'} · {branding?.eventSubtitle || 'SOLO RAYA 2026'}
+          </span>
+        </div>
+      </header>
+
+      {/* Main focal block */}
+      <div className="relative z-10 max-w-[78%] space-y-6 my-auto">
+        <div className="space-y-3">
+          <div className="overflow-hidden">
+            <h1
+              data-title-line
+              className="bc-display break-words text-[clamp(44px,5.2cqw,96px)] font-black italic uppercase leading-[0.94] tracking-[-0.04em]"
+            >
+              {bumper?.title || 'SEGERA DIMULAI'}
+            </h1>
+          </div>
+          <div className="h-1 w-20 bg-[#DC1C2E]" aria-hidden="true" />
+          {bumper?.subtitle && (
+            <p data-copy-beat className="bc-data text-[clamp(16px,1.4cqw,24px)] font-bold uppercase tracking-[0.14em]" style={{ color: theme.muted }}>
+              {bumper.subtitle}
+            </p>
+          )}
+        </div>
+
+        {hasCountdown && <CountdownBlock endTime={endTime} theme={theme} />}
+      </div>
+
+      {/* Bottom partner strip */}
+      <div className="relative z-10 max-w-[82%]">
+        {active.length > 0 ? (
+          <div data-sponsor-bar>
+            <BroadcastSponsorGlass sponsors={active} dark={themeKey === 'dark'} />
+          </div>
+        ) : (
+          <div className="border-t pt-3 bc-data text-xs font-semibold uppercase tracking-[0.2em]" style={{ borderColor: theme.rule, color: theme.muted }}>
+            {branding?.channelName || 'FPTI KARANGANYAR · OFFICIAL BROADCAST'}
+          </div>
+        )}
       </div>
     </motion.div>
   )

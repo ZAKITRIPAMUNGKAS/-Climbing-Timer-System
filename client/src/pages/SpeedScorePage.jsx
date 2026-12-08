@@ -106,13 +106,18 @@ function SpeedScorePage() {
     }
   }
 
-  const handleExportStartList = () => {
+  const handleExportStartList = async () => {
     if (climbers.length === 0) {
       alert('Tidak ada atlet yang tersedia untuk Start List')
       return
     }
     const round = activeTab === 'qualification' ? 'Qualification' : 'Finals'
-    generateStartListPDF(climbers, { ...competition, type: 'speed' }, round)
+    try {
+      await generateStartListPDF(climbers, competition, round)
+    } catch (error) {
+      console.error('Error generating PDF:', error)
+      alert('Error saat generate PDF. Silakan coba lagi.')
+    }
   }
 
   const handleExportResultList = async () => {

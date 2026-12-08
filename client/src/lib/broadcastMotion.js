@@ -41,10 +41,10 @@ export const STINGER_SPEEDS = {
 }
 
 export const SPEED_MULTIPLIERS = {
-  fast: 0.78,
+  fast: 0.82,
   normal: 1,
-  cinematic: 1.46,
-  dramatic: 1.46
+  cinematic: 1.32,
+  dramatic: 1.32
 }
 
 export function normalizeStingerSpeed(speed) {
@@ -54,33 +54,37 @@ export function normalizeStingerSpeed(speed) {
 }
 
 export const STINGER_STYLES = {
-  'diagonal-wipe': { label: 'Diagonal Optical Wipe', category: 'blade' },
-  'vertical-shutter': { label: 'Vertical Aero Shutter', category: 'shutter' },
-  'shutter-split': { label: 'Vertical Aero Shutter', category: 'shutter' },
-  'center-split': { label: 'Center Split Aperture', category: 'split' },
-  'fade': { label: 'Optical Dissolve Matte', category: 'fade' },
-  'peak-reveal': { label: 'Summit Geometric Reveal', category: 'peak' },
-  'kinetic-slam': { label: 'Kinetic Impact Slam', category: 'slam' },
-  'replay-wipe': { label: 'Broadcast Replay Sting', category: 'replay' }
+  'diagonal-wipe': { label: 'Diagonal Wipe · Editorial', category: 'blade' },
+  'vertical-shutter': { label: 'Vertical Shutter · 6 Kolom', category: 'shutter' },
+  'shutter-split': { label: 'Vertical Shutter · 6 Kolom', category: 'shutter' },
+  'center-split': { label: 'Center Split · Monolit', category: 'split' },
+  'fade': { label: 'Fade · Matte Dissolve', category: 'fade' },
+  'peak-reveal': { label: 'Peak Reveal · Tebing', category: 'peak' },
+  'kinetic-slam': { label: 'Kinetic Slam · Drop', category: 'slam' },
+  'replay-wipe': { label: 'Replay Wipe', category: 'replay' }
 }
 
+const STANDARD_PRESETS = {
+  fast: { coverMs: 280, cutMs: 430, revealMs: 600, totalMs: 960 },
+  normal: { coverMs: 340, cutMs: 540, revealMs: 760, totalMs: 1200 },
+  cinematic: { coverMs: 440, cutMs: 700, revealMs: 980, totalMs: 1560 }
+}
+
+const REPLAY_BASE = { coverMs: 280, cutMs: 450, revealMs: 640, totalMs: 1020 }
+
 /**
- * Returns frame-aligned timings (at 60Hz) guaranteeing >= 2 opaque frames around layout swap `cutMs`.
+ * Returns frame-aligned timings (at 60Hz) guaranteeing >= 3 opaque frames around layout swap `cutMs`.
  */
 export function resolveStingerTiming(style = 'diagonal-wipe', speed = 'normal') {
   const normSpeed = normalizeStingerSpeed(speed)
   const isReplay = style === 'replay-wipe'
-  const base = {
-    replay: { coverMs: 420, cutMs: 650, revealMs: 900, totalMs: 1400 },
-    fast: { coverMs: 360, cutMs: 550, revealMs: 750, totalMs: 1180 },
-    standard: { coverMs: 420, cutMs: 650, revealMs: 900, totalMs: 1400 }
-  }[isReplay ? 'replay' : normSpeed === 'fast' ? 'fast' : 'standard']
-  const mult = SPEED_MULTIPLIERS[normSpeed] || 1
+  const raw = isReplay ? REPLAY_BASE : STANDARD_PRESETS[normSpeed] || STANDARD_PRESETS.normal
+  const mult = isReplay ? (SPEED_MULTIPLIERS[normSpeed] || 1) : 1
   const roundFrame = (ms) => Math.max(17, Math.round((ms * mult) / 16.6667) * 16.6667)
-  const coverMs = Math.round(roundFrame(base.coverMs))
-  const cutMs = Math.max(coverMs + 50, Math.round(roundFrame(base.cutMs)))
-  const revealMs = Math.max(cutMs + 100, Math.round(roundFrame(base.revealMs)))
-  const totalMs = Math.max(revealMs + 250, Math.round(roundFrame(base.totalMs)))
+  const coverMs = Math.round(roundFrame(raw.coverMs))
+  const cutMs = Math.max(coverMs + 50, Math.round(roundFrame(raw.cutMs)))
+  const revealMs = Math.max(cutMs + 80, Math.round(roundFrame(raw.revealMs)))
+  const totalMs = Math.max(revealMs + 220, Math.round(roundFrame(raw.totalMs)))
   return { normSpeed, coverMs, cutMs, revealMs, totalMs }
 }
 

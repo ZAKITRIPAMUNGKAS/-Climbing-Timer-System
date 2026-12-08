@@ -177,7 +177,7 @@ function DashboardLayout({ children }) {
     <InsideDashboardLayoutContext.Provider value={true}>
       <div
         className={`min-h-screen ${
-          isBroadcastRoute ? 'bg-[#070B14] text-slate-100' : 'admin-shell bg-[#F1F5F9] text-slate-900'
+          isBroadcastRoute ? 'bg-[#111214] text-zinc-100' : 'admin-shell bg-[#F1F5F9] text-slate-900'
         }`}
       >
         {/* Sidebar */}

@@ -1,133 +1,173 @@
-import React, { useId, useState } from 'react';
-import { Clock, Folder, Layers, Play, Plus, Trash2 } from 'lucide-react';
+import React, { useId, useState } from 'react'
+import { Clock, Eye, Folder, Layers, Play, Plus, SkipForward, Trash2 } from 'lucide-react'
 
 const FOCUS_RING =
-  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2538EB]';
+  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-300'
 
 const SCENE_OPTIONS = [
   { value: '', label: '— Tanpa scene —' },
-  { value: 'intro', label: 'Intro / Opening' },
-  { value: 'live', label: 'Live Climbing' },
-  { value: 'scoreboard', label: 'Scoreboard' },
+  { value: 'intro', label: 'Opening / Intro' },
+  { value: 'live', label: 'Fokus 1 Atlet' },
+  { value: 'scoreboard', label: 'Klasemen' },
   { value: 'replay', label: 'Replay' },
-  { value: 'break', label: 'Break / Bumper' },
-  { value: 'podium', label: 'Podium' },
-];
+  { value: 'break', label: 'Jeda / Bumper' },
+  { value: 'podium', label: 'Podium Juara' }
+]
 
 const INPUT =
-  'w-full rounded-xl border border-slate-200/80 bg-[#F4F6FA] px-3 py-2 text-xs font-medium text-slate-900 placeholder:text-slate-400 transition-colors focus:bg-white focus:border-[#2538EB] focus:outline-none';
+  'w-full rounded-md border border-[#2C303A] bg-[#0C0D10] px-3 py-2 text-xs font-medium text-zinc-100 placeholder:text-zinc-500 transition-colors focus:border-zinc-400 focus:outline-none'
 
 function normalizeDuration(raw) {
-  const v = String(raw || '').trim();
-  if (!v) return '--:--';
+  const v = String(raw || '').trim()
+  if (!v) return '--:--'
   if (/^\d+$/.test(v)) {
-    const total = Number(v);
-    return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+    const total = Number(v)
+    return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
   }
-  return v;
+  return v
 }
 
 function CueBadge({ kind }) {
-  return kind === 'now' ? (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-white px-1.5 py-0.5 text-[10px] font-black tracking-wider text-red-600">
-      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-red-500 motion-safe:animate-pulse" />
-      NOW
-    </span>
-  ) : (
-    <span className="inline-flex shrink-0 items-center rounded-md border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-black tracking-wider text-emerald-700">
+  if (kind === 'now') {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1 rounded bg-[#DC2626] px-1.5 py-0.5 text-[10px] font-black tracking-wider text-white">
+        <span aria-hidden="true" className="size-1.5 rounded-full bg-white motion-safe:animate-pulse" />
+        NOW
+      </span>
+    )
+  }
+  if (kind === 'pvw') {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1 rounded border border-[#16A34A] bg-[#16A34A]/20 px-1.5 py-0.5 text-[10px] font-black tracking-wider text-emerald-300">
+        <Eye size={10} aria-hidden="true" />
+        PVW
+      </span>
+    )
+  }
+  return (
+    <span className="inline-flex shrink-0 items-center rounded border border-zinc-600 bg-zinc-800 px-1.5 py-0.5 text-[10px] font-black tracking-wider text-zinc-200">
       NEXT
     </span>
-  );
+  )
 }
 
-export function StudioPlaylistPanel({ items = [], activeItemId, nextItemId, onSelectCue, onAddCue, onRemoveCue }) {
-  const formId = useId();
-  const [formOpen, setFormOpen] = useState(false);
-  const [title, setTitle] = useState('');
-  const [duration, setDuration] = useState('');
-  const [sceneId, setSceneId] = useState('');
+export function StudioPlaylistPanel({
+  items = [],
+  activeItemId = null,
+  stagedItemId = null,
+  nextItemId = null,
+  execMode = 'direct',
+  onSelectCue,
+  onGoNext,
+  onAddCue,
+  onRemoveCue
+}) {
+  const formId = useId()
+  const [formOpen, setFormOpen] = useState(false)
+  const [title, setTitle] = useState('')
+  const [duration, setDuration] = useState('')
+  const [sceneId, setSceneId] = useState('')
 
   const resetForm = () => {
-    setTitle('');
-    setDuration('');
-    setSceneId('');
-  };
+    setTitle('')
+    setDuration('')
+    setSceneId('')
+  }
 
   const handleSubmit = (e) => {
-    e.preventDefault();
-    const t = title.trim();
-    if (!t) return;
-    onAddCue?.({ title: t, duration: normalizeDuration(duration), sceneId: sceneId || undefined });
-    resetForm();
-    setFormOpen(false);
-  };
+    e.preventDefault()
+    const t = title.trim()
+    if (!t) return
+    onAddCue?.({ title: t, duration: normalizeDuration(duration), sceneId: sceneId || undefined })
+    resetForm()
+    setFormOpen(false)
+  }
 
-  const list = Array.isArray(items) ? items : [];
-  // NEXT: pakai nextItemId bila dikirim parent, jika tidak = cue setelah NOW (atau cue pertama).
-  const activeIndex = list.findIndex((item) => item.id === activeItemId);
+  const list = Array.isArray(items) ? items : []
+  const activeIndex = list.findIndex((item) => item.id === activeItemId)
   const resolvedNextId =
-    nextItemId !== undefined && nextItemId !== null ? nextItemId : list[activeIndex + 1]?.id ?? null;
+    nextItemId !== undefined && nextItemId !== null ? nextItemId : list[activeIndex + 1]?.id ?? null
+  const nextItem = list.find((item) => item.id === resolvedNextId) || null
 
   return (
     <section
-      className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_8px_28px_rgba(15,23,42,0.05)] flex flex-col justify-between gap-3 h-full"
+      className="flex h-full flex-col justify-between gap-3 rounded-lg border border-[#262932] bg-[#16181D] p-4 text-zinc-100"
       aria-labelledby={`${formId}-title`}
     >
       <div className="flex min-h-0 flex-1 flex-col gap-3">
-        <header className="flex items-center justify-between">
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#22252D] pb-3">
           <div className="flex items-center gap-2.5">
-            <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-xl bg-[#2538EB]/10 text-[#2538EB]">
-              <Layers className="h-4 w-4" />
+            <span aria-hidden="true" className="grid size-8 place-items-center rounded-md border border-[#2C303A] bg-[#0C0D10] text-zinc-200">
+              <Layers className="size-4" />
             </span>
             <div>
-              <h3 id={`${formId}-title`} className="text-sm font-bold text-slate-900">
-                Playlist / Rundown
+              <h3 id={`${formId}-title`} className="text-sm font-bold text-white">
+                Rundown / Urutan Acara
               </h3>
-              <p className="text-[11px] text-slate-500">Klik cue untuk langsung menjalankannya</p>
+              <p className="text-xs text-zinc-400">
+                {execMode === 'direct'
+                  ? 'Klik cue untuk langsung menayangkannya ke Program'
+                  : 'Klik cue untuk menyiapkan ke Preview (lalu tekan Take)'}
+              </p>
             </div>
           </div>
-          <span className="rounded-full border border-slate-200 bg-[#F4F6FA] px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-slate-600">
-            {list.length} item
-          </span>
+
+          <div className="flex items-center gap-2">
+            <span className="rounded border border-[#2C303A] bg-[#0C0D10] px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-zinc-300">
+              {list.length} item
+            </span>
+            {nextItem && (
+              <button
+                type="button"
+                onClick={() => (onGoNext ? onGoNext(nextItem) : onSelectCue?.(nextItem))}
+                className={`inline-flex min-h-8 items-center gap-1.5 rounded-md border border-[#343946] bg-[#1F222A] px-3 text-xs font-semibold text-zinc-100 hover:border-[#4A5162] hover:bg-[#272B35] cursor-pointer ${FOCUS_RING}`}
+              >
+                <SkipForward size={13} aria-hidden="true" />
+                Jalankan Berikutnya
+              </button>
+            )}
+          </div>
         </header>
 
         {list.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-300 bg-[#F8FAFC] px-3 py-6 text-center text-xs text-slate-500">
+          <p className="rounded-md border border-dashed border-[#2F333B] bg-[#0E0F12] px-3 py-6 text-center text-xs text-zinc-400">
             Belum ada cue. Tambahkan item untuk menyusun rundown.
           </p>
         ) : (
           <ul className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5" aria-label="Daftar cue">
             {list.map((item) => {
-              const active = item.id === activeItemId;
-              const isNext = !active && item.id === resolvedNextId;
+              const active = item.id === activeItemId
+              const isStaged = !active && item.id === stagedItemId
+              const isNext = !active && !isStaged && item.id === resolvedNextId
               return (
                 <li key={item.id} className="group relative">
                   <button
                     type="button"
                     onClick={() => onSelectCue?.(item)}
                     aria-current={active ? 'true' : undefined}
-                    aria-label={`${item.title}${active ? ' — sedang berjalan (NOW)' : isNext ? ' — berikutnya (NEXT)' : ''}`}
-                    className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs transition-colors ${FOCUS_RING} ${
+                    aria-label={`${item.title}${active ? ' — sedang tayang (NOW)' : isStaged ? ' — di Preview (PVW)' : isNext ? ' — berikutnya (NEXT)' : ''}`}
+                    className={`flex w-full items-center gap-2.5 rounded-md border px-3 py-2.5 text-left text-xs transition-colors cursor-pointer ${FOCUS_RING} ${
                       item.isCustom ? 'pr-9' : ''
                     } ${
                       active
-                        ? 'bg-[#2538EB] border border-[#2538EB] text-white shadow-[0_6px_16px_rgba(37,56,235,0.25)]'
+                        ? 'border-[#DC2626] bg-[#DC2626]/15 text-white'
+                        : isStaged
+                        ? 'border-[#16A34A] bg-[#16A34A]/15 text-emerald-100'
                         : isNext
-                        ? 'bg-emerald-50/60 hover:bg-white border border-emerald-300 text-slate-900'
-                        : 'bg-[#F8FAFC] hover:bg-white hover:border-slate-300 border border-slate-200/80 text-slate-800'
+                        ? 'border-zinc-500 bg-zinc-800/70 text-zinc-100 hover:bg-zinc-800'
+                        : 'border-[#2A2D34] bg-[#0E0F12] text-zinc-200 hover:border-zinc-600'
                     }`}
                   >
                     {active ? (
-                      <Play className="h-3.5 w-3.5 shrink-0 fill-current text-white" aria-hidden="true" />
+                      <Play className="size-3.5 shrink-0 fill-current text-red-400" aria-hidden="true" />
                     ) : (
-                      <Folder className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                      <Folder className="size-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
                     )}
                     {active && <CueBadge kind="now" />}
+                    {isStaged && <CueBadge kind="pvw" />}
                     {isNext && <CueBadge kind="next" />}
                     <span className="min-w-0 flex-1 truncate font-semibold">{item.title}</span>
-                    <span
-                      className={`shrink-0 font-mono tabular-nums ${active ? 'text-blue-100' : 'text-slate-500'} text-[11px]`}
-                    >
+                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-zinc-400">
                       {item.duration || '--:--'}
                     </span>
                   </button>
@@ -136,13 +176,13 @@ export function StudioPlaylistPanel({ items = [], activeItemId, nextItemId, onSe
                       type="button"
                       onClick={() => onRemoveCue?.(item.id)}
                       aria-label={`Hapus cue ${item.title}`}
-                      className={`absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 ${FOCUS_RING}`}
+                      className={`absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1.5 text-zinc-400 transition-colors hover:bg-[#DC2626]/20 hover:text-red-300 cursor-pointer ${FOCUS_RING}`}
                     >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Trash2 className="size-3.5" aria-hidden="true" />
                     </button>
                   )}
                 </li>
-              );
+              )
             })}
           </ul>
         )}
@@ -153,11 +193,11 @@ export function StudioPlaylistPanel({ items = [], activeItemId, nextItemId, onSe
           <form
             id={`${formId}-form`}
             onSubmit={handleSubmit}
-            className="space-y-2.5 rounded-xl border border-slate-200/80 bg-[#F8FAFC] p-3"
-            aria-label="Tambah item playlist"
+            className="space-y-2.5 rounded-md border border-[#2A2D34] bg-[#0E0F12] p-3"
+            aria-label="Tambah item rundown"
           >
             <div>
-              <label htmlFor={`${formId}-t`} className="mb-1 block text-[11px] font-semibold text-slate-600">
+              <label htmlFor={`${formId}-t`} className="mb-1 block text-[11px] font-semibold text-zinc-300">
                 Judul
               </label>
               <input
@@ -173,8 +213,8 @@ export function StudioPlaylistPanel({ items = [], activeItemId, nextItemId, onSe
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label htmlFor={`${formId}-d`} className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-600">
-                  <Clock className="h-3 w-3" aria-hidden="true" />
+                <label htmlFor={`${formId}-d`} className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-zinc-300">
+                  <Clock className="size-3" aria-hidden="true" />
                   Durasi
                 </label>
                 <input
@@ -188,7 +228,7 @@ export function StudioPlaylistPanel({ items = [], activeItemId, nextItemId, onSe
                 />
               </div>
               <div>
-                <label htmlFor={`${formId}-s`} className="mb-1 block text-[11px] font-semibold text-slate-600">
+                <label htmlFor={`${formId}-s`} className="mb-1 block text-[11px] font-semibold text-zinc-300">
                   Scene
                 </label>
                 <select
@@ -209,17 +249,17 @@ export function StudioPlaylistPanel({ items = [], activeItemId, nextItemId, onSe
               <button
                 type="button"
                 onClick={() => {
-                  resetForm();
-                  setFormOpen(false);
+                  resetForm()
+                  setFormOpen(false)
                 }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-900 ${FOCUS_RING}`}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold text-zinc-300 hover:bg-zinc-800 hover:text-white cursor-pointer ${FOCUS_RING}`}
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={!title.trim()}
-                className={`rounded-lg bg-[#2538EB] px-3.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#1D2FC7] disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING}`}
+                className={`rounded-md bg-zinc-100 px-3.5 py-1.5 text-xs font-bold text-zinc-950 transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer ${FOCUS_RING}`}
               >
                 Simpan
               </button>
@@ -232,14 +272,14 @@ export function StudioPlaylistPanel({ items = [], activeItemId, nextItemId, onSe
           onClick={() => setFormOpen((v) => !v)}
           aria-expanded={formOpen}
           aria-controls={formOpen ? `${formId}-form` : undefined}
-          className={`flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-[#F4F6FA] px-3 py-2.5 text-xs font-semibold text-slate-600 transition-colors hover:border-[#2538EB]/50 hover:bg-[#2538EB]/5 hover:text-[#2538EB] ${FOCUS_RING}`}
+          className={`flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-[#2F333B] bg-[#0E0F12] px-3 py-2.5 text-xs font-semibold text-zinc-300 transition-colors hover:border-zinc-500 hover:text-white cursor-pointer ${FOCUS_RING}`}
         >
-          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-          Tambah Item
+          <Plus className="size-3.5" aria-hidden="true" />
+          Tambah Item Rundown
         </button>
       </div>
     </section>
-  );
+  )
 }
 
-export default StudioPlaylistPanel;
+export default StudioPlaylistPanel

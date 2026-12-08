@@ -1,8 +1,25 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+function extractPeakDb(levels) {
+  if (!Array.isArray(levels) || levels.length === 0) return null;
+  let maxMul = 0;
+  for (const ch of levels) {
+    if (Array.isArray(ch)) {
+      for (const val of ch) {
+        if (Number.isFinite(val) && val > maxMul) maxMul = val;
+      }
+    }
+  }
+  if (maxMul <= 0.0001) return null;
+  const db = 20 * Math.log10(maxMul);
+  return Math.max(-60, Math.min(0, Number(db.toFixed(1))));
+}
 
 export function useStudioObsAudio(clientRef, obsConnected) {
   const [inputs, setInputs] = useState([]);
   const [error, setError] = useState('');
+  const meterCacheRef = useRef({});
+  const meterFlushRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -10,6 +27,7 @@ export function useStudioObsAudio(clientRef, obsConnected) {
     if (!obsConnected || !client) {
       setInputs([]);
       setError('');
+      meterCacheRef.current = {};
       return undefined;
     }
 
@@ -25,6 +43,29 @@ export function useStudioObsAudio(clientRef, obsConnected) {
     });
     const offMute = client.on('InputMuteStateChanged', ({ inputName, inputMuted }) => {
       if (active && inputName && typeof inputMuted === 'boolean') updateInput(inputName, { muted: inputMuted });
+    });
+    const offMeters = client.on('InputVolumeMeters', ({ inputs: meterInputs }) => {
+      if (!active || !Array.isArray(meterInputs)) return;
+      for (const item of meterInputs) {
+        if (!item?.inputName) continue;
+        meterCacheRef.current[item.inputName] = extractPeakDb(item.inputLevelsMul);
+      }
+      if (!meterFlushRef.current) {
+        meterFlushRef.current = setTimeout(() => {
+          meterFlushRef.current = null;
+          if (!active) return;
+          const snapshot = meterCacheRef.current;
+          setInputs((current) => current.map((input) => {
+            if (!(input.name in snapshot)) return input;
+            const meterDb = snapshot[input.name];
+            return {
+              ...input,
+              meterDb,
+              clipping: meterDb != null && meterDb >= -1
+            };
+          }));
+        }, 90);
+      }
     });
 
     const load = async () => {
@@ -43,6 +84,8 @@ export function useStudioObsAudio(clientRef, obsConnected) {
               volume: Math.min(1, Math.max(0, volume.inputVolumeMul)),
               volumeDb: Number.isFinite(volume.inputVolumeDb) ? volume.inputVolumeDb : null,
               muted: mute.inputMuted,
+              meterDb: null,
+              clipping: false,
             };
           } catch {
             return null;
@@ -65,6 +108,11 @@ export function useStudioObsAudio(clientRef, obsConnected) {
       active = false;
       offVolume?.();
       offMute?.();
+      offMeters?.();
+      if (meterFlushRef.current) {
+        clearTimeout(meterFlushRef.current);
+        meterFlushRef.current = null;
+      }
     };
   }, [clientRef, obsConnected]);
 

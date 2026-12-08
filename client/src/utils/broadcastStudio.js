@@ -29,9 +29,13 @@ export function getCueScene(id) {
 
 export function getStudioCommand(event) {
   if (event.defaultPrevented || event.repeat || event.isComposing || event.ctrlKey || event.metaKey ||
-      !event.altKey || event.shiftKey || event.target?.isContentEditable ||
+      event.target?.isContentEditable ||
       event.target?.closest?.('input, textarea, select, button, a, summary, [role="button"], [role="switch"], [role="tab"], dialog')) return null
-  return event.code === 'KeyT' ? 'take' : null
+  if (event.altKey && !event.shiftKey && event.code === 'KeyT') return 'take'
+  if (!event.altKey && !event.shiftKey && /^Digit[1-7]$/.test(event.code || '')) {
+    return `scene:${event.code.slice(5)}`
+  }
+  return null
 }
 
 export function getObsOutputStatus(connected, stream, record) {

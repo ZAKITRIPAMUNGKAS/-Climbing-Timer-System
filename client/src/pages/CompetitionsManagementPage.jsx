@@ -10,6 +10,7 @@ function CompetitionsManagementPage() {
   const [speedCompetitions, setSpeedCompetitions] = useState([])
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [showUploadModal, setShowUploadModal] = useState(false)
   const [uploadCompetition, setUploadCompetition] = useState(null)
   const [overlayEvent, setOverlayEvent] = useState(null)
@@ -21,6 +22,7 @@ function CompetitionsManagementPage() {
     type: 'boulder',
     location: '',
     event_date: '',
+    logo_url: null,
     round: 'qualification'
   })
 
@@ -56,6 +58,9 @@ function CompetitionsManagementPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    if (saving) return
+    const logoFile = e.currentTarget.elements.eventLogo.files[0]
+    setSaving(true)
     try {
       const url = formData.type === 'boulder' 
         ? '/api/competitions' 
@@ -76,6 +81,23 @@ function CompetitionsManagementPage() {
           normalizedEventDate = dateStr
         }
       }
+
+      let logoUrl = formData.logo_url
+      if (logoFile) {
+        if (!['image/png', 'image/jpeg'].includes(logoFile.type)) {
+          throw new Error('Pilih file PNG atau JPEG untuk logo event.')
+        }
+        const upload = new FormData()
+        upload.append('image', logoFile)
+        const uploaded = await fetch('/api/upload-image', {
+          method: 'POST',
+          credentials: 'include',
+          body: upload
+        })
+        const data = await uploaded.json()
+        if (!uploaded.ok || !data.url) throw new Error(data.error || 'Gagal mengunggah logo event.')
+        logoUrl = data.url
+      }
       
       let requestBody
       if (formData.type === 'boulder') {
@@ -85,6 +107,7 @@ function CompetitionsManagementPage() {
           status: formData.status,
           location: formData.location || null,
           event_date: normalizedEventDate,
+          logo_url: logoUrl,
           round: formData.round || 'qualification'
         }
       } else {
@@ -93,7 +116,8 @@ function CompetitionsManagementPage() {
           name: formData.name,
           status: formData.status,
           location: formData.location || null,
-          event_date: normalizedEventDate
+          event_date: normalizedEventDate,
+          logo_url: logoUrl
         }
       }
 
@@ -108,7 +132,7 @@ function CompetitionsManagementPage() {
         // Close modal first
         setShowModal(false)
         setEditingCompetition(null)
-        setFormData({ name: '', total_boulders: 4, status: 'active', type: 'boulder', location: '', event_date: '', round: 'qualification' })
+        setFormData({ name: '', total_boulders: 4, status: 'active', type: 'boulder', location: '', event_date: '', logo_url: null, round: 'qualification' })
         
         // Then refresh data with a small delay to ensure backend cache is cleared
         await new Promise(resolve => setTimeout(resolve, 200))
@@ -124,6 +148,8 @@ function CompetitionsManagementPage() {
     } catch (error) {
       console.error('Error saving competition:', error)
       alert(`Failed to save competition: ${error.message || 'Network error'}`)
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -152,6 +178,7 @@ function CompetitionsManagementPage() {
       type: type,
       location: comp.location || '',
       event_date: formattedDate,
+      logo_url: comp.logo_url || null,
       round: comp.round || 'qualification'
     })
     setShowModal(true)
@@ -302,7 +329,7 @@ function CompetitionsManagementPage() {
             type="button"
             onClick={() => {
               setEditingCompetition(null)
-              setFormData({ name: '', total_boulders: 4, status: 'active', type: 'boulder', location: '', event_date: '', round: 'qualification' })
+              setFormData({ name: '', total_boulders: 4, status: 'active', type: 'boulder', location: '', event_date: '', logo_url: null, round: 'qualification' })
               setShowModal(true)
             }}
             className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white rounded-lg shadow-sm transition-all text-sm font-semibold cursor-pointer"
@@ -644,19 +671,48 @@ function CompetitionsManagementPage() {
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
+              <div>
+                <label htmlFor="competition-event-logo" className="block text-sm font-medium text-gray-700 mb-1">
+                  Logo Event untuk PDF
+                </label>
+                <input
+                  id="competition-event-logo"
+                  name="eventLogo"
+                  type="file"
+                  accept=".png,.jpg,.jpeg"
+                  disabled={saving}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                />
+                <p className="mt-1 text-xs text-slate-600">PNG atau JPEG. Tanpa logo event, PDF hanya menampilkan logo FPTI.</p>
+                {formData.logo_url && (
+                  <div className="mt-2 flex items-center gap-3">
+                    <img src={formData.logo_url} alt="Logo event saat ini" className="h-12 w-16 object-contain" />
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => setFormData({ ...formData, logo_url: null })}
+                      className="text-sm text-red-700 underline"
+                    >
+                      Hapus logo
+                    </button>
+                  </div>
+                )}
+              </div>
               <div className="flex items-center gap-3 pt-4">
                 <button
                   type="submit"
+                  disabled={saving}
                   className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
                 >
-                  {editingCompetition ? 'Update' : 'Create'}
+                  {saving ? 'Menyimpan...' : editingCompetition ? 'Update' : 'Create'}
                 </button>
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={() => {
                     setShowModal(false)
                     setEditingCompetition(null)
-                    setFormData({ name: '', total_boulders: 4, status: 'active', type: 'boulder', location: '', event_date: '', round: 'qualification' })
+                    setFormData({ name: '', total_boulders: 4, status: 'active', type: 'boulder', location: '', event_date: '', logo_url: null, round: 'qualification' })
                   }}
                   className="flex-1 px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
                 >

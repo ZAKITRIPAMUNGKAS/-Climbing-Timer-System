@@ -3,6 +3,9 @@ import {
   COBALT,
   COBALT_DEEP,
   COBALT_MID,
+  RIBBON_PALETTE,
+  RIBBON_CLIPS,
+  RibbonSlashes,
   parseTimeToSeconds,
   formatBroadcastSeconds,
   formatReactionTime,
@@ -55,6 +58,9 @@ export {
   COBALT,
   COBALT_DEEP,
   COBALT_MID,
+  RIBBON_PALETTE,
+  RIBBON_CLIPS,
+  RibbonSlashes,
   parseTimeToSeconds,
   formatBroadcastSeconds,
   formatReactionTime,
@@ -169,14 +175,14 @@ export function BroadcastSidebarRail({
 
       {/* On Deck / Rotation Queue Card */}
       <BroadcastPlate as="section" tone="obsidian" wrapClassName="flex-shrink-0" className="p-0 overflow-hidden">
-        <div className="px-3.5 py-2 bg-[#12369E]/90 border-b border-sky-300/25 flex items-center justify-between gap-2">
+        <div className="px-3.5 py-2 bg-[#08173B] border-b border-white/15 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <Users size={15} className="text-sky-300 flex-shrink-0" aria-hidden="true" />
-            <span className="bc-display text-sm font-black italic uppercase tracking-wider text-white truncate">
-              {isBoulder ? 'ON DECK • UP NEXT' : 'HEAT & START ORDER'}
+            <Users size={14} className="text-[#DC1C2E] flex-shrink-0" aria-hidden="true" />
+            <span className="bc-display text-xs font-black italic uppercase tracking-[0.14em] text-white truncate">
+              {isBoulder ? 'ON DECK · UP NEXT' : 'HEAT & START ORDER'}
             </span>
           </div>
-          <TripleSlashAccent color="#38BDF8" className="h-3.5" size="sm" />
+          <span className="h-3 w-1 bg-[#DC1C2E] flex-shrink-0" aria-hidden="true" />
         </div>
 
         <div className="p-2.5 space-y-1.5">
@@ -184,7 +190,7 @@ export function BroadcastSidebarRail({
             Array.from({ length: 3 }, (_, idx) => (
               <div
                 key={`deck-skel-${idx}`}
-                className="flex items-center gap-2.5 px-2.5 py-2 rounded bg-white/5 border border-sky-300/15"
+                className="flex items-center gap-2.5 px-2.5 py-2 bg-white/5 border border-white/10"
               >
                 <span className="skeleton-shimmer-dark h-5 w-8 flex-shrink-0" />
                 <div className="flex-1 space-y-1.5">
@@ -198,9 +204,9 @@ export function BroadcastSidebarRail({
             upcomingClimbers.map((c, idx) => (
               <div
                 key={c.id || idx}
-                className="flex items-center gap-2.5 px-2.5 py-2 rounded bg-white/5 border border-sky-300/15"
+                className="flex items-center gap-2.5 px-2.5 py-2 bg-white/[0.04] border border-white/10"
               >
-                <span className="bc-data px-2 py-0.5 rounded bg-sky-400/20 border border-sky-300/40 text-sm font-bold text-sky-200 flex-shrink-0">
+                <span className="bc-data px-2 py-0.5 bg-[#08173B] border border-white/20 text-xs font-bold text-white flex-shrink-0">
                   {c.bib_number ? `#${String(c.bib_number).padStart(2, '0')}` : '—'}
                 </span>
                 <div className="min-w-0 flex-1">
@@ -208,31 +214,31 @@ export function BroadcastSidebarRail({
                     {formatBroadcastShortName(c.name, 24)}
                   </div>
                   {c.team && (
-                    <div className="text-sm font-semibold text-sky-200/85 uppercase tracking-wide truncate mt-0.5">
+                    <div className="bc-data text-xs font-bold text-[#94A3B8] uppercase tracking-wider truncate mt-0.5">
                       {c.team}
                     </div>
                   )}
                 </div>
-                <span className="text-sm font-extrabold uppercase tracking-wider text-amber-300 flex-shrink-0">
+                <span className={`bc-data text-xs font-black uppercase tracking-wider flex-shrink-0 ${idx === 0 ? 'text-[#EAB308]' : 'text-[#94A3B8]'}`}>
                   {idx === 0 ? 'NEXT' : 'ON DECK'}
                 </span>
               </div>
             ))
           ) : (
             <div className="grid grid-cols-3 gap-2 py-1 text-center">
-              <div className="rounded bg-white/5 border border-sky-300/15 py-1.5 px-1">
-                <div className="text-sm font-bold text-sky-300 uppercase">ATHLETES</div>
+              <div className="bg-white/[0.04] border border-white/10 py-1.5 px-1">
+                <div className="bc-data text-[11px] font-bold text-[#94A3B8] uppercase">ATHLETES</div>
                 <div className="text-lg font-bold text-white bc-data">{climbers.length || leaderboard.length || 0}</div>
               </div>
-              <div className="rounded bg-white/5 border border-sky-300/15 py-1.5 px-1">
-                <div className="text-sm font-bold text-sky-300 uppercase">{isBoulder ? 'TOP' : 'ROUND'}</div>
-                <div className="text-lg font-bold text-emerald-400 bc-data">
+              <div className="bg-white/[0.04] border border-white/10 py-1.5 px-1">
+                <div className="bc-data text-[11px] font-bold text-[#94A3B8] uppercase">{isBoulder ? 'TOP' : 'ROUND'}</div>
+                <div className="text-lg font-bold text-[#EAB308] bc-data">
                   {isBoulder ? totalTops : normalizeRoundLabel(roundBadge).slice(0, 6)}
                 </div>
               </div>
-              <div className="rounded bg-white/5 border border-sky-300/15 py-1.5 px-1">
-                <div className="text-sm font-bold text-sky-300 uppercase">{isBoulder ? 'ZONE' : 'STATUS'}</div>
-                <div className="text-lg font-bold text-amber-300 bc-data">
+              <div className="bg-white/[0.04] border border-white/10 py-1.5 px-1">
+                <div className="bc-data text-[11px] font-bold text-[#94A3B8] uppercase">{isBoulder ? 'ZONE' : 'STATUS'}</div>
+                <div className="text-lg font-bold text-[#10B981] bc-data">
                   {isBoulder ? totalZones : 'LIVE'}
                 </div>
               </div>
@@ -248,25 +254,21 @@ export function BroadcastSidebarRail({
         wrapClassName="flex-1 min-h-[116px] flex"
         className="relative w-full h-full p-3.5 overflow-hidden flex flex-col justify-between"
       >
-        <MountainPeaksSvg
-          color="rgba(255,255,255,0.22)"
-          className="pointer-events-none absolute -bottom-1 -right-2 w-[78%] h-20 opacity-45"
-        />
         <div className="relative z-10 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             {logos.map((logoUrl, idx) => (
               <div
                 key={`${logoUrl}-${idx}`}
-                className="w-8 h-8 rounded bg-white p-0.5 flex items-center justify-center overflow-hidden shadow flex-shrink-0"
+                className="size-8 bg-white p-1 flex items-center justify-center overflow-hidden flex-shrink-0"
               >
                 <img src={logoUrl} alt="" className="w-full h-full object-contain" />
               </div>
             ))}
-            <span className="ml-0.5 text-sm font-black tracking-[0.12em] uppercase text-sky-200 truncate">
+            <span className="ml-0.5 bc-data text-xs font-bold tracking-[0.16em] uppercase text-[#94A3B8] truncate">
               {partnerSponsors.length > 0 ? 'OFFICIAL PARTNERS' : 'OFFICIAL BROADCAST'}
             </span>
           </div>
-          <TripleSlashAccent color="#FFFFFF" className="h-3.5 flex-shrink-0" size="sm" />
+          <span className="h-3.5 w-1 bg-[#DC1C2E] flex-shrink-0" aria-hidden="true" />
         </div>
 
         {partnerSponsors.length > 0 ? (
@@ -274,10 +276,10 @@ export function BroadcastSidebarRail({
             {partnerSponsors.map((sp) => (
               <div
                 key={sp.id}
-                className="h-11 rounded bg-white/95 border border-[#0A2472]/30 px-2 py-1 flex items-center gap-2 shadow-sm"
+                className="h-11 bg-[#F4F5F7] border border-white/20 px-2 py-1 flex items-center gap-2"
               >
                 <img src={sp.logo_url} alt={sp.name} className="h-7 w-7 object-contain flex-shrink-0" />
-                <span className="text-sm font-black text-[#0A2472] uppercase truncate leading-tight">
+                <span className="text-xs font-black text-[#08173B] uppercase truncate leading-tight">
                   {sp.name}
                 </span>
               </div>
@@ -289,24 +291,24 @@ export function BroadcastSidebarRail({
               <div className="bc-display text-lg font-black italic uppercase tracking-tight text-white leading-tight truncate">
                 {branding?.kicker || 'SIRKUIT'} {branding?.eventTitle || 'PANJAT TEBING'}
               </div>
-              <div className="text-sm font-bold text-sky-200 uppercase tracking-wider mt-0.5 truncate">
+              <div className="bc-data text-xs font-bold text-[#94A3B8] uppercase tracking-[0.14em] mt-0.5 truncate">
                 {crestSubtitle}
               </div>
             </div>
             <div className="grid grid-cols-3 gap-2">
-              <div className="rounded bg-white/10 border border-white/15 px-2 py-1.5 text-center">
-                <div className="text-sm font-bold text-sky-200 uppercase">ATHLETES</div>
+              <div className="bg-[#090D16] border border-white/15 px-2 py-1.5 text-center">
+                <div className="bc-data text-[10px] font-bold text-[#94A3B8] uppercase">ATHLETES</div>
                 <div className="text-lg font-bold text-white leading-tight bc-data">{climbers.length || leaderboard.length || 0}</div>
               </div>
-              <div className="rounded bg-white/10 border border-white/15 px-2 py-1.5 text-center">
-                <div className="text-sm font-bold text-sky-200 uppercase">{isBoulder ? 'TOPS' : 'ROUND'}</div>
-                <div className="text-lg font-bold text-emerald-300 leading-tight bc-data">
+              <div className="bg-[#090D16] border border-white/15 px-2 py-1.5 text-center">
+                <div className="bc-data text-[10px] font-bold text-[#94A3B8] uppercase">{isBoulder ? 'TOPS' : 'ROUND'}</div>
+                <div className="text-lg font-bold text-[#EAB308] leading-tight bc-data">
                   {isBoulder ? totalTops : normalizeRoundLabel(roundBadge).slice(0, 5)}
                 </div>
               </div>
-              <div className="rounded bg-white/10 border border-white/15 px-2 py-1.5 text-center">
-                <div className="text-sm font-bold text-sky-200 uppercase">{isBoulder ? 'ZONES' : 'FEED'}</div>
-                <div className="text-lg font-bold text-amber-300 leading-tight bc-data">
+              <div className="bg-[#090D16] border border-white/15 px-2 py-1.5 text-center">
+                <div className="bc-data text-[10px] font-bold text-[#94A3B8] uppercase">{isBoulder ? 'ZONES' : 'FEED'}</div>
+                <div className="text-lg font-bold text-[#10B981] leading-tight bc-data">
                   {isBoulder ? totalZones : 'LIVE'}
                 </div>
               </div>
@@ -314,9 +316,9 @@ export function BroadcastSidebarRail({
           </div>
         )}
 
-        <div className="relative z-10 flex items-center justify-between pt-1.5 border-t border-white/15 text-sm font-bold uppercase tracking-wider text-sky-100/90">
+        <div className="relative z-10 flex items-center justify-between pt-2 border-t border-white/15 bc-data text-xs font-bold uppercase tracking-[0.14em] text-[#94A3B8]">
           <span className="truncate">{branding?.channelName || 'Solo Raya Climbing'}</span>
-          <span className="text-sky-200/80 flex-shrink-0">{normalizeRoundLabel(roundBadge)}</span>
+          <span className="text-white flex-shrink-0">{normalizeRoundLabel(roundBadge)}</span>
         </div>
       </BroadcastPlate>
     </div>
@@ -330,33 +332,25 @@ export function SplitSlotStandbySlate({
   branding = {}
 }) {
   return (
-    <div className="absolute inset-0 z-0 broadcast-studio-standby overflow-hidden flex flex-col items-center justify-center p-4 text-center">
-      <ClimberWallSvg
-        color="rgba(147, 197, 253, 0.25)"
-        className="pointer-events-none absolute -left-2 bottom-0 h-[78%] w-24 opacity-60"
-      />
-      <MountainPeaksSvg
-        color="rgba(147, 197, 253, 0.22)"
-        className="pointer-events-none absolute right-0 bottom-0 w-56 h-16 opacity-65"
-      />
-      <div className="relative z-10 flex flex-col items-center gap-2 max-w-[92%]">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-sky-300/35 text-sm font-black tracking-[0.14em] text-sky-200 uppercase">
-          <ClimbingHoldSvg className="w-4 h-4" color="#38BDF8" />
-          <span>BOULDER {routeNum} • {statusLabel}</span>
+    <div className="absolute inset-0 z-0 broadcast-studio-standby overflow-hidden flex flex-col items-center justify-center p-5 text-center">
+      <div className="relative z-10 flex flex-col items-center gap-2.5 max-w-[92%]">
+        <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#090D16] border border-white/15 bc-data text-xs font-bold tracking-[0.18em] text-[#F4F5F7] uppercase">
+          <span className="size-1.5 bg-[#DC1C2E]" aria-hidden="true" />
+          <span>BOULDER {routeNum} · {statusLabel}</span>
         </div>
         {nextClimber ? (
-          <div className="mt-1 px-3.5 py-2 rounded-lg bg-[#051030]/85 border border-sky-300/25 shadow">
-            <div className="text-sm font-extrabold uppercase tracking-wider text-amber-300">
+          <div className="mt-1 px-4 py-2.5 bg-[#090D16] border border-white/15 border-l-2 border-l-[#EAB308]">
+            <div className="bc-data text-[11px] font-bold uppercase tracking-[0.18em] text-[#EAB308]">
               BERIKUTNYA DI JALUR B{routeNum}
             </div>
-            <div className="bc-display text-base font-black text-white uppercase truncate max-w-[280px]">
-              {nextClimber.bib_number ? `#${String(nextClimber.bib_number).padStart(2, '0')} • ` : ''}
+            <div className="bc-display text-base font-black text-white uppercase truncate max-w-[280px] mt-0.5">
+              {nextClimber.bib_number ? `#${String(nextClimber.bib_number).padStart(2, '0')} · ` : ''}
               {extractCleanName(nextClimber.name)}
             </div>
           </div>
         ) : (
           <div className="bc-display text-base font-black italic uppercase tracking-wider text-white/85">
-            {branding?.eventTitle || 'PANJAT TEBING'} • {branding?.eventSubtitle || 'SOLO RAYA 2026'}
+            {branding?.eventTitle || 'PANJAT TEBING'} · {branding?.eventSubtitle || 'SOLO RAYA 2026'}
           </div>
         )}
       </div>

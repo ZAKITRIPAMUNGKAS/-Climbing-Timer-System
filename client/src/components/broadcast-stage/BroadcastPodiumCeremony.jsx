@@ -4,7 +4,6 @@ import { Medal } from 'lucide-react'
 import { GSAP_EASE } from '../../lib/broadcastMotion'
 import {
   BroadcastPlate,
-  TripleSlashAccent,
   formatSpeedResult,
   formatBroadcastShortName,
   resolveBroadcastLogos
@@ -13,7 +12,7 @@ import {
 const PENDING_LABEL = 'Menunggu Pengesahan Juri'
 
 // ============================================================================
-// SPEED FINALS RESOLUTION (P0 #6)
+// SPEED FINALS RESOLUTION
 // ============================================================================
 
 function laneEntry(match, lane, rank) {
@@ -29,7 +28,6 @@ function laneEntry(match, lane, rank) {
   }
 }
 
-/** Returns [winnerEntry, loserEntry] or [null, null] while the judge has not ratified a winner. */
 export function resolveSpeedFinal(match, winRank, loseRank) {
   if (!match || match.winner_id == null) return [null, null]
   const winner = String(match.winner_id)
@@ -54,13 +52,13 @@ export function resolvePodium(list, category, speedRound) {
 }
 
 // ============================================================================
-// PODIUM CARD
+// OLYMPIC / FIFA ARCHITECTURAL PODIUM
 // ============================================================================
 
 const SLOT_META = {
-  1: { label: '1ST • GOLD', pedestal: 200, ring: 'var(--bc-gold, #F5C542)', badge: 'bg-gradient-to-b from-[#F5C542] to-[#C9971C] text-[#1A1200]' },
-  2: { label: '2ND • SILVER', pedestal: 160, ring: 'var(--bc-silver, #C9D1DC)', badge: 'bg-gradient-to-b from-[#E5E9EF] to-[#9AA4B2] text-[#0B1220]' },
-  3: { label: '3RD • BRONZE', pedestal: 120, ring: 'var(--bc-bronze, #C8814A)', badge: 'bg-gradient-to-b from-[#E0A374] to-[#8C5326] text-white' }
+  1: { label: '1ST · GOLD', pedestal: 192, bar: '#EAB308', badgeBg: '#EAB308', badgeInk: '#090D16' },
+  2: { label: '2ND · SILVER', pedestal: 148, bar: '#CBD5E1', badgeBg: '#CBD5E1', badgeInk: '#090D16' },
+  3: { label: '3RD · BRONZE', pedestal: 112, bar: '#C8814A', badgeBg: '#C8814A', badgeInk: '#FFFFFF' }
 }
 
 function PodiumSlot({ rank, item, category }) {
@@ -73,54 +71,52 @@ function PodiumSlot({ rank, item, category }) {
   return (
     <div className={`pc-slot pc-slot-${rank} flex flex-col items-stretch justify-end min-w-0`} style={{ willChange: 'transform, opacity' }}>
       <div
-        className={`relative overflow-hidden rounded-t-xl border border-b-0 px-4 pt-4 pb-3 flex flex-col items-center text-center gap-2.5 ${
-          champion ? 'border-[#F5C542]/70 bg-[#0D2259]' : 'border-sky-300/25 bg-[#081a4a]'
-        }`}
+        className="relative overflow-hidden border border-white/15 border-b-0 px-5 pt-5 pb-4 flex flex-col items-center text-center gap-3 bg-[#090D16]"
+        style={{ boxShadow: `inset 0 3px 0 ${meta.bar}` }}
       >
-        <span className={`px-3 py-1 rounded-full text-sm font-black uppercase tracking-[0.14em] shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] ${meta.badge}`}>
+        <span
+          className="px-3 py-1 bc-data text-xs font-black uppercase tracking-[0.18em]"
+          style={{ backgroundColor: meta.badgeBg, color: meta.badgeInk }}
+        >
           {meta.label}
         </span>
 
-        <div className={`relative flex items-center justify-center ${champion ? 'w-28 h-28' : 'w-20 h-20'}`}>
-          {champion && (
-            <span
-              aria-hidden="true"
-              className="pc-halo absolute -inset-2 rounded-full"
-              style={{ background: 'conic-gradient(from 0deg, #F5C542, #FFF3C4, #C9971C, #FFF3C4, #F5C542)' }}
-            />
+        {/* Sharp architectural portrait frame (no rotating rainbow circle halo) */}
+        <div
+          className={`relative flex items-center justify-center bg-[#08173B] overflow-hidden ${champion ? 'size-28' : 'size-22'}`}
+          style={{ border: `2px solid ${meta.bar}` }}
+        >
+          {item?.photo ? (
+            <img src={item.photo} alt={item.name || ''} className="w-full h-full object-cover" />
+          ) : (
+            <span className="bc-data text-2xl font-bold text-white">
+              {item?.bib_number ? `#${padBib(item.bib_number)}` : rank}
+            </span>
           )}
-          <div
-            className="relative w-full h-full rounded-full overflow-hidden bg-[#071642] flex items-center justify-center"
-            style={{ boxShadow: `0 0 0 3px ${meta.ring}` }}
-          >
-            {item?.photo ? (
-              <img src={item.photo} alt={item.name || ''} className="w-full h-full object-cover" />
-            ) : (
-              <span className="bc-data text-2xl font-bold text-white">
-                {item?.bib_number ? `#${item.bib_number}` : rank}
-              </span>
-            )}
-          </div>
         </div>
 
         <div className="min-w-0 w-full">
-          <div className={`bc-display font-extrabold uppercase leading-tight truncate ${item ? 'text-white' : 'text-sky-200/70 italic'} ${champion ? 'text-xl' : 'text-lg'}`}>
+          <div className={`bc-display font-black uppercase leading-tight truncate ${item ? 'text-white' : 'text-[#94A3B8] italic'} ${champion ? 'text-xl' : 'text-lg'}`}>
             {name}
           </div>
-          {item?.team && <div className="text-sm font-bold tracking-[0.06em] uppercase text-sky-300 truncate mt-0.5">{item.team}</div>}
+          {item?.team && (
+            <div className="bc-data text-xs font-bold tracking-[0.14em] uppercase text-[#94A3B8] truncate mt-1">
+              {item.team}
+            </div>
+          )}
         </div>
 
         {item && (
-          <div className="w-full pt-2.5 border-t border-sky-300/15 flex items-center justify-center gap-4 text-sky-100">
+          <div className="w-full pt-3 border-t border-white/10 flex items-center justify-center gap-5 text-[#CBD5E1]">
             {category === 'boulder' ? (
               <>
-                <div className="text-sm font-bold">TOP <strong className="bc-data text-lg text-white">{tops}</strong></div>
-                <div className="text-sm font-bold">ZONE <strong className="bc-data text-lg text-white">{zones}</strong></div>
-                <div className="text-sm font-bold">SKOR <strong className="bc-data text-lg text-white">{Number(item.totalScore || 0).toFixed(1)}</strong></div>
+                <div className="bc-data text-xs font-bold tracking-wider">TOP <strong className="text-base text-[#EAB308] ml-1">{tops}</strong></div>
+                <div className="bc-data text-xs font-bold tracking-wider">ZONE <strong className="text-base text-[#10B981] ml-1">{zones}</strong></div>
+                <div className="bc-data text-xs font-bold tracking-wider">SKOR <strong className="text-base text-white ml-1">{Number(item.totalScore || 0).toFixed(1)}</strong></div>
               </>
             ) : (
-              <div className="text-sm font-bold">
-                TIME <strong className={`bc-data text-xl ${champion ? 'text-[#F5C542]' : 'text-white'}`}>{formatSpeedResult(item.total_time, item.status || 'VALID')}</strong>
+              <div className="bc-data text-xs font-bold tracking-wider">
+                TIME <strong className={`text-xl ml-1 ${champion ? 'text-[#EAB308]' : 'text-white'}`}>{formatSpeedResult(item.total_time, item.status || 'VALID')}</strong>
               </div>
             )}
           </div>
@@ -130,24 +126,29 @@ function PodiumSlot({ rank, item, category }) {
           <span
             aria-hidden="true"
             className="pc-sheen pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 -skew-x-[18deg]"
-            style={{ background: 'linear-gradient(90deg, transparent, rgba(255,243,196,0.55), transparent)', opacity: 0 }}
+            style={{ background: 'linear-gradient(90deg, transparent, rgba(234,179,8,0.35), transparent)', opacity: 0 }}
           />
         )}
       </div>
 
-      {/* Pedestal */}
+      {/* Architectural Pedestal */}
       <div
-        className="relative flex items-start justify-center overflow-hidden"
+        className="relative flex items-start justify-center overflow-hidden bg-[#08173B] border-x border-b border-white/15"
         style={{
           height: meta.pedestal,
-          background: 'linear-gradient(180deg, #13306F 0%, #071642 70%, #040D29 100%)',
-          boxShadow: `inset 0 2px 0 ${meta.ring}, inset 0 3px 12px rgba(0,0,0,0.45)`
+          boxShadow: `inset 0 3px 0 ${meta.bar}`
         }}
       >
-        <span className="bc-data text-6xl font-bold text-white opacity-15 mt-3 select-none" aria-hidden="true">{rank}</span>
+        <span className="bc-data text-6xl font-bold text-white opacity-15 mt-3 select-none" aria-hidden="true">
+          {rank}
+        </span>
       </div>
     </div>
   )
+}
+
+function padBib(bib) {
+  return String(bib).padStart(2, '0')
 }
 
 export function PodiumCelebrationCard({
@@ -167,15 +168,13 @@ export function PodiumCelebrationCard({
     if (!rootRef.current) return undefined
     const ctx = gsap.context(() => {
       const tl = gsap.timeline({ defaults: { ease: GSAP_EASE.out } })
-      tl.fromTo(rootRef.current, { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)', duration: 0.5, ease: GSAP_EASE.inOut, clearProps: 'clipPath' }, 0)
-        .fromTo('.pc-header', { y: -24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4 }, 0)
-        .fromTo('.pc-slot-3', { y: 65, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55 }, 0.35)
-        .fromTo('.pc-slot-2', { y: 65, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6 }, 0.78)
-        .fromTo('.pc-slot-1', { y: 90, opacity: 0, scale: 0.96 }, { y: 0, opacity: 1, scale: 1, duration: 0.8, ease: GSAP_EASE.snap }, 1.25)
-        .fromTo('.pc-sheen', { xPercent: 0, opacity: 0 }, { xPercent: 420, opacity: 1, duration: 1.1, ease: 'power2.inOut' }, 1.75)
+      tl.fromTo(rootRef.current, { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)', duration: 0.45, ease: GSAP_EASE.inOut, clearProps: 'clipPath' }, 0)
+        .fromTo('.pc-header', { y: -16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.35 }, 0.08)
+        .fromTo('.pc-slot-3', { y: 50, opacity: 0 }, { y: 0, opacity: 1, duration: 0.48 }, 0.25)
+        .fromTo('.pc-slot-2', { y: 55, opacity: 0 }, { y: 0, opacity: 1, duration: 0.52 }, 0.62)
+        .fromTo('.pc-slot-1', { y: 70, opacity: 0, scale: 0.97 }, { y: 0, opacity: 1, scale: 1, duration: 0.65, ease: GSAP_EASE.out }, 1.0)
+        .fromTo('.pc-sheen', { xPercent: 0, opacity: 0 }, { xPercent: 420, opacity: 1, duration: 1.0, ease: 'power2.inOut' }, 1.45)
         .set('.pc-sheen', { opacity: 0 })
-
-      gsap.to('.pc-halo', { rotation: 360, duration: 6, ease: 'none', repeat: -1, transformOrigin: '50% 50%' })
 
       const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
       if (reduce) tl.progress(1)
@@ -186,20 +185,20 @@ export function PodiumCelebrationCard({
   return (
     <div ref={rootRef} className="pc-backdrop w-full flex justify-center">
       <BroadcastPlate as="section" tone="obsidian" className="broadcast-results">
-        <header className="pc-header broadcast-results-heading">
+        <header className="pc-header broadcast-results-heading" style={{ borderTopColor: '#EAB308' }}>
           {logos.map((logo, idx) => (
-            <img key={`${logo}-${idx}`} src={logo} alt="" className="size-8 bg-white object-contain" />
+            <div key={`${logo}-${idx}`} className="size-8 bg-white p-1 flex items-center justify-center flex-shrink-0">
+              <img src={logo} alt="" className="w-full h-full object-contain" />
+            </div>
           ))}
-          <Medal size={22} className="text-amber-300" aria-hidden="true" />
+          <Medal size={21} className="text-[#EAB308]" aria-hidden="true" />
           <h2>{title}</h2>
-          <span className="ml-auto text-right text-sm font-semibold truncate">{subtitle}</span>
-          <TripleSlashAccent color="#F5C542" className="h-5" size="sm" />
+          <span className="ml-auto text-right bc-data text-xs font-bold uppercase tracking-[0.16em] text-[#94A3B8] truncate">
+            {subtitle}
+          </span>
         </header>
 
-        <div
-          className="px-8 pt-8 grid grid-cols-3 gap-5 items-end"
-          style={{ background: 'radial-gradient(ellipse at 50% 0%, rgba(245,197,66,0.14), transparent 60%), linear-gradient(180deg, #071642 0%, #030A20 100%)' }}
-        >
+        <div className="px-10 pt-10 grid grid-cols-3 gap-6 items-end bg-[#08173B]">
           <PodiumSlot rank={2} item={silver} category={category} />
           <PodiumSlot rank={1} item={gold} category={category} />
           <PodiumSlot rank={3} item={bronze} category={category} />

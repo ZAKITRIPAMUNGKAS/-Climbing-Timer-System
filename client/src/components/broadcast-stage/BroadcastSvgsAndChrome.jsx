@@ -7,9 +7,30 @@ import { EASE, DUR } from '../../lib/broadcastMotion'
 // BRAND TOKENS
 // ============================================================================
 
-export const COBALT = '#0A2472'
-export const COBALT_DEEP = '#06184D'
-export const COBALT_MID = '#12369E'
+export const COBALT = '#0E63D9'
+export const COBALT_DEEP = '#084499'
+export const COBALT_MID = '#094BA8'
+
+export const RIBBON_PALETTE = {
+  cobalt: '#0E63D9',
+  cobaltGrad: 'linear-gradient(118deg, #1678FA 0%, #0E63D9 48%, #094BA8 48.2%, #084499 100%)',
+  gold: '#FFCA14',
+  goldGrad: 'linear-gradient(118deg, #FFD63B 0%, #FFCA14 52%, #E5AC00 52.2%, #DCA200 100%)',
+  gunmetal: '#2E3640',
+  gunmetalGrad: 'linear-gradient(118deg, #3A434F 0%, #2E3640 48%, #232A33 48.2%, #1E242C 100%)',
+  gunmetalDarkGrad: 'linear-gradient(118deg, #2D3540 0%, #232A33 52%, #1B2028 52.2%, #181C23 100%)',
+  white: '#FFFFFF',
+  inkDark: '#1B2028',
+  crimson: '#DC1C2E',
+  emerald: '#10B981'
+}
+
+export const RIBBON_CLIPS = {
+  slantBoth: 'polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%)',
+  slantSm: 'polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%)',
+  slantRight: 'polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%)',
+  slantLeft: 'polygon(14px 0, 100% 0, 100% 100%, 0 100%)'
+}
 
 const PLATE_TONES = ['paper', 'cobalt', 'obsidian', 'camera', 'amber', 'emerald', 'crimson', 'sky', 'gold']
 
@@ -169,6 +190,31 @@ export function BroadcastPlate({ as: Element = 'div', tone = 'paper', className 
 // GEOMETRIC VECTOR ILLUSTRATIONS
 // ============================================================================
 
+export function RibbonSlashes({ count = 3, color = '#FFFFFF', className = '', animate = false, delay = 0.28 }) {
+  return (
+    <span className={`inline-flex items-stretch gap-[4px] flex-shrink-0 ${className}`} aria-hidden="true">
+      {Array.from({ length: count }, (_, i) =>
+        animate ? (
+          <motion.span
+            key={i}
+            className="w-[4px] h-full -skew-x-[24deg]"
+            style={{ backgroundColor: color, transformOrigin: 'bottom' }}
+            initial={{ scaleY: 0, opacity: 0 }}
+            animate={{ scaleY: 1, opacity: 1 }}
+            transition={{ delay: delay + i * 0.045, duration: 0.24, ease: EASE.out }}
+          />
+        ) : (
+          <span
+            key={i}
+            className="w-[4px] h-full -skew-x-[24deg]"
+            style={{ backgroundColor: color }}
+          />
+        )
+      )}
+    </span>
+  )
+}
+
 export function TripleSlashAccent({ color = COBALT, className = 'h-5', size = 'md' }) {
   const barW = size === 'sm' ? 'w-1.5' : size === 'lg' ? 'w-2.5' : 'w-2'
   return (
@@ -176,8 +222,8 @@ export function TripleSlashAccent({ color = COBALT, className = 'h-5', size = 'm
       {[0, 1, 2].map((i) => (
         <span
           key={i}
-          className={`${barW} h-full -skew-x-[24deg] rounded-[1px]`}
-          style={{ backgroundColor: color, opacity: 1 - i * 0.18 }}
+          className={`${barW} h-full -skew-x-[24deg]`}
+          style={{ backgroundColor: color, opacity: 1 - i * 0.14 }}
         />
       ))}
     </span>
@@ -278,33 +324,41 @@ export function ClimberWallSvg({ className = 'w-28 h-72', color = COBALT }) {
 
 export function CategoryBannerPill({ label = 'BOULDER PUTRA' }) {
   return (
-    <BroadcastPlate as="span" tone="cobalt" className="broadcast-pill !text-sm">
+    <span
+      className="inline-flex h-[30px] items-center px-5 bc-data text-xs font-black uppercase tracking-[0.12em] text-white"
+      style={{
+        background: RIBBON_PALETTE.cobaltGrad,
+        clipPath: RIBBON_CLIPS.slantSm
+      }}
+    >
       {broadcastCategoryTitle(label, 'BOULDER')}
-    </BroadcastPlate>
+    </span>
   )
 }
 
 export function RoundBadgePill({ round = 'FINAL', active = true }) {
   return (
-    <BroadcastPlate as="span" tone={active ? 'paper' : 'obsidian'} className="broadcast-pill !text-sm">
+    <span
+      className={`inline-flex h-[30px] items-center px-5 bc-data text-xs font-black uppercase tracking-[0.14em] ${
+        active ? 'text-[#1B2028]' : 'text-white'
+      }`}
+      style={{
+        background: active ? RIBBON_PALETTE.goldGrad : RIBBON_PALETTE.gunmetalGrad,
+        clipPath: RIBBON_CLIPS.slantSm
+      }}
+    >
       {normalizeRoundLabel(round)}
-    </BroadcastPlate>
+    </span>
   )
 }
 
-function LiveDot({ className = 'size-2.5 bg-red-500' }) {
+function LiveDot({ className = 'size-2 bg-[#EF4444]', style }) {
   return (
     <span className="relative inline-flex flex-shrink-0" aria-hidden="true">
       <motion.span
-        className={`absolute inset-0 rounded-full ${className}`}
-        style={{ willChange: 'transform, opacity' }}
-        animate={{ scale: [1, 2.2], opacity: [0.6, 0] }}
-        transition={{ duration: 1.2, repeat: Infinity, ease: 'easeOut' }}
-      />
-      <motion.span
         className={`relative rounded-full ${className}`}
-        style={{ willChange: 'opacity' }}
-        animate={{ opacity: [1, 0.55, 1] }}
+        style={{ willChange: 'opacity', ...style }}
+        animate={{ opacity: [1, 0.35, 1] }}
         transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
       />
     </span>
@@ -315,28 +369,42 @@ export function StatusModePill({ mode = 'live', label = null }) {
   const isLive = mode === 'live'
   const isReplay = mode === 'replay'
   return (
-    <BroadcastPlate as="span" tone={isLive ? 'cobalt' : 'paper'} className="broadcast-pill !text-sm">
-      {isLive ? (
-        <LiveDot />
-      ) : isReplay ? (
-        <RotateCcw size={15} className="text-red-600 replay-icon-spin" />
-      ) : (
-        <Star size={15} className="text-amber-500 fill-amber-400" />
-      )}
-      {label || (isLive ? 'LIVE' : isReplay ? 'REPLAY' : 'HIGHLIGHT')}
-    </BroadcastPlate>
+    <span className="relative inline-flex" style={{ filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.4))' }}>
+      <span
+        aria-hidden="true"
+        className="absolute inset-0 bg-white translate-x-[3px] translate-y-[3px]"
+        style={{ clipPath: RIBBON_CLIPS.slantSm }}
+      />
+      <span
+        className="relative inline-flex h-[30px] items-center gap-2 px-5 bc-data text-xs font-black uppercase tracking-[0.12em]"
+        style={{
+          background: isLive ? RIBBON_PALETTE.cobaltGrad : RIBBON_PALETTE.goldGrad,
+          color: isLive ? '#FFFFFF' : '#1B2028',
+          clipPath: RIBBON_CLIPS.slantSm
+        }}
+      >
+        {isLive ? (
+          <LiveDot />
+        ) : isReplay ? (
+          <RotateCcw size={13} className="text-[#DC1C2E] replay-icon-spin" />
+        ) : (
+          <Star size={13} className="text-[#1B2028] fill-[#1B2028]" />
+        )}
+        {label || (isLive ? 'LIVE' : isReplay ? 'REPLAY' : 'HIGHLIGHT')}
+      </span>
+    </span>
   )
 }
 
 const ROUND_PHASES = {
-  changeover: { tone: 'amber', label: 'PERGANTIAN ATLET' },
-  hold: { tone: 'crimson', label: 'TECHNICAL HOLD' },
-  official: { tone: 'emerald', label: 'HASIL RESMI' },
-  observation: { tone: 'sky', label: 'OBSERVASI RUTE' },
-  climbing: { tone: 'cobalt', label: 'SEDANG MEMANJAT' }
+  changeover: { bg: RIBBON_PALETTE.goldGrad, ink: '#1B2028', accent: '#1B2028', label: 'PERGANTIAN ATLET' },
+  hold: { bg: 'linear-gradient(118deg, #EF4444 0%, #DC1C2E 52%, #B91C1C 52.2%, #991B1B 100%)', ink: '#FFFFFF', accent: '#FFFFFF', label: 'TECHNICAL HOLD' },
+  official: { bg: 'linear-gradient(118deg, #34D399 0%, #10B981 52%, #059669 52.2%, #047857 100%)', ink: '#04150F', accent: '#04150F', label: 'HASIL RESMI' },
+  observation: { bg: RIBBON_PALETTE.gunmetalGrad, ink: '#FFFFFF', accent: '#FFCA14', label: 'OBSERVASI RUTE' },
+  climbing: { bg: RIBBON_PALETTE.gunmetalGrad, ink: '#FFFFFF', accent: '#10B981', label: 'SEDANG MEMANJAT' }
 }
 
-/** Explicit phase → plate tone (fixes navy text on cobalt). Accepts legacy `phase` prop too. */
+/** Slanted vector ribbon phase indicator modeled on reference tags. */
 export function RoundPhasePill({ roundPhase, phase }) {
   const key = roundPhase ?? phase ?? 'climbing'
   const cfg = ROUND_PHASES[key]
@@ -345,16 +413,20 @@ export function RoundPhasePill({ roundPhase, phase }) {
     <AnimatePresence mode="wait" initial={false}>
       <motion.span
         key={key}
-        className="inline-flex"
+        className="inline-flex h-[30px] items-center gap-2 px-5 bc-data text-xs font-extrabold tracking-[0.1em] uppercase"
+        style={{
+          background: cfg.bg,
+          color: cfg.ink,
+          clipPath: RIBBON_CLIPS.slantSm,
+          boxShadow: `inset 0 -3px 0 ${cfg.accent}`
+        }}
         initial={{ opacity: 0, y: -6 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: 6 }}
         transition={{ duration: DUR.micro, ease: EASE.out }}
       >
-        <BroadcastPlate as="span" tone={cfg.tone} className="broadcast-pill !text-sm !font-extrabold !tracking-[0.08em] uppercase">
-          {key === 'hold' || key === 'climbing' ? <LiveDot className="size-2 bg-white" /> : null}
-          {cfg.label}
-        </BroadcastPlate>
+        {key === 'hold' || key === 'climbing' ? <LiveDot className="size-1.5" style={{ backgroundColor: cfg.accent }} /> : null}
+        {cfg.label}
       </motion.span>
     </AnimatePresence>
   )
@@ -379,45 +451,55 @@ function formatWallClock(date) {
 }
 
 function LiveReplayBadge({ isLive, size = 'md' }) {
-  const pad = size === 'sm' ? 'px-2.5 py-1' : 'px-3 py-1.5'
+  const pad = size === 'sm' ? 'px-5 h-[52px]' : 'px-6 py-2'
   return (
     <AnimatePresence mode="wait" initial={false}>
       {isLive ? (
         <motion.span
           key="live"
-          initial={{ opacity: 0, scale: 0.88 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.88 }}
+          initial={{ clipPath: 'inset(0 100% 0 0)', opacity: 0.7 }}
+          animate={{ clipPath: 'inset(0 0% 0 0)', opacity: 1 }}
+          exit={{ opacity: 0 }}
           transition={{ duration: DUR.exit, ease: EASE.out }}
-          className={`inline-flex items-center gap-2 ${pad} rounded bg-red-600 text-white text-sm font-black tracking-[0.12em] uppercase flex-shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]`}
+          className="relative inline-flex flex-shrink-0"
         >
-          <LiveDot className="size-2 bg-white" />
-          LIVE
+          <span
+            aria-hidden="true"
+            className="absolute inset-0 bg-white translate-x-[3px] translate-y-[3px]"
+            style={{ clipPath: RIBBON_CLIPS.slantBoth }}
+          />
+          <span
+            className={`relative inline-flex items-center gap-2 ${pad} text-white bc-display text-xs font-black tracking-[0.16em] uppercase`}
+            style={{ background: RIBBON_PALETTE.cobaltGrad, clipPath: RIBBON_CLIPS.slantBoth }}
+          >
+            <LiveDot className="size-2 bg-[#EF4444]" />
+            LIVE
+          </span>
         </motion.span>
       ) : (
         <motion.span
           key="replay"
-          initial={{ opacity: 0, scale: 0.88 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.88 }}
+          initial={{ clipPath: 'inset(0 100% 0 0)', opacity: 0.7 }}
+          animate={{ clipPath: 'inset(0 0% 0 0)', opacity: 1 }}
+          exit={{ opacity: 0 }}
           transition={{ duration: DUR.exit, ease: EASE.out }}
-          className={`inline-flex items-center gap-2 ${pad} rounded bg-amber-400 text-[#06184D] text-sm font-black tracking-[0.12em] uppercase flex-shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.5)]`}
+          className="relative inline-flex flex-shrink-0"
         >
-          <RotateCcw size={13} className="replay-icon-spin" />
-          REPLAY
+          <span
+            aria-hidden="true"
+            className="absolute inset-0 bg-white translate-x-[3px] translate-y-[3px]"
+            style={{ clipPath: RIBBON_CLIPS.slantBoth }}
+          />
+          <span
+            className={`relative inline-flex items-center gap-2 ${pad} text-[#1B2028] bc-display text-xs font-black tracking-[0.16em] uppercase`}
+            style={{ background: RIBBON_PALETTE.goldGrad, clipPath: RIBBON_CLIPS.slantBoth }}
+          >
+            <RotateCcw size={13} className="replay-icon-spin" />
+            REPLAY
+          </span>
         </motion.span>
       )}
     </AnimatePresence>
-  )
-}
-
-function BevelHighlight() {
-  return (
-    <span
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-x-0 top-0 h-px z-[3]"
-      style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.7) 18%, rgba(186,230,253,0.55) 60%, transparent)' }}
-    />
   )
 }
 
@@ -426,35 +508,66 @@ export function ChampionshipCornerBug({ branding, isLive = true }) {
   const now = useWallClock(Boolean(branding?.showClock))
 
   return (
-    <BroadcastPlate
-      as="div"
-      tone="obsidian"
-      wrapClassName="!w-auto max-w-[520px]"
-      className="relative px-3.5 py-2 flex items-center gap-3"
+    <div
+      className="inline-flex h-[52px] max-w-[560px] items-stretch"
+      style={{ filter: 'drop-shadow(0 6px 16px rgba(0,0,0,0.42))' }}
     >
-      <BevelHighlight />
-      <div className="flex items-center gap-1.5 flex-shrink-0">
-        {logos.map((logoUrl, idx) => (
-          <div key={`${logoUrl}-${idx}`} className="w-9 h-9 rounded bg-white p-0.5 flex items-center justify-center overflow-hidden shadow-sm">
-            <img src={logoUrl} alt={`Logo ${idx + 1}`} className="w-full h-full object-contain" />
+      {/* Left Gunmetal slanted card with crisp 3D offset white backing */}
+      <div className="relative inline-flex h-[52px] min-w-0">
+        <motion.span
+          aria-hidden="true"
+          className="absolute inset-0 bg-white"
+          style={{ clipPath: RIBBON_CLIPS.slantRight }}
+          initial={{ x: -16, y: 3, opacity: 0 }}
+          animate={{ x: 3, y: 3, opacity: 1 }}
+          transition={{ delay: 0.14, duration: 0.34, ease: EASE.out }}
+        />
+        <motion.div
+          initial={{ clipPath: 'inset(0 100% 0 0)' }}
+          animate={{ clipPath: 'inset(0 0% 0 0)' }}
+          transition={{ duration: 0.46, ease: EASE.out }}
+          className="relative flex h-[52px] items-center gap-3 pl-3.5 pr-7 min-w-0 text-white"
+          style={{
+            background: RIBBON_PALETTE.gunmetalGrad,
+            clipPath: RIBBON_CLIPS.slantRight,
+            boxShadow: 'inset 0 -3px 0 #FFCA14'
+          }}
+        >
+          <div className="flex items-center gap-1.5 flex-shrink-0">
+            {logos.map((logoUrl, idx) => (
+              <div key={`${logoUrl}-${idx}`} className="size-8 bg-white p-1 flex items-center justify-center overflow-hidden">
+                <img src={logoUrl} alt={`Logo ${idx + 1}`} className="w-full h-full object-contain" />
+              </div>
+            ))}
           </div>
-        ))}
+
+          <div className="min-w-0 leading-tight">
+            <div className="bc-data text-[10px] font-bold tracking-[0.18em] uppercase text-[#FFCA14] truncate">
+              {branding?.kicker || 'SIRKUIT'} · {branding?.eventSubtitle || 'SOLO RAYA 2026'}
+            </div>
+            <div className="bc-display text-[15px] font-black italic uppercase tracking-tight text-white truncate">
+              {branding?.eventTitle || 'PANJAT TEBING'}
+            </div>
+          </div>
+
+          {branding?.showClock && (
+            <span className="bc-data text-sm font-bold text-white tabular-nums border-l border-white/20 pl-3 min-w-[5ch] text-right">
+              {formatWallClock(now)}
+            </span>
+          )}
+        </motion.div>
       </div>
 
-      <div className="min-w-0 leading-tight pr-1">
-        <div className="text-sm font-extrabold tracking-[0.14em] uppercase text-sky-300 truncate">
-          {branding?.kicker || 'Sirkuit'} • {branding?.eventSubtitle || 'Solo Raya 2026'}
-        </div>
-        <div className="bc-display text-lg font-extrabold uppercase tracking-tight text-white truncate">
-          {branding?.eventTitle || 'Panjat Tebing'}
-        </div>
-      </div>
-
-      {branding?.showClock && (
-        <span className="bc-data text-base font-bold text-sky-100 tabular-nums min-w-[5ch] text-right">{formatWallClock(now)}</span>
-      )}
-      <LiveReplayBadge isLive={isLive} size="sm" />
-    </BroadcastPlate>
+      {/* Interlocked right slanted Cobalt LIVE / Gold REPLAY badge */}
+      <motion.div
+        className="-ml-2 flex items-center"
+        initial={{ x: -24, opacity: 0 }}
+        animate={{ x: 0, opacity: 1 }}
+        transition={{ delay: 0.22, duration: 0.36, ease: EASE.out }}
+      >
+        <LiveReplayBadge isLive={isLive} size="sm" />
+      </motion.div>
+    </div>
   )
 }
 
@@ -463,58 +576,73 @@ export function ChampionshipHeaderBar({ branding, isLive = true }) {
   const now = useWallClock(Boolean(branding?.showClock))
 
   return (
-    <div className="relative w-full flex items-center justify-between gap-4 bg-white border-b-2 border-[#0A2472] pr-4 overflow-hidden">
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-[2px]"
-        style={{ background: 'linear-gradient(90deg, #0A2472, #38BDF8 45%, rgba(255,255,255,0.9) 70%, #0A2472)' }}
-      />
-      <div className="flex items-center gap-4 min-w-0">
+    <motion.div
+      initial={{ clipPath: 'inset(0 100% 0 0)' }}
+      animate={{ clipPath: 'inset(0 0% 0 0)' }}
+      transition={{ duration: 0.5, ease: EASE.out }}
+      className="relative w-full h-[58px] flex items-stretch justify-between gap-3 bg-[#1E242C] text-white overflow-hidden pr-3"
+      style={{ boxShadow: 'inset 0 -3px 0 #FFCA14' }}
+    >
+      <div className="flex items-stretch min-w-0 flex-1">
         <div
-          className="relative bg-[#0A2472] pl-4 pr-8 py-2 flex items-center gap-2.5 flex-shrink-0"
-          style={{ clipPath: 'polygon(0 0, 100% 0, calc(100% - 18px) 100%, 0 100%)' }}
+          className="relative pl-4 pr-8 flex items-center gap-2 flex-shrink-0"
+          style={{
+            background: RIBBON_PALETTE.gunmetalGrad,
+            clipPath: RIBBON_CLIPS.slantRight,
+            boxShadow: 'inset 4px 0 0 #FFCA14'
+          }}
         >
-          <BevelHighlight />
           {logos.map((logoUrl, idx) => (
-            <div key={`${logoUrl}-${idx}`} className="w-9 h-9 rounded-md bg-white p-0.5 flex items-center justify-center overflow-hidden shadow-sm">
+            <div key={`${logoUrl}-${idx}`} className="size-9 bg-white p-1 flex items-center justify-center overflow-hidden">
               <img src={logoUrl} alt={`Logo ${idx + 1}`} className="w-full h-full object-contain" />
             </div>
           ))}
         </div>
 
-        <div className="min-w-0 leading-none py-1">
-          <div className="flex items-baseline gap-2 min-w-0">
-            {branding?.kicker && (
-              <span className="bc-display text-sm font-extrabold italic text-[#0A2472] uppercase tracking-wider flex-shrink-0">
-                {branding.kicker}
+        <div
+          className="-ml-3 flex-1 min-w-0 flex items-center justify-between gap-4 pl-7 pr-8"
+          style={{
+            background: RIBBON_PALETTE.cobaltGrad,
+            clipPath: RIBBON_CLIPS.slantBoth
+          }}
+        >
+          <div className="min-w-0 leading-none py-1">
+            <div className="flex items-baseline gap-2.5 min-w-0">
+              {branding?.kicker && (
+                <span className="bc-data text-xs font-black uppercase tracking-[0.2em] text-[#FFCA14] flex-shrink-0">
+                  {branding.kicker}
+                </span>
+              )}
+              <span className="bc-display text-2xl font-black italic uppercase text-white tracking-tight truncate">
+                {branding?.eventTitle || 'Panjat Tebing'}
               </span>
-            )}
-            <span className="bc-display text-2xl font-black italic text-[#0A2472] tracking-tight truncate">
-              {branding?.eventTitle || 'Panjat Tebing'}
-            </span>
-          </div>
-          {branding?.eventSubtitle && (
-            <div className="bc-display text-sm font-extrabold italic text-[#12369E] tracking-wide mt-1 truncate">
-              — {branding.eventSubtitle}
             </div>
-          )}
+            {branding?.eventSubtitle && (
+              <div className="bc-data text-[11px] font-bold uppercase tracking-[0.16em] text-white/85 mt-0.5 truncate">
+                {branding.eventSubtitle}
+              </div>
+            )}
+          </div>
+          <RibbonSlashes count={3} color="#FFFFFF" animate delay={0.34} className="h-7 opacity-90 hidden md:inline-flex" />
         </div>
       </div>
 
-      <div className="flex items-center gap-2.5 flex-shrink-0">
+      <div className="flex items-center gap-2.5 flex-shrink-0 py-1.5">
         {branding?.showClock && (
-          <span className="bc-data text-lg font-bold text-[#0A2472] tabular-nums min-w-[5ch] text-right">{formatWallClock(now)}</span>
+          <span className="bc-data text-base font-bold text-white tabular-nums min-w-[5ch] text-right">{formatWallClock(now)}</span>
         )}
         <LiveReplayBadge isLive={isLive} />
         {branding?.channelName && (
-          <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-white border-2 border-[#0A2472] text-[#0A2472] text-sm font-bold shadow-sm">
-            <Play size={12} className="fill-[#0A2472]" />
+          <div
+            className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 text-[#1B2028] bc-data text-xs font-black uppercase tracking-[0.14em]"
+            style={{ background: RIBBON_PALETTE.goldGrad, clipPath: RIBBON_CLIPS.slantSm }}
+          >
+            <Play size={11} className="fill-[#1B2028] text-[#1B2028]" />
             <span>{branding.channelName}</span>
           </div>
         )}
-        <TripleSlashAccent color={COBALT} className="h-6" />
       </div>
-    </div>
+    </motion.div>
   )
 }
 
@@ -522,6 +650,9 @@ const BroadcastSvgsAndChrome = {
   COBALT,
   COBALT_DEEP,
   COBALT_MID,
+  RIBBON_PALETTE,
+  RIBBON_CLIPS,
+  RibbonSlashes,
   BroadcastPlate,
   TripleSlashAccent,
   ClimbingHoldSvg,

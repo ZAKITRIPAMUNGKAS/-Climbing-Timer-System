@@ -9,6 +9,9 @@ import { BroadcastBgmPlayer, getTrackMeta } from '../lib/broadcastAudio'
 import { BroadcastCameraFeed } from '../components/broadcast-stage/BroadcastCameraFeed'
 import {
   COBALT,
+  RIBBON_PALETTE,
+  RIBBON_CLIPS,
+  RibbonSlashes,
   getSpeedWinners,
   formatSpeedResult,
   formatReactionTime,
@@ -174,6 +177,7 @@ function MasterStageOverlay() {
   const lastBgmNonceRef = useRef(0)
   const [instantSwap, setInstantSwap] = useState(false)
   const [sceneKey, setSceneKey] = useState(0)
+  const [stateReady, setStateReady] = useState(isolatedPreview)
   const [isLoadingData, setIsLoadingData] = useState(true)
   const [stageScale, setStageScale] = useState(() => {
     if (typeof window === 'undefined') return 1
@@ -382,19 +386,25 @@ function MasterStageOverlay() {
       return () => window.removeEventListener('message', onPreviewMessage)
     }
 
+    const readyFallbackTimer = setTimeout(() => setStateReady(true), 1200)
     const socket = io()
     const triggerStingerCurtain = (stingerObj) => {
       if (!stingerObj) return 0
       const { cutMs, totalMs } = resolveStingerTiming(stingerObj.style || 'diagonal-wipe', stingerObj.speed)
       if (stingerTimerRef.current) clearTimeout(stingerTimerRef.current)
       lastStingerFiredAtRef.current = Date.now()
-      setActiveStinger({ ...stingerObj, key: stingerObj.ephemeralId || stingerObj.nonce || Date.now() })
-      stingerTimerRef.current = setTimeout(() => setActiveStinger(null), totalMs)
+      const stingerKey = stingerObj.ephemeralId || stingerObj.nonce || Date.now()
+      setActiveStinger({ ...stingerObj, key: stingerKey })
+      stingerTimerRef.current = setTimeout(() => {
+        stingerTimerRef.current = null
+        setActiveStinger((cur) => (cur?.key === stingerKey ? null : cur))
+      }, totalMs + 450)
       return cutMs
     }
 
     socket.on('broadcast-state', (nextState) => {
       if (!nextState) return
+      setStateReady(true)
 
       const hasNewExplicitStinger = Boolean(
         nextState.stinger?.nonce && nextState.stinger.nonce !== lastStingerNonceRef.current
@@ -421,6 +431,10 @@ function MasterStageOverlay() {
 
         lastStingerNonceRef.current = nextState.stinger.nonce
         if (alreadyPlayedClientId || recentlyPlayedInPreview) {
+          if (pendingSwapTimerRef.current) {
+            pendingCommitRef.current = nextState
+            return
+          }
           applyStageState(nextState, false)
           return
         }
@@ -461,7 +475,7 @@ function MasterStageOverlay() {
               ? (replayLayer.label || (isHighlightMode ? 'HIGHLIGHT MOMENT' : 'INSTANT REPLAY'))
               : 'BACK TO LIVE',
             sublabel: nextReplayActive
-              ? (replayLayer.sublabel || (isHighlightMode ? 'MOMEN PILIHAN' : 'SLOW MOTION • 0.5×'))
+              ? (replayLayer.sublabel || (isHighlightMode ? 'MOMEN PILIHAN' : replayLayer.speedLabel ? `REPLAY · ${replayLayer.speedLabel}` : 'VIDEO REPLAY'))
               : (nextState.branding?.channelName || 'LIVE CAMERA FEED'),
             accent: nextReplayActive ? (isHighlightMode ? 'gold' : 'crimson') : 'cobalt',
             speed: nextReplayActive ? 'normal' : 'fast'
@@ -554,9 +568,11 @@ function MasterStageOverlay() {
             stinger: { ...prev.stinger, ...(s.stinger || {}) }
           }))
         }
+        setStateReady(true)
       })
       .catch(() => {
         hasLoadedInitialStateRef.current = true
+        setStateReady(true)
       })
 
     fetchSponsors()
@@ -578,6 +594,7 @@ function MasterStageOverlay() {
     window.addEventListener('obsSourceActiveChanged', onObsChange)
 
     return () => {
+      clearTimeout(readyFallbackTimer)
       if (flashTimerRef.current) clearTimeout(flashTimerRef.current)
       if (stingerTimerRef.current) clearTimeout(stingerTimerRef.current)
       if (pendingSwapTimerRef.current) clearTimeout(pendingSwapTimerRef.current)
@@ -931,6 +948,7 @@ function MasterStageOverlay() {
               className="absolute inset-0 z-0 pointer-events-none"
             />
           )}
+          {stateReady && (
           <div key={sceneKey} className="absolute inset-0 pointer-events-none">
           {/* 0. LIVESTREAM DATA SYNC INDICATOR (Preview-only inside graphics-safe bounds) */}
           <AnimatePresence>
@@ -943,9 +961,15 @@ function MasterStageOverlay() {
                 transition={{ duration: 0.2 }}
                 className="pointer-events-none fixed top-[64px] left-1/2 -translate-x-1/2 z-40"
               >
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#041029]/95 border border-sky-400/45 text-white shadow-xl backdrop-blur-md">
-                  <span className="size-3 rounded-full border-2 border-sky-400/30 border-t-sky-300 animate-spin" />
-                  <span className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-sky-100">
+                <div
+                  className="inline-flex items-center gap-2 px-3 py-1 border border-white/15 text-white shadow-lg"
+                  style={{
+                    background: 'linear-gradient(180deg, #131B2E 0%, #0A0F1D 100%)',
+                    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14), inset 0 2px 0 #F59E0B'
+                  }}
+                >
+                  <span className="size-3 rounded-full border-2 border-white/25 border-t-[#F59E0B] animate-spin" />
+                  <span className="bc-data text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#E2E8F0]">
                     Memuat Data Siaran...
                   </span>
                 </div>
@@ -954,7 +978,7 @@ function MasterStageOverlay() {
           </AnimatePresence>
 
           {/* 1. UNIFIED ACTIVE STAGE LAYOUT SLOT (mode="wait" prevents overlapping exits/enters) */}
-          <AnimatePresence mode="wait" initial={false}>
+          <AnimatePresence mode="wait">
             {activeLayoutKey === 'frame-leaderboard' && (
               <motion.div
                 key="layout-frame-leaderboard"
@@ -1056,15 +1080,103 @@ function MasterStageOverlay() {
             {!isFrameMode && !hasBlockingModal && !showIntroSlate && hasHeader && !layers.bumper?.visible && (
               <motion.div
                 key="top-corner-bug"
-                initial={{ x: -24, opacity: 0 }}
+                initial={{ x: -48, opacity: 0 }}
                 animate={{ x: 0, opacity: 1 }}
-                exit={{ x: -24, opacity: 0 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                exit={{ x: -72, opacity: 0, transition: { duration: 0.28, ease: [0.4, 0, 1, 1] } }}
+                transition={{ duration: 0.44, ease: [0.16, 1, 0.3, 1] }}
                 className="fixed broadcast-top broadcast-left z-20"
               >
                 <ChampionshipCornerBug branding={branding} isLive={!isReplay} />
               </motion.div>
             )}
+          </AnimatePresence>
+
+          {/* 2b. SYMMETRICAL CENTERED BROADCAST EVENT RAIL IN SPLIT / CAMERA MODES */}
+          <AnimatePresence>
+            {!isFrameMode &&
+              !hasBlockingModal &&
+              !showIntroSlate &&
+              !layers.bumper?.visible &&
+              showsSplitHud &&
+              (autoCategoryBanner || autoRoundBadge) && (
+                <motion.div
+                  key="top-center-event-rail"
+                  initial={{ opacity: 1 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ y: -42, opacity: 0, transition: { duration: 0.28, ease: [0.4, 0, 1, 1] } }}
+                  className="fixed broadcast-top left-1/2 -translate-x-1/2 z-20"
+                  style={{ filter: 'drop-shadow(0 6px 16px rgba(0,0,0,0.42))' }}
+                >
+                  <div className="inline-flex h-[52px] items-stretch">
+                    <motion.div
+                      initial={{ y: -36, x: -16, opacity: 0 }}
+                      animate={{ y: 0, x: 0, opacity: 1 }}
+                      transition={{ duration: 0.42, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+                      className="inline-flex h-[52px] items-center px-6 bc-display text-sm font-black italic uppercase tracking-[0.12em] text-white"
+                      style={{
+                        background:
+                          effectiveCategory === 'speed'
+                            ? 'linear-gradient(118deg, #EF4444 0%, #DC1C2E 52%, #B91C1C 100%)'
+                            : RIBBON_PALETTE.cobaltGrad,
+                        clipPath: RIBBON_CLIPS.slantSm
+                      }}
+                    >
+                      {broadcastCategoryTitle(
+                        autoCategoryBanner || (effectiveCategory === 'speed' ? 'SPEED' : 'BOULDER'),
+                        effectiveCategory === 'speed' ? 'SPEED' : 'BOULDER'
+                      )}
+                    </motion.div>
+
+                    {autoRoundBadge && (
+                      <motion.div
+                        initial={{ y: -36, x: -16, opacity: 0 }}
+                        animate={{ y: 0, x: 0, opacity: 1 }}
+                        transition={{ duration: 0.42, delay: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                        className="-ml-2 inline-flex h-[52px] items-center px-6 bc-display text-sm font-black italic uppercase tracking-[0.12em] text-[#1B2028]"
+                        style={{
+                          background: RIBBON_PALETTE.goldGrad,
+                          clipPath: RIBBON_CLIPS.slantSm
+                        }}
+                      >
+                        {normalizeRoundLabel(autoRoundBadge)}
+                      </motion.div>
+                    )}
+
+                    <motion.div
+                      initial={{ y: -36, x: -16, opacity: 0 }}
+                      animate={{ y: 0, x: 0, opacity: 1 }}
+                      transition={{ duration: 0.42, delay: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                      className="-ml-2 inline-flex h-[52px] items-center gap-2 px-6 bc-data text-xs font-black uppercase tracking-[0.12em] text-white"
+                      style={{
+                        background: RIBBON_PALETTE.gunmetalGrad,
+                        clipPath: RIBBON_CLIPS.slantSm,
+                        boxShadow: `inset 0 -3px 0 ${
+                          roundPhase === 'hold' ? '#EF4444' : roundPhase === 'changeover' ? '#FFCA14' : '#10B981'
+                        }`
+                      }}
+                    >
+                      <span
+                        className="size-2 rounded-full flex-shrink-0 animate-pulse"
+                        style={{
+                          backgroundColor:
+                            roundPhase === 'hold' ? '#EF4444' : roundPhase === 'changeover' ? '#FFCA14' : '#10B981'
+                        }}
+                      />
+                      <span>
+                        {roundPhase === 'hold'
+                          ? 'TECHNICAL HOLD'
+                          : roundPhase === 'changeover'
+                          ? 'PERGANTIAN ATLET'
+                          : roundPhase === 'official'
+                          ? 'HASIL RESMI'
+                          : roundPhase === 'observation'
+                          ? 'OBSERVASI RUTE'
+                          : 'SEDANG MEMANJAT'}
+                      </span>
+                    </motion.div>
+                  </div>
+                </motion.div>
+              )}
           </AnimatePresence>
 
           {/* 4. REPLAY / HIGHLIGHT FRAME & HUD */}
@@ -1094,12 +1206,12 @@ function MasterStageOverlay() {
             )}
           </AnimatePresence>
 
-          {/* 6. BOULDER LIVE TIMER (Non-Frame Modes) */}
+          {/* 6. BOULDER LIVE TIMER (Non-Frame Modes, aligned on top baseline) */}
           <AnimatePresence>
-            {!isFrameMode && !isObservationMode && !showsSplitHud && showTimer && (
+            {!isFrameMode && !isObservationMode && showTimer && (
               <BoulderTimerWidget
                 timer={boulderTimer}
-                position={layers.timer?.position || 'top-right'}
+                position={showsSplitHud ? 'top-right' : (layers.timer?.position || 'top-right')}
                 hasHeaderBar={layers.headerBar?.visible}
                 hasTicker={layers.ticker?.visible}
               />
@@ -1133,21 +1245,15 @@ function MasterStageOverlay() {
                 />
               ) : (
                 <motion.div
-                  key="boulder-lt-wrap"
-                  initial={{ y: 50, opacity: 0 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  exit={{ y: 50, opacity: 0 }}
-                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                  key={`boulder-lt-${layoutMode}`}
+                  initial={{ opacity: 1 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ x: -64, opacity: 0, transition: { duration: 0.3, ease: [0.4, 0, 1, 1] } }}
                   className={`fixed broadcast-left broadcast-right z-20 flex flex-col items-center gap-2 ${layers.ticker?.visible ? 'broadcast-stage-with-ticker' : 'broadcast-bottom'}`}
                 >
-                  <div className={`w-full ${layoutMode === 'split-2' && splitTwoLowerThirds.length === 2 ? 'px-1.5' : 'max-w-6xl'} flex items-center gap-2`}>
-                    <CategoryBannerPill label={autoCategoryBanner} />
-                    <RoundBadgePill round={autoRoundBadge} />
-                    <RoundPhasePill phase={roundPhase} />
-                  </div>
                   {layoutMode === 'split-2' && splitTwoLowerThirds.length === 2 ? (
-                    <div className="w-full px-1.5 grid grid-cols-2 gap-6 items-end">
-                      {splitTwoLowerThirds.map((slot) => (
+                    <div className="w-full grid grid-cols-2 gap-4 items-end">
+                      {splitTwoLowerThirds.map((slot, idx) => (
                         <div key={`split-lt-${slot.routeNumber}`} className="w-full min-w-0">
                           <SoloRayaBoulderLowerThird
                             climber={slot.climber}
@@ -1164,28 +1270,50 @@ function MasterStageOverlay() {
                             roundLabel={autoRoundBadge}
                             showRouteBadge
                             compact
+                            delayOffset={idx * 0.14}
                           />
                         </div>
                       ))}
                     </div>
                   ) : (
-                    focusedBoulderData && (
-                      <div className="w-full max-w-6xl"><SoloRayaBoulderLowerThird
-                        climber={focusedBoulderData.climber}
-                        score={focusedBoulderData.score}
-                        totalTops={focusedBoulderData.totalTops}
-                        totalZones={focusedBoulderData.totalZones}
-                        totalAttempts={focusedBoulderData.totalAttempts}
-                        totalScore={focusedBoulderData.totalScore}
-                        routeNumber={focusedBoulderData.routeNumber}
-                        competitionId={effectiveCompetitionId}
-                        variant={layers.lowerThird?.variant || 'lt-default'}
-                        flashEvent={isReplay ? null : flashEvent}
-                        categoryLabel={autoCategoryBanner}
-                        roundLabel={autoRoundBadge}
-                        showRouteBadge
-                      /></div>
-                    )
+                    focusedBoulderData && (() => {
+                      const ltVariant = layers.lowerThird?.variant || 'lt-default'
+                      const ltMaxW =
+                        ltVariant === 'lt-simple'
+                          ? 'max-w-[720px]'
+                          : ltVariant === 'lt-club' || ltVariant === 'lt-category'
+                          ? 'max-w-[820px]'
+                          : 'max-w-[1020px]'
+                      return (
+                        <div className={`w-full ${ltMaxW} flex flex-col gap-1.5`}>
+                          <motion.div
+                            initial={{ x: -28, opacity: 0 }}
+                            animate={{ x: 0, opacity: 1 }}
+                            transition={{ duration: 0.38, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+                            className="flex items-center gap-1 pl-2"
+                          >
+                            <CategoryBannerPill label={autoCategoryBanner} />
+                            <RoundBadgePill round={autoRoundBadge} />
+                            <RoundPhasePill phase={roundPhase} />
+                          </motion.div>
+                          <SoloRayaBoulderLowerThird
+                            climber={focusedBoulderData.climber}
+                            score={focusedBoulderData.score}
+                            totalTops={focusedBoulderData.totalTops}
+                            totalZones={focusedBoulderData.totalZones}
+                            totalAttempts={focusedBoulderData.totalAttempts}
+                            totalScore={focusedBoulderData.totalScore}
+                            routeNumber={focusedBoulderData.routeNumber}
+                            competitionId={effectiveCompetitionId}
+                            variant={ltVariant}
+                            flashEvent={isReplay ? null : flashEvent}
+                            categoryLabel={autoCategoryBanner}
+                            roundLabel={autoRoundBadge}
+                            showRouteBadge
+                          />
+                        </div>
+                      )
+                    })()
                   )}
                 </motion.div>
               )
@@ -1197,9 +1325,9 @@ function MasterStageOverlay() {
             {activeModalKey === 'leaderboard' && (
               <motion.div
                 key="stage-leaderboard"
-                initial={{ opacity: 0, scale: 0.97, y: 12 }}
-                animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] } }}
-                exit={{ opacity: 0, scale: 0.98, y: 8, transition: { duration: 0.14, ease: [0.4, 0, 1, 1] } }}
+                initial={instantSwap ? false : { opacity: 0, y: 36, clipPath: 'inset(0 0 24% 0)' }}
+                animate={{ opacity: 1, y: 0, clipPath: 'inset(0 0 0% 0)', transition: instantSwap ? { duration: 0 } : { duration: 0.46, ease: [0.16, 1, 0.3, 1] } }}
+                exit={instantSwap ? { opacity: 1, transition: { duration: 0 } } : { opacity: 0, y: 20, clipPath: 'inset(18% 0 0 0)', transition: { duration: 0.24, ease: [0.4, 0, 1, 1] } }}
                 className={`fixed broadcast-safe z-20 flex items-center justify-center ${hasHeader ? 'pt-[72px]' : ''} ${layers.ticker?.visible ? 'pb-12' : ''}`}
               >
                 <SoloRayaFullLeaderboardCard
@@ -1221,9 +1349,9 @@ function MasterStageOverlay() {
             {activeModalKey === 'start-list' && (
               <motion.div
                 key="stage-start-list"
-                initial={{ opacity: 0, scale: 0.97, y: 12 }}
-                animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] } }}
-                exit={{ opacity: 0, scale: 0.98, y: 8, transition: { duration: 0.14, ease: [0.4, 0, 1, 1] } }}
+                initial={instantSwap ? false : { opacity: 0, y: 36, clipPath: 'inset(0 0 24% 0)' }}
+                animate={{ opacity: 1, y: 0, clipPath: 'inset(0 0 0% 0)', transition: instantSwap ? { duration: 0 } : { duration: 0.46, ease: [0.16, 1, 0.3, 1] } }}
+                exit={instantSwap ? { opacity: 1, transition: { duration: 0 } } : { opacity: 0, y: 20, clipPath: 'inset(18% 0 0 0)', transition: { duration: 0.24, ease: [0.4, 0, 1, 1] } }}
                 className={`fixed broadcast-safe z-20 flex items-center justify-center ${hasHeader ? 'pt-[72px]' : ''} ${layers.ticker?.visible ? 'pb-12' : ''}`}
               >
                 <StartListOverlayCard
@@ -1240,9 +1368,9 @@ function MasterStageOverlay() {
             {activeModalKey === 'podium' && (
               <motion.div
                 key="stage-podium"
-                initial={{ opacity: 0, scale: 0.97, y: 12 }}
-                animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] } }}
-                exit={{ opacity: 0, scale: 0.98, y: 8, transition: { duration: 0.14, ease: [0.4, 0, 1, 1] } }}
+                initial={instantSwap ? false : { opacity: 0, y: 36, clipPath: 'inset(0 0 24% 0)' }}
+                animate={{ opacity: 1, y: 0, clipPath: 'inset(0 0 0% 0)', transition: instantSwap ? { duration: 0 } : { duration: 0.46, ease: [0.16, 1, 0.3, 1] } }}
+                exit={instantSwap ? { opacity: 1, transition: { duration: 0 } } : { opacity: 0, y: 20, clipPath: 'inset(18% 0 0 0)', transition: { duration: 0.24, ease: [0.4, 0, 1, 1] } }}
                 className={`fixed broadcast-safe z-20 flex items-center justify-center ${hasHeader ? 'pt-[72px]' : ''} ${layers.ticker?.visible ? 'pb-12' : ''}`}
               >
                 <PodiumCelebrationCard
@@ -1259,9 +1387,9 @@ function MasterStageOverlay() {
             {activeModalKey === 'sponsor-slate' && (
               <motion.div
                 key="stage-sponsor-slate"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1, transition: { duration: 0.22 } }}
-                exit={{ opacity: 0, transition: { duration: 0.14 } }}
+                initial={instantSwap ? false : { opacity: 0, scale: 1.03 }}
+                animate={{ opacity: 1, scale: 1, transition: instantSwap ? { duration: 0 } : { duration: 0.35, ease: [0.16, 1, 0.3, 1] } }}
+                exit={instantSwap ? { opacity: 1, transition: { duration: 0 } } : { opacity: 0, scale: 0.99, transition: { duration: 0.18, ease: [0.4, 0, 1, 1] } }}
                 className="fixed inset-0 z-20"
               >
                 <GeneratedSponsorBoard
@@ -1276,9 +1404,9 @@ function MasterStageOverlay() {
             {activeModalKey === 'bumper' && (
               <motion.div
                 key="stage-bumper"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1, transition: { duration: 0.22 } }}
-                exit={{ opacity: 0, transition: { duration: 0.14 } }}
+                initial={instantSwap ? false : { opacity: 0, scale: 1.03 }}
+                animate={{ opacity: 1, scale: 1, transition: instantSwap ? { duration: 0 } : { duration: 0.35, ease: [0.16, 1, 0.3, 1] } }}
+                exit={instantSwap ? { opacity: 1, transition: { duration: 0 } } : { opacity: 0, scale: 0.99, transition: { duration: 0.18, ease: [0.4, 0, 1, 1] } }}
                 className="fixed inset-0 z-30"
               >
                 <BroadcastBreakBumper bumper={layers.bumper} sponsors={sponsors} branding={branding} />
@@ -1288,9 +1416,9 @@ function MasterStageOverlay() {
             {activeModalKey === 'intro-slate' && (
               <motion.div
                 key="stage-intro-slate"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1, transition: { duration: 0.24 } }}
-                exit={{ opacity: 0, transition: { duration: 0.16 } }}
+                initial={instantSwap ? false : { opacity: 0, scale: 1.03 }}
+                animate={{ opacity: 1, scale: 1, transition: instantSwap ? { duration: 0 } : { duration: 0.35, ease: [0.16, 1, 0.3, 1] } }}
+                exit={instantSwap ? { opacity: 1, transition: { duration: 0 } } : { opacity: 0, scale: 0.99, transition: { duration: 0.18, ease: [0.4, 0, 1, 1] } }}
                 className="fixed inset-0 z-30"
               >
                 <GeneratedIntroSlate intro={layers.introSlate} branding={branding} sponsors={sponsors} />
@@ -1330,25 +1458,31 @@ function MasterStageOverlay() {
                   layers.ticker?.visible ? 'bottom-16' : 'bottom-8'
                 }`}
               >
-                <div className="flex items-center gap-3 rounded-xl border border-sky-400/40 bg-[#041029]/95 px-4 py-2.5 text-white shadow-[0_14px_34px_rgba(2,8,28,0.65)]">
-                  <div className="flex items-end gap-[3px] h-5 px-1.5 py-1 rounded-md bg-sky-500/20 border border-sky-400/30">
-                    <span className="w-[3px] h-2 bg-sky-300 rounded-full animate-pulse" />
-                    <span className="w-[3px] h-3.5 bg-emerald-300 rounded-full animate-pulse" style={{ animationDelay: '150ms' }} />
-                    <span className="w-[3px] h-2.5 bg-sky-400 rounded-full animate-pulse" style={{ animationDelay: '300ms' }} />
+                <div
+                  className="flex items-center gap-3 border border-white/15 border-l-[3px] border-l-[#F59E0B] px-4 py-2.5 text-white shadow-[0_8px_24px_rgba(5,9,20,0.45)]"
+                  style={{
+                    background: 'linear-gradient(180deg, #131B2E 0%, #0A0F1D 100%)',
+                    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14), 0 8px 24px rgba(5,9,20,0.45)'
+                  }}
+                >
+                  <div className="flex items-end gap-[3px] h-5 px-1.5 py-1 bg-white/5 border border-white/15">
+                    <span className="w-[3px] h-2 bg-[#F59E0B] animate-pulse" />
+                    <span className="w-[3px] h-3.5 bg-[#10B981] animate-pulse" style={{ animationDelay: '150ms' }} />
+                    <span className="w-[3px] h-2.5 bg-[#F59E0B] animate-pulse" style={{ animationDelay: '300ms' }} />
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-black uppercase tracking-[0.16em] text-sky-300">
+                      <span className="bc-data text-[10px] font-black uppercase tracking-[0.16em] text-[#F59E0B]">
                         Sedang Diputar
                       </span>
-                      <span className="rounded bg-emerald-500/20 border border-emerald-400/35 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-300">
+                      <span className="bg-[#10B981]/20 border border-[#10B981]/40 px-1.5 py-0.5 bc-data text-[9px] font-bold uppercase tracking-wider text-emerald-300">
                         No Copyright
                       </span>
                     </div>
-                    <div className="text-sm font-black tracking-tight text-white truncate max-w-[340px]">
+                    <div className="bc-display text-sm font-black tracking-tight text-white truncate max-w-[340px]">
                       {nowPlayingToast.title}
                     </div>
-                    <div className="text-[11px] font-medium text-slate-300 truncate max-w-[340px]">
+                    <div className="bc-data text-[11px] font-medium text-[#94A3B8] truncate max-w-[340px]">
                       {nowPlayingToast.artist}
                     </div>
                   </div>
@@ -1357,15 +1491,25 @@ function MasterStageOverlay() {
             )}
           </AnimatePresence>
           </div>
+          )}
 
           {/* 13. HTML5 STINGER TRANSITION CURTAIN (Kept outside sceneKey so OBS pulses never cut off an active stinger) */}
           <AnimatePresence>
             {activeStinger && (
               <BroadcastStingerOverlay
+                key={activeStinger.key}
                 stinger={activeStinger}
                 branding={branding}
                 sfxMuted={Boolean(layers?.bgm?.muted)}
                 sfxVolume={layers?.bgm?.volume ?? 0.65}
+                respectReducedMotion={false}
+                onComplete={() => {
+                  if (stingerTimerRef.current) {
+                    clearTimeout(stingerTimerRef.current)
+                    stingerTimerRef.current = null
+                  }
+                  setActiveStinger((cur) => (cur?.key === activeStinger.key ? null : cur))
+                }}
               />
             )}
           </AnimatePresence>
@@ -1448,7 +1592,12 @@ function SoloRayaFrameWithLeaderboard({
           <ChampionshipHeaderBar branding={branding} isLive={!isReplay} />
         </BroadcastPlate>
       </div>
-      <div className="broadcast-stage-camera broadcast-camera-cutout">
+      <motion.div
+        className="broadcast-stage-camera broadcast-camera-cutout"
+        initial={{ opacity: 0, scale: 0.985 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+      >
         <BroadcastPlate tone="camera" className="relative z-10 flex h-full w-full min-h-0 flex-col">
           <AnimatePresence>
             {isReplay && <ReplayViewportFrame mode={replay?.mode} />}
@@ -1472,8 +1621,14 @@ function SoloRayaFrameWithLeaderboard({
             </AnimatePresence>
           </div>
         </BroadcastPlate>
-      </div>
-      <div className="broadcast-stage-dock">
+      </motion.div>
+      <motion.div
+        className="broadcast-stage-dock"
+        initial={{ x: 80, opacity: 0 }}
+        animate={{ x: 0, opacity: 1 }}
+        exit={{ x: 64, opacity: 0 }}
+        transition={{ duration: 0.48, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+      >
         <BroadcastSidebarRail
           leaderboard={dockedRows}
           dockedTitle={category === 'speed' ? (speedRound === 'finals' ? 'SPEED FINAL' : 'SPEED STANDINGS') : 'LEADERBOARD'}
@@ -1490,7 +1645,7 @@ function SoloRayaFrameWithLeaderboard({
           roundBadge={roundBadge}
           isLoading={isLoading}
         />
-      </div>
+      </motion.div>
       {showLowerThird && (
         <div className="broadcast-stage-lower">
           {category === 'speed' ? (
@@ -1553,16 +1708,9 @@ function SplitScreenHud({
   isLoading = false,
   camera = null
 }) {
-  const topPad = hasHeaderBar || timer ? '72px' : '0px'
-  const bottomPad = `${(hasLowerThird ? (category === 'speed' ? 116 : layoutMode === 'split-2' ? 136 : 124) : 0) + (hasTicker ? 48 : 0)}px`
+  const topPad = hasHeaderBar || timer ? '64px' : '0px'
+  const bottomPad = `${(hasLowerThird ? (category === 'speed' ? 116 : layoutMode === 'split-2' ? 116 : 112) : 0) + (hasTicker ? 48 : 0)}px`
   const splitStyle = { '--broadcast-split-top': topPad, '--broadcast-split-bottom': bottomPad }
-  const timerOnLeft = timerPosition?.endsWith('left')
-  const timerOnBottom = timerPosition?.startsWith('bottom')
-  const timerRail = timer && (
-    <div className={`broadcast-split-rail ${timerOnLeft ? '!justify-start' : ''}`}>
-      <SoloRayaTimerCard timerState={timer} />
-    </div>
-  )
 
   const pipDockedRows = useMemo(() => {
     if (category === 'boulder') return boulderLeaderboard || []
@@ -1591,7 +1739,6 @@ function SplitScreenHud({
         style={splitStyle}
       >
         {replay?.active && <ReplayLabel replay={replay} />}
-        {!timerOnBottom && timerRail}
         <div className="flex flex-1 min-h-0 gap-4 relative z-0">
           <div className="flex-1 relative z-0 broadcast-camera-cutout">
             <BroadcastPlate tone="camera" className="relative z-10 w-full h-full flex flex-col justify-between p-3.5">
@@ -1624,7 +1771,6 @@ function SplitScreenHud({
             />
           </motion.div>
         </div>
-        {timerOnBottom && timerRail}
       </motion.div>
     )
   }
@@ -1641,16 +1787,15 @@ function SplitScreenHud({
   return (
     <motion.div
       key={`hud-${layoutMode}`}
-      initial={{ opacity: 0, scale: 0.99 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.99 }}
-      transition={{ duration: 0.35 }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.25 }}
       className="pointer-events-none absolute broadcast-safe z-10 broadcast-split-hud flex flex-col gap-2.5"
       style={splitStyle}
     >
       {replay?.active && <ReplayLabel replay={replay} />}
-      {!timerOnBottom && timerRail}
-      <div className={`min-h-0 flex-1 grid gap-1.5 bg-[#040B1F]/70 p-1.5 rounded-lg border border-sky-300/25 shadow-2xl ${gridClass}`}>
+      <div className={`min-h-0 flex-1 grid gap-[4px] bg-transparent p-0 ${gridClass}`}>
         {activeSlots.map((routeNum, idx) => {
           const slotData = category === 'boulder' ? getActiveClimberForRoute(routeNum) : null
           const isLaneA = idx === 0
@@ -1681,9 +1826,13 @@ function SplitScreenHud({
             : null
 
           return (
-            <div
+            <motion.div
               key={`${routeNum}-${idx}`}
-              className={`relative min-h-0 flex flex-col justify-between rounded border border-sky-200/25 overflow-hidden bg-transparent p-3 ${spanClass}`}
+              initial={{ opacity: 0, scale: 0.985 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.36, delay: idx * 0.08, ease: [0.16, 1, 0.3, 1] }}
+              className={`relative min-h-0 flex flex-col justify-between border border-white/25 overflow-hidden bg-transparent p-3 ${spanClass}`}
+              style={{ boxShadow: 'inset 0 0 0 1px rgba(10,15,29,0.55)' }}
             >
               {camera?.enabled && !showStandbyDesign && (
                 <BroadcastCameraFeed
@@ -1702,123 +1851,183 @@ function SplitScreenHud({
                 />
               )}
 
-              {/* Compact International Corner Telemetry Tag */}
+              {/* Compact Slanted Corner Telemetry Tags */}
               <div className="relative z-10 flex items-start justify-between gap-2">
-                <div className="broadcast-plate-wrap !w-auto max-w-[85%]">
+                <motion.div
+                  initial={{ x: -42, clipPath: 'inset(0 100% 0 0)', opacity: 0 }}
+                  animate={{ x: 0, clipPath: 'inset(0 0% 0 0)', opacity: 1 }}
+                  exit={{ x: -36, opacity: 0 }}
+                  transition={{ duration: 0.46, delay: 0.12 + idx * 0.12, ease: [0.16, 1, 0.3, 1] }}
+                  className="relative inline-flex max-w-[80%]"
+                  style={{ filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.42))' }}
+                >
                   <div
-                    className="inline-flex items-center gap-2 px-3 py-1.5 text-white shadow"
+                    className="inline-flex h-[30px] items-center pl-3.5 pr-4 bc-data text-[11px] font-black tracking-[0.14em] uppercase"
                     style={{
-                      background: 'linear-gradient(180deg, rgba(13,38,108,0.94) 0%, rgba(5,16,48,0.96) 100%)',
-                      clipPath: 'polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%)',
-                      borderLeft: category === 'speed' ? (isLaneA ? '4px solid #EF4444' : '4px solid #0EA5E9') : '4px solid #38BDF8'
+                      background:
+                        category === 'speed'
+                          ? isLaneA
+                            ? RIBBON_PALETTE.cobaltGrad
+                            : 'linear-gradient(118deg, #EF4444 0%, #DC1C2E 52%, #B91C1C 100%)'
+                          : RIBBON_PALETTE.goldGrad,
+                      color: category === 'speed' ? '#FFFFFF' : '#1B2028',
+                      clipPath: RIBBON_CLIPS.slantSm
                     }}
                   >
-                    <span className="text-[11px] font-black tracking-wider uppercase text-sky-300">
-                      {category === 'speed' ? (isLaneA ? 'LANE A' : 'LANE B') : `B${routeNum}`}
-                    </span>
+                    {category === 'speed' ? (isLaneA ? 'LANE A' : 'LANE B') : `B${routeNum}`}
+                  </div>
 
+                  <div
+                    className="-ml-2 inline-flex h-[30px] items-center gap-2 pl-4 pr-5 text-white min-w-0"
+                    style={{
+                      background:
+                        category === 'boulder' && (isDuplicatedByLowerThird || climberName)
+                          ? RIBBON_PALETTE.cobaltGrad
+                          : RIBBON_PALETTE.gunmetalGrad,
+                      clipPath: RIBBON_CLIPS.slantSm
+                    }}
+                  >
                     {category === 'boulder' ? (
                       isDuplicatedByLowerThird ? (
-                        <span className="text-xs font-extrabold uppercase tracking-wide text-white">
-                          LIVE FOCUS
-                        </span>
+                        <>
+                          <span className="size-1.5 rounded-full bg-[#FFCA14] animate-pulse" aria-hidden="true" />
+                          <span className="bc-data text-[11px] font-black uppercase tracking-[0.12em] text-white">
+                            ON WALL
+                          </span>
+                        </>
                       ) : climberName ? (
                         <>
                           {bib && (
-                            <span className="text-xs font-black text-amber-300 tabular-nums" style={{ fontFamily: "'Chakra Petch', monospace" }}>
+                            <span className="bc-data text-[11px] font-black text-[#FFCA14] tabular-nums">
                               #{String(bib).padStart(2, '0')}
                             </span>
                           )}
-                          <span className="text-xs font-bold text-white truncate max-w-[210px]">
+                          <span className="bc-data text-xs font-bold text-white truncate max-w-[200px]">
                             {climberName}
                           </span>
                         </>
                       ) : (
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                        <span className="bc-data text-[11px] font-bold uppercase tracking-[0.12em] text-[#CBD5E1]">
                           {slotStatus === 'DONE' ? 'DONE' : 'STANDBY'}
                         </span>
                       )
                     ) : (
-                      <span className="text-xs font-bold text-white truncate max-w-[200px]">
+                      <span className="bc-data text-xs font-bold text-white truncate max-w-[200px]">
                         {climberName}
                       </span>
                     )}
                   </div>
-                </div>
+                </motion.div>
 
                 {category === 'boulder' && climberName ? (
-                  <div className="broadcast-plate-wrap !w-auto">
-                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#051030]/90 border border-sky-300/30 text-[11px] font-black text-white tabular-nums">
-                      <span>ATT {attempts}</span>
-                      {hasZone && <span className="px-1.5 py-0.5 rounded bg-amber-400 text-[#06184D]">ZONE</span>}
-                      {hasTop && <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-white">TOP</span>}
-                    </div>
-                  </div>
-                ) : category === 'speed' ? (
-                  <div className="broadcast-plate-wrap !w-auto">
-                    <span
-                      className="px-2.5 py-1 rounded bg-[#051030]/90 border border-sky-300/30 text-sm font-black text-white tabular-nums"
-                      style={{ fontFamily: "'Chakra Petch', monospace" }}
-                    >
-                      {formatSpeedResult(speedClimber?.finalDuration, speedClimber?.status)}
+                  <motion.div
+                    initial={{ x: 36, clipPath: 'inset(0 0 0 100%)', opacity: 0 }}
+                    animate={{ x: 0, clipPath: 'inset(0 0 0 0%)', opacity: 1 }}
+                    exit={{ x: 32, opacity: 0 }}
+                    transition={{ duration: 0.44, delay: 0.18 + idx * 0.12, ease: [0.16, 1, 0.3, 1] }}
+                    className="inline-flex h-[30px] items-center gap-1.5 pl-4 pr-4 text-white bc-data text-[11px] font-bold tabular-nums"
+                    style={{
+                      background: RIBBON_PALETTE.gunmetalDarkGrad,
+                      clipPath: RIBBON_CLIPS.slantSm,
+                      filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.42))'
+                    }}
+                  >
+                    <span className="tracking-[0.12em] text-[#CBD5E1]">
+                      ATT <strong className="text-[#FFCA14] font-black">{attempts}</strong>
                     </span>
-                  </div>
+                    <span
+                      className={`size-[18px] flex items-center justify-center text-[10px] font-black ${
+                        hasZone
+                          ? 'bg-[#FFCA14] text-[#1B2028]'
+                          : 'bg-white/10 text-[#94A3B8]'
+                      }`}
+                    >
+                      Z
+                    </span>
+                    <span
+                      className={`size-[18px] flex items-center justify-center text-[10px] font-black ${
+                        hasTop
+                          ? 'bg-[#10B981] text-[#04150F]'
+                          : 'bg-white/10 text-[#94A3B8]'
+                      }`}
+                    >
+                      T
+                    </span>
+                  </motion.div>
+                ) : category === 'speed' ? (
+                  <motion.span
+                    initial={{ x: 36, clipPath: 'inset(0 0 0 100%)', opacity: 0 }}
+                    animate={{ x: 0, clipPath: 'inset(0 0 0 0%)', opacity: 1 }}
+                    exit={{ x: 32, opacity: 0 }}
+                    transition={{ duration: 0.44, delay: 0.18 + idx * 0.12, ease: [0.16, 1, 0.3, 1] }}
+                    className="inline-flex h-[30px] items-center pl-4 pr-4 text-white bc-data text-sm font-black tabular-nums"
+                    style={{
+                      background: RIBBON_PALETTE.gunmetalDarkGrad,
+                      clipPath: RIBBON_CLIPS.slantSm,
+                      filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.42))'
+                    }}
+                  >
+                    {formatSpeedResult(speedClimber?.finalDuration, speedClimber?.status)}
+                  </motion.span>
                 ) : null}
               </div>
 
-              {/* Slot-local TOP / ZONE flash pill or bottom standby pill */}
+              {/* Slot-local TOP / ZONE flash ribbon or bottom standby pill */}
               {category === 'boulder' && !climberName && !maskEmptySlots && (
                 <div className="relative z-10 flex items-center justify-between gap-2">
                   <BroadcastPlate as="span" tone="obsidian" className="broadcast-pill !py-1 !px-3 !text-[10px]">
-                    BOULDER {routeNum} • {slotStatus === 'DONE' ? 'SELESAI' : 'MENUNGGU ROTASI'}
+                    BOULDER {routeNum} · {slotStatus === 'DONE' ? 'SELESAI' : 'MENUNGGU ROTASI'}
                   </BroadcastPlate>
                 </div>
               )}
               <AnimatePresence>
                 {slotFlash && (
                   <motion.div
-                    initial={{ y: 16, opacity: 0, scale: 0.92 }}
+                    initial={{ y: 16, opacity: 0, scale: 0.94 }}
                     animate={{ y: 0, opacity: 1, scale: 1 }}
                     exit={{ y: -10, opacity: 0 }}
-                    className={`relative z-10 mx-auto mb-2 px-5 py-1.5 rounded-full font-black italic text-sm tracking-widest uppercase shadow-xl border-2 ${
+                    className={`relative z-10 mx-auto mb-2 px-5 py-1.5 bc-display font-black italic text-sm tracking-[0.14em] uppercase border border-white/25 shadow-lg ${
                       slotFlash.type === 'TOP'
-                        ? 'bg-emerald-500 text-white border-white'
-                        : 'bg-amber-400 text-[#06184D] border-[#0A2472]'
+                        ? 'bg-[#10B981] text-[#04150F]'
+                        : 'bg-[#F59E0B] text-[#090D16]'
                     }`}
-                    style={{ fontFamily: "'Montserrat', sans-serif" }}
                   >
                     {slotFlash.type}! — ATTEMPT {slotFlash.attempts}
                   </motion.div>
                 )}
               </AnimatePresence>
-            </div>
+            </motion.div>
           )
         })}
       </div>
-      {timerOnBottom && timerRail}
 
       {/* Persistent Scoreboard Matrix Strip (hidden when Lower Third already occupies bottom band) */}
       {!hasLowerThird && category === 'boulder' && boulderLeaderboard.length > 0 && (
-        <div className="bg-white/95 border-2 border-[#0A2472] rounded-xl px-4 py-2 flex items-center gap-4 overflow-hidden shadow-xl">
+        <div
+          className="border border-white/15 border-l-[3px] border-l-[#F59E0B] px-4 py-2 flex items-center gap-4 overflow-hidden text-white"
+          style={{
+            background: 'linear-gradient(180deg, #131B2E 0%, #0A0F1D 100%)',
+            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14), 0 6px 20px rgba(5,9,20,0.36)'
+          }}
+        >
           <div className="flex items-center gap-2 flex-shrink-0">
-            <span className="px-2.5 py-0.5 rounded bg-[#0A2472] text-white text-[10px] font-black italic uppercase tracking-wider">
+            <span className="px-2.5 py-0.5 bg-[#F59E0B] text-[#090D16] bc-data text-[10px] font-black uppercase tracking-[0.16em]">
               TOP LEADERS
             </span>
-            <TripleSlashAccent color={COBALT} className="h-4" size="sm" />
           </div>
           <div className="grid grid-cols-5 items-center gap-3 flex-1 min-w-0">
             {boulderLeaderboard.slice(0, 5).map((c) => {
               const tops = (c.scores || []).filter((s) => s.isTop).length
               const zones = (c.scores || []).filter((s) => s.isZone).length
               return (
-                <div key={c.id} className="flex min-w-0 items-center gap-2 text-sm text-[#0A2472]">
-                  <span className="font-black italic tabular-nums" style={{ fontFamily: "'Chakra Petch', monospace" }}>
+                <div key={c.id} className="flex min-w-0 items-center gap-2 text-sm text-white">
+                  <span className="bc-data font-bold tabular-nums text-[#F59E0B]">
                     {c.rank}.
                   </span>
-                  <span className="broadcast-name">
+                  <span className="broadcast-name text-white truncate">
                     {c.name}
                   </span>
-                  <span className="px-1.5 py-0.5 rounded bg-[#0A2472] text-white text-[11px] font-bold tabular-nums" style={{ fontFamily: "'Chakra Petch', monospace" }}>
+                  <span className="px-1.5 py-0.5 bg-white/10 border border-white/15 text-[#F4F5F7] bc-data text-[11px] font-bold tabular-nums flex-shrink-0">
                     {tops}T {zones}Z
                   </span>
                 </div>
@@ -1887,11 +2096,10 @@ function SpeedLowerThirdWrapper({ raceState, competition, climbers, speedRound, 
   return (
     <motion.div
       key="speed-lower-third"
-      initial={{ y: 80, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      exit={{ y: 80, opacity: 0 }}
-      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-      className={`fixed broadcast-left broadcast-right z-20 mx-auto max-w-7xl ${hasTicker ? 'broadcast-stage-with-ticker' : 'broadcast-bottom'}`}
+      initial={{ opacity: 1 }}
+      animate={{ opacity: 1 }}
+      exit={{ clipPath: 'inset(0 50% 0 50%)', opacity: 0, transition: { duration: 0.3, ease: [0.4, 0, 1, 1] } }}
+      className={`fixed broadcast-left broadcast-right z-20 mx-auto max-w-[1560px] ${hasTicker ? 'broadcast-stage-with-ticker' : 'broadcast-bottom'}`}
     >
       <SpeedLowerThirdContent
         raceState={raceState}
@@ -1974,77 +2182,85 @@ function ReplayLabel({ replay }) {
     ? `REKAP ${replay.recapCurrent}/${replay.recapTotal}`
     : replay?.label || (isHighlight ? 'HIGHLIGHT MOMENT' : 'INSTANT REPLAY')
 
-  const accent = isHighlight ? '#F5C542' : '#DC2626'
-  const accentSoft = isHighlight ? '#FBD34D' : '#EF4444'
-  const chamfer = 'polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%)'
-  const chipBase = 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-black uppercase tracking-[0.14em] text-white bg-[#0F172A]/95 border-b-2'
+  const accent = isHighlight ? '#FFCA14' : '#DC1C2E'
+  const chipBase = 'inline-flex items-center gap-1.5 px-5 py-1.5 bc-data text-xs font-black uppercase tracking-[0.14em] text-white'
 
   return (
     <div className="flex flex-col items-start gap-2">
-      <div className="inline-flex flex-col items-stretch drop-shadow-[0_8px_20px_rgba(0,0,0,0.55)]">
+      <div className="inline-flex flex-col items-stretch" style={{ filter: 'drop-shadow(0 6px 14px rgba(0,0,0,0.45))' }}>
         <div className="flex items-stretch gap-1">
-          {/* Primary tag: REPLAY / HIGHLIGHT */}
-          <div
-            className="relative overflow-hidden flex items-center gap-2.5 pl-4 pr-6 py-2 text-white"
-            style={{
-              background: `linear-gradient(180deg, ${accentSoft}, ${accent})`,
-              clipPath: 'polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%)',
-              color: isHighlight ? '#1A1200' : '#fff'
-            }}
-          >
+          {/* Primary tag: REC / REPLAY style (White plate on Gold offset backing) */}
+          <div className="relative inline-flex">
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-transparent via-white/30 to-transparent replay-sheen-bar"
+              className="absolute inset-0 bg-[#FFCA14] translate-x-[3px] translate-y-[3px]"
+              style={{ clipPath: RIBBON_CLIPS.slantSm }}
             />
-            {isHighlight ? (
-              <Star size={18} className="relative fill-current" />
-            ) : (
-              <RotateCcw size={18} className="relative replay-icon-spin" />
-            )}
-            <span className="relative text-[17px] font-black italic tracking-[0.14em] uppercase leading-none" style={{ fontFamily: "'Montserrat', sans-serif" }}>
-              {titleText}
-            </span>
-            <span className="relative size-2 rounded-full bg-current animate-pulse" />
+            <div
+              className="relative overflow-hidden flex items-center gap-2.5 px-5 py-2"
+              style={{
+                background: isHighlight ? RIBBON_PALETTE.goldGrad : RIBBON_PALETTE.white,
+                clipPath: RIBBON_CLIPS.slantSm,
+                color: '#1B2028'
+              }}
+            >
+              <span className="relative size-2 rounded-full animate-pulse" style={{ backgroundColor: isHighlight ? '#1B2028' : '#EF4444' }} />
+              <span className="relative bc-display text-[16px] font-black italic tracking-[0.14em] uppercase leading-none">
+                {titleText}
+              </span>
+            </div>
           </div>
 
           {replay?.speedLabel && (
-            <span className={chipBase} style={{ clipPath: chamfer, borderColor: '#22D3EE' }}>
-              <span className="text-cyan-300">{replay.speedLabel}</span>
-              <span className="font-mono px-1.5 py-0.5 bg-cyan-400/15 text-cyan-200">0.5×</span>
+            <span
+              className={chipBase}
+              style={{ background: RIBBON_PALETTE.cobaltGrad, clipPath: RIBBON_CLIPS.slantSm }}
+            >
+              <span>{replay.speedLabel}</span>
+              <span className="px-1.5 py-0.5 bg-white/15 text-[#FFCA14]">0.5×</span>
             </span>
           )}
 
-          <span className={`${chipBase} tabular-nums`} style={{ clipPath: chamfer, borderColor: accent }}>
-            <span className="text-[10px] opacity-60">{isHighlight ? 'HLT' : 'RPL'}</span>
-            <span style={{ fontFamily: "'Chakra Petch', monospace" }} className="text-sm font-bold tracking-normal">
+          <span
+            className={`${chipBase} tabular-nums`}
+            style={{ background: RIBBON_PALETTE.gunmetalGrad, clipPath: RIBBON_CLIPS.slantSm }}
+          >
+            <span className="text-[10px] text-[#FFCA14]">{isHighlight ? 'HLT' : 'RPL'}</span>
+            <span className="text-sm font-bold tracking-normal">
               {formattedTimecode}
             </span>
           </span>
 
           {durationSec > 0 && (
-            <span className={`${chipBase} tabular-nums`} style={{ clipPath: chamfer, borderColor: '#64748B' }}>
-              <span style={{ fontFamily: "'Chakra Petch', monospace" }} className="text-sm font-bold tracking-normal">
+            <span
+              className={`${chipBase} tabular-nums`}
+              style={{ background: RIBBON_PALETTE.gunmetalDarkGrad, clipPath: RIBBON_CLIPS.slantSm }}
+            >
+              <span className="text-sm font-bold tracking-normal">
                 {durationSec.toFixed(durationSec % 1 ? 1 : 0)}s
               </span>
             </span>
           )}
 
           {replay?.metricLabel && (
-            <span className={chipBase} style={{ clipPath: chamfer, borderColor: '#10B981' }}>
-              <span className="text-emerald-300">{replay.metricLabel}</span>
+            <span
+              className={chipBase}
+              style={{ background: 'linear-gradient(118deg, #34D399 0%, #10B981 52%, #059669 100%)', color: '#04150F', clipPath: RIBBON_CLIPS.slantSm }}
+            >
+              <span>{replay.metricLabel}</span>
             </span>
           )}
         </div>
 
         {/* Replay progress / scan track */}
-        <div className="mt-1 h-[3px] w-full bg-black/60 overflow-hidden">
+        <div className="mt-1.5 h-[3px] w-full bg-black/60 overflow-hidden">
           {durationSec > 0 ? (
             <motion.div
               key={`rpl-prog-${replay?.clipTimestamp || durationSec}`}
               initial={{ scaleX: 0 }}
               animate={{ scaleX: 1 }}
               transition={{ duration: durationSec, ease: 'linear' }}
-              style={{ transformOrigin: 'left', willChange: 'transform', background: `linear-gradient(90deg, ${accent}, ${accentSoft}, #fff)` }}
+              style={{ transformOrigin: 'left', willChange: 'transform', background: `linear-gradient(90deg, #0E63D9, #FFCA14, #FFFFFF)` }}
               className="h-full w-full"
             />
           ) : (
@@ -2061,10 +2277,13 @@ function ReplayLabel({ replay }) {
           initial={{ x: -16, opacity: 0 }}
           animate={{ x: 0, opacity: 1 }}
           transition={{ delay: 0.08, duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-          className="flex items-center gap-2.5 pl-3 pr-5 py-1.5 bg-[#090E1A]/90 border-l-4"
-          style={{ borderColor: accent, clipPath: chamfer }}
+          className="flex items-center gap-2.5 pl-5 pr-6 py-1.5 text-white"
+          style={{
+            background: RIBBON_PALETTE.cobaltGrad,
+            clipPath: RIBBON_CLIPS.slantSm
+          }}
         >
-          <span className="text-xs sm:text-sm font-bold text-white uppercase tracking-[0.14em]">{replay.sublabel}</span>
+          <span className="bc-data text-xs sm:text-sm font-bold text-white uppercase tracking-[0.14em]">{replay.sublabel}</span>
         </motion.div>
       )}
     </div>
@@ -2092,14 +2311,15 @@ function BoulderTimerWidget({ timer, position, hasHeaderBar, hasTicker }) {
   const offset = position === 'top-left' && hasHeaderBar
     ? 'top-[130px]'
     : position.startsWith('bottom') && hasTicker ? 'broadcast-stage-with-ticker' : ''
+  const enterX = position.endsWith('left') ? -64 : 64
 
   return (
     <motion.div
       key="boulder-timer-widget"
-      initial={{ opacity: 0, scale: 0.9 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.9 }}
-      transition={{ duration: 0.35 }}
+      initial={{ x: enterX, opacity: 0 }}
+      animate={{ x: 0, opacity: 1 }}
+      exit={{ x: enterX, opacity: 0, transition: { duration: 0.28, ease: [0.4, 0, 1, 1] } }}
+      transition={{ duration: 0.44, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
       className={`fixed ${broadcastPosition(position)} ${offset} z-20`}
     >
       <SoloRayaTimerCard timerState={timer} />
@@ -2122,33 +2342,39 @@ function BroadcastFlashBanner({ event, climbers }) {
       transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
       className="fixed top-[126px] left-1/2 -translate-x-1/2 z-40"
     >
-      <div className="flex items-center gap-4 px-5 py-2.5 rounded-xl bg-white border-2 border-[#0A2472] shadow-[0_12px_35px_rgba(10,36,114,0.45)]">
-        <span
-          className={`px-3.5 py-1 rounded-lg text-base font-black italic uppercase tracking-wider ${
-            isTop
-              ? 'bg-emerald-600 text-white'
-              : isZone
-              ? 'bg-amber-400 text-[#06184D]'
-              : 'bg-[#0A2472] text-white'
-          }`}
-          style={{ fontFamily: "'Montserrat', sans-serif" }}
-        >
-          {event.type}!
-        </span>
-        <div>
-          <div
-            className="text-base font-black italic text-[#0A2472] uppercase leading-tight"
-            style={{ fontFamily: "'Montserrat', sans-serif" }}
+      <div style={{ filter: 'drop-shadow(0 8px 18px rgba(0,0,0,0.45))' }}>
+        <div className="flex items-stretch">
+          <span
+            className="flex items-center pl-6 pr-7 py-2.5 bc-display text-base font-black italic uppercase tracking-[0.14em]"
+            style={{
+              background: isTop
+                ? 'linear-gradient(118deg, #34D399 0%, #10B981 52%, #059669 100%)'
+                : isZone
+                ? RIBBON_PALETTE.goldGrad
+                : 'linear-gradient(118deg, #EF4444 0%, #DC1C2E 52%, #B91C1C 100%)',
+              color: isTop ? '#04150F' : isZone ? '#1B2028' : '#FFFFFF',
+              clipPath: RIBBON_CLIPS.slantBoth
+            }}
           >
-            {extractCleanName(name)}
-          </div>
-          <div className="text-xs font-bold text-[#12369E]" style={{ fontFamily: "'Chakra Petch', monospace" }}>
-            {event.discipline === 'speed'
-              ? `LANE ${event.lane} • ${event.value}`
-              : `BOULDER ${event.routeNumber} • ATTEMPT ${event.attempts}`}
+            {event.type}!
+          </span>
+          <div
+            className="-ml-2.5 flex items-center gap-4 pl-7 pr-7 py-2 text-white"
+            style={{ background: RIBBON_PALETTE.cobaltGrad, clipPath: RIBBON_CLIPS.slantBoth }}
+          >
+            <div>
+              <div className="bc-display text-lg font-black uppercase leading-tight text-white">
+                {extractCleanName(name)}
+              </div>
+              <div className="bc-data text-xs font-bold tracking-[0.14em] text-[#FFCA14] uppercase">
+                {event.discipline === 'speed'
+                  ? `LANE ${event.lane} · ${event.value}`
+                  : `BOULDER ${event.routeNumber} · ATTEMPT ${event.attempts}`}
+              </div>
+            </div>
+            <RibbonSlashes count={3} color="#FFFFFF" className="h-7" />
           </div>
         </div>
-        <TripleSlashAccent color={COBALT} className="h-6" size="sm" />
       </div>
     </motion.div>
   )

@@ -83,12 +83,18 @@ function LiveScorePage() {
     }
   }
 
-  const handleExportStartList = () => {
+  const handleExportStartList = async () => {
     if (climbers.length === 0) {
       alert('Tidak ada atlet yang tersedia untuk Start List')
       return
     }
-    generateStartListPDF(climbers, competition, 'Qualification')
+    const round = competition.round === 'final' ? 'Final' : competition.round === 'semifinal' ? 'Semifinal' : 'Qualification'
+    try {
+      await generateStartListPDF(climbers, competition, round)
+    } catch (error) {
+      console.error('Error generating PDF:', error)
+      alert('Error saat generate PDF. Silakan coba lagi.')
+    }
   }
 
   const handleExportResultList = async () => {
