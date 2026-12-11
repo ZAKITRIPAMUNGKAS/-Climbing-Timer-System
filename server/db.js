@@ -214,6 +214,10 @@ function createPgPoolAdapter() {
 }
 
 function createMysqlPoolAdapter() {
+  const parsedConnectionLimit = parseInt(process.env.DB_CONNECTION_LIMIT, 10);
+  const connectionLimit = Number.isFinite(parsedConnectionLimit) && parsedConnectionLimit > 0
+    ? parsedConnectionLimit
+    : 5;
   const dbConfig = {
     host: process.env.DB_HOST || 'localhost',
     user: process.env.DB_USER || 'root',
@@ -221,11 +225,14 @@ function createMysqlPoolAdapter() {
     database: process.env.DB_NAME || 'fpti_karanganyar',
     port: process.env.DB_PORT || 3306,
     waitForConnections: true,
-    connectionLimit: 10,
+    connectionLimit,
+    maxIdle: connectionLimit,
+    idleTimeout: 60000,
     queueLimit: 0,
-    authPlugin: 'mysql_native_password',
-    ssl: false,
-    reconnect: true
+    connectTimeout: 10000,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10000,
+    ssl: false
   };
   const pool = mysql.createPool(dbConfig);
   pool.isPostgres = false;
