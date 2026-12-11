@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { io } from '../utils/realtimeSocket'
+import { resolveCameraSources } from '../utils/broadcastStudio'
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion'
 import { RotateCcw, Star, Radio } from 'lucide-react'
 import OverlayLayout from '../components/OverlayLayout'
@@ -128,6 +129,8 @@ const DEFAULT_STAGE_STATE = {
       cam2DeviceId: '',
       cam2Label: '',
       streamUrl: '',
+      cam2StreamUrl: '',
+      program: 'cam1',
       mirror: false
     }
   },
@@ -326,7 +329,9 @@ function MasterStageOverlay() {
           })
         })
       }
-      prevReplayActiveRef.current = Boolean(nextState?.layers?.replay?.active)
+      if (nextState?.layers?.replay && 'active' in nextState.layers.replay) {
+        prevReplayActiveRef.current = Boolean(nextState.layers.replay.active)
+      }
       setStageState((prev) => {
         const mergedLayers = { ...prev.layers }
         if (nextState?.layers) {
@@ -388,6 +393,10 @@ function MasterStageOverlay() {
 
     const readyFallbackTimer = setTimeout(() => setStateReady(true), 1200)
     const socket = io()
+    let isSocketConnected = false
+    let lastPolledJson = ''
+    socket.on('connect', () => { isSocketConnected = true })
+    socket.on('disconnect', () => { isSocketConnected = false })
     const triggerStingerCurtain = (stingerObj) => {
       if (!stingerObj) return 0
       const { cutMs, totalMs } = resolveStingerTiming(stingerObj.style || 'diagonal-wipe', stingerObj.speed)
@@ -402,7 +411,7 @@ function MasterStageOverlay() {
       return cutMs
     }
 
-    socket.on('broadcast-state', (nextState) => {
+    const applyIncomingState = (nextState) => {
       if (!nextState) return
       setStateReady(true)
 
@@ -490,7 +499,7 @@ function MasterStageOverlay() {
           applyStageState(nextState, false)
         }
       }
-    })
+    }
 
     socket.on('broadcast:direct-patch', (patch) => {
       if (!patch || typeof patch !== 'object') return
@@ -546,6 +555,8 @@ function MasterStageOverlay() {
       flashTimerRef.current = setTimeout(() => setFlashEvent(null), 3600)
     })
 
+    socket.on('broadcast-state', applyIncomingState)
+
     socket.on('broadcast-sponsors-updated', fetchSponsors)
     socket.on('race-state', setRaceState)
     socket.on('score-updated', () => window.dispatchEvent(new CustomEvent('stage-refresh-boulder')))
@@ -577,6 +588,21 @@ function MasterStageOverlay() {
 
     fetchSponsors()
 
+    const pollTimer = setInterval(async () => {
+      if (isSocketConnected) return
+      try {
+        const res = await fetch('/api/broadcast/state', { cache: 'no-store' })
+        if (!res.ok) return
+        const text = await res.text()
+        if (!text || text === lastPolledJson) return
+        lastPolledJson = text
+        const nextState = JSON.parse(text)
+        applyIncomingState(nextState)
+      } catch {
+        // ignore transient polling errors
+      }
+    }, 1000)
+
     const bSocket = io('/boulder')
     bSocket.on('sync-time', (data) => {
       setBoulderTimer((prev) => ({
@@ -595,6 +621,7 @@ function MasterStageOverlay() {
 
     return () => {
       clearTimeout(readyFallbackTimer)
+      clearInterval(pollTimer)
       if (flashTimerRef.current) clearTimeout(flashTimerRef.current)
       if (stingerTimerRef.current) clearTimeout(stingerTimerRef.current)
       if (pendingSwapTimerRef.current) clearTimeout(pendingSwapTimerRef.current)
@@ -788,6 +815,31 @@ function MasterStageOverlay() {
   ])
 
   const { layers, layoutMode, branding } = stageState
+  const camSources = resolveCameraSources(layers.camera || {})
+  const cameraProgram = camSources.program
+  const cameraCam2Configured = camSources.cam2Configured
+  const [displayProgram, setDisplayProgram] = useState('cam1')
+  const [cameraReady, setCameraReady] = useState({ cam1: false, cam2: false })
+
+  useEffect(() => {
+    setCameraReady({ cam1: false, cam2: false })
+    setDisplayProgram('cam1')
+  }, [
+    layers.camera?.enabled,
+    camSources.cam1DeviceId,
+    camSources.cam1StreamUrl,
+    camSources.cam2DeviceId,
+    camSources.cam2StreamUrl
+  ])
+
+  useEffect(() => {
+    if (!cameraCam2Configured || cameraProgram === 'cam1') {
+      setDisplayProgram('cam1')
+      return
+    }
+    if (cameraReady.cam2 || isolatedPreview) setDisplayProgram('cam2')
+  }, [cameraCam2Configured, cameraProgram, cameraReady.cam2, isolatedPreview])
+
   const isFrameMode = layoutMode === 'frame-leaderboard'
   const isObservationMode = layoutMode === 'observation'
   const isSplitView =
@@ -940,13 +992,43 @@ function MasterStageOverlay() {
             }}
             className="stage-canvas relative overflow-hidden select-none"
           >
-          {layers.camera?.enabled && !hasBlockingModal && !['split-2', 'split-3', 'split-4'].includes(layoutMode) && (
-            <BroadcastCameraFeed
-              deviceId={layers.camera.deviceId}
-              streamUrl={layers.camera.streamUrl}
-              mirror={Boolean(layers.camera.mirror)}
-              className="absolute inset-0 z-0 pointer-events-none"
-            />
+          {layers.camera?.enabled &&
+            !hasBlockingModal &&
+            !isFrameMode &&
+            layoutMode !== 'pip-leaderboard' &&
+            !['split-2', 'split-3', 'split-4'].includes(layoutMode) && (
+            <>
+              <BroadcastCameraFeed
+                deviceId={camSources.cam1DeviceId}
+                deviceLabel={layers.camera.deviceLabel}
+                streamUrl={camSources.cam1StreamUrl}
+                lutConfig={displayProgram === 'cam1' || !cameraCam2Configured ? stageState.cameraLut : null}
+                mirror={Boolean(layers.camera.mirror)}
+                previewOnly={isolatedPreview}
+                onReady={() =>
+                  setCameraReady((prev) => (prev.cam1 ? prev : { ...prev, cam1: true }))
+                }
+                className={`absolute inset-0 z-0 pointer-events-none ${
+                  cameraCam2Configured && displayProgram === 'cam2' ? 'invisible' : ''
+                }`}
+              />
+              {cameraCam2Configured && (
+                <BroadcastCameraFeed
+                  deviceId={camSources.cam2DeviceId}
+                  deviceLabel={layers.camera.cam2Label || layers.camera.deviceLabel}
+                  streamUrl={camSources.cam2StreamUrl}
+                  lutConfig={displayProgram === 'cam2' ? stageState.cameraLut : null}
+                  mirror={Boolean(layers.camera.mirror)}
+                  previewOnly={isolatedPreview}
+                  onReady={() =>
+                    setCameraReady((prev) => (prev.cam2 ? prev : { ...prev, cam2: true }))
+                  }
+                  className={`absolute inset-0 z-0 pointer-events-none ${
+                    displayProgram === 'cam2' ? '' : 'invisible'
+                  }`}
+                />
+              )}
+            </>
           )}
           {stateReady && (
           <div key={sceneKey} className="absolute inset-0 pointer-events-none">
@@ -989,6 +1071,7 @@ function MasterStageOverlay() {
               >
                 <SoloRayaFrameWithLeaderboard
                   branding={branding}
+                  cameraLut={stageState.cameraLut}
                   sponsors={sponsors}
                   category={effectiveCategory}
                   competition={competition}
@@ -1010,6 +1093,8 @@ function MasterStageOverlay() {
                   lowerThirdVariant={layers.lowerThird?.variant || 'lt-default'}
                   flashEvent={isReplay ? null : flashEvent}
                   isLoading={isLoadingData}
+                  camera={layers.camera}
+                  isolatedPreview={isolatedPreview}
                 />
               </motion.div>
             )}
@@ -1045,6 +1130,7 @@ function MasterStageOverlay() {
               >
                 <SplitScreenHud
                   layoutMode={layoutMode}
+                  cameraLut={stageState.cameraLut}
                   category={effectiveCategory}
                   competition={competition}
                   branding={branding}
@@ -1070,6 +1156,7 @@ function MasterStageOverlay() {
                   maskEmptySlots={layers.splitHud?.maskEmptySlots !== false}
                   isLoading={isLoadingData}
                   camera={layers.camera}
+                  isolatedPreview={isolatedPreview}
                 />
               </motion.div>
             )}
@@ -1328,7 +1415,7 @@ function MasterStageOverlay() {
                 initial={instantSwap ? false : { opacity: 0, y: 36, clipPath: 'inset(0 0 24% 0)' }}
                 animate={{ opacity: 1, y: 0, clipPath: 'inset(0 0 0% 0)', transition: instantSwap ? { duration: 0 } : { duration: 0.46, ease: [0.16, 1, 0.3, 1] } }}
                 exit={instantSwap ? { opacity: 1, transition: { duration: 0 } } : { opacity: 0, y: 20, clipPath: 'inset(18% 0 0 0)', transition: { duration: 0.24, ease: [0.4, 0, 1, 1] } }}
-                className={`fixed broadcast-safe z-20 flex items-center justify-center ${hasHeader ? 'pt-[72px]' : ''} ${layers.ticker?.visible ? 'pb-12' : ''}`}
+                className={`fixed inset-0 z-20 flex items-center justify-center px-12 py-10 bg-[radial-gradient(ellipse_at_top,#132247_0%,#060C1D_65%,#030712_100%)] ${hasHeader ? 'pt-[72px]' : ''} ${layers.ticker?.visible ? 'pb-12' : ''}`}
               >
                 <SoloRayaFullLeaderboardCard
                   category={effectiveCategory}
@@ -1371,7 +1458,7 @@ function MasterStageOverlay() {
                 initial={instantSwap ? false : { opacity: 0, y: 36, clipPath: 'inset(0 0 24% 0)' }}
                 animate={{ opacity: 1, y: 0, clipPath: 'inset(0 0 0% 0)', transition: instantSwap ? { duration: 0 } : { duration: 0.46, ease: [0.16, 1, 0.3, 1] } }}
                 exit={instantSwap ? { opacity: 1, transition: { duration: 0 } } : { opacity: 0, y: 20, clipPath: 'inset(18% 0 0 0)', transition: { duration: 0.24, ease: [0.4, 0, 1, 1] } }}
-                className={`fixed broadcast-safe z-20 flex items-center justify-center ${hasHeader ? 'pt-[72px]' : ''} ${layers.ticker?.visible ? 'pb-12' : ''}`}
+                className={`fixed inset-0 z-20 flex items-center justify-center px-12 py-10 bg-[radial-gradient(ellipse_at_top,#132247_0%,#060C1D_65%,#030712_100%)] ${hasHeader ? 'pt-[72px]' : ''} ${layers.ticker?.visible ? 'pb-12' : ''}`}
               >
                 <PodiumCelebrationCard
                   title={layers.podium?.title || 'OFFICIAL PODIUM'}
@@ -1526,6 +1613,7 @@ function MasterStageOverlay() {
 
 function SoloRayaFrameWithLeaderboard({
   branding,
+  cameraLut = null,
   sponsors = [],
   category,
   competition,
@@ -1546,7 +1634,9 @@ function SoloRayaFrameWithLeaderboard({
   roundPhase = 'climbing',
   lowerThirdVariant = 'lt-default',
   flashEvent = null,
-  isLoading = false
+  isLoading = false,
+  camera = null,
+  isolatedPreview = false
 }) {
   // Normalize Speed qualification/finals rows into leaderboard card shape when category === 'speed'
   const dockedRows = useMemo(() => {
@@ -1598,7 +1688,18 @@ function SoloRayaFrameWithLeaderboard({
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
       >
-        <BroadcastPlate tone="camera" className="relative z-10 flex h-full w-full min-h-0 flex-col">
+        <BroadcastPlate tone="camera" className="relative z-10 flex h-full w-full min-h-0 flex-col overflow-hidden">
+          {camera?.enabled && (
+            <BroadcastCameraFeed
+              deviceId={camera.deviceId}
+              deviceLabel={camera.deviceLabel}
+              streamUrl={camera.streamUrl}
+              lutConfig={cameraLut}
+              mirror={Boolean(camera.mirror)}
+              previewOnly={isolatedPreview}
+              className="absolute inset-0 z-0 pointer-events-none"
+            />
+          )}
           <AnimatePresence>
             {isReplay && <ReplayViewportFrame mode={replay?.mode} />}
           </AnimatePresence>
@@ -1682,6 +1783,7 @@ function SoloRayaFrameWithLeaderboard({
 
 function SplitScreenHud({
   layoutMode,
+  cameraLut = null,
   category,
   competition,
   branding = {},
@@ -1706,7 +1808,8 @@ function SplitScreenHud({
   timerPosition,
   maskEmptySlots = true,
   isLoading = false,
-  camera = null
+  camera = null,
+  isolatedPreview = false
 }) {
   const topPad = hasHeaderBar || timer ? '64px' : '0px'
   const bottomPad = `${(hasLowerThird ? (category === 'speed' ? 116 : layoutMode === 'split-2' ? 116 : 112) : 0) + (hasTicker ? 48 : 0)}px`
@@ -1740,9 +1843,20 @@ function SplitScreenHud({
       >
         {replay?.active && <ReplayLabel replay={replay} />}
         <div className="flex flex-1 min-h-0 gap-4 relative z-0">
-          <div className="flex-1 relative z-0 broadcast-camera-cutout">
-            <BroadcastPlate tone="camera" className="relative z-10 w-full h-full flex flex-col justify-between p-3.5">
-              <div className="flex flex-wrap items-center gap-2 drop-shadow-[0_3px_10px_rgba(2,8,28,0.65)]">
+          <div className="flex-1 relative z-0 broadcast-camera-cutout overflow-hidden">
+            <BroadcastPlate tone="camera" className="relative z-10 w-full h-full flex flex-col justify-between p-3.5 overflow-hidden">
+              {camera?.enabled && (
+                <BroadcastCameraFeed
+                  deviceId={camera.deviceId}
+                  deviceLabel={camera.deviceLabel}
+                  streamUrl={camera.streamUrl}
+                  lutConfig={cameraLut}
+                  mirror={Boolean(camera.mirror)}
+                  previewOnly={isolatedPreview}
+                  className="absolute inset-0 z-0 pointer-events-none"
+                />
+              )}
+              <div className="relative z-10 flex flex-wrap items-center gap-2 drop-shadow-[0_3px_10px_rgba(2,8,28,0.65)]">
                 <CategoryBannerPill label={categoryBanner || competition?.name || category.toUpperCase()} />
                 <RoundBadgePill round={roundBadge} active={false} />
               </div>
@@ -1837,8 +1951,11 @@ function SplitScreenHud({
               {camera?.enabled && !showStandbyDesign && (
                 <BroadcastCameraFeed
                   deviceId={idx === 1 ? (camera.cam2DeviceId || camera.deviceId) : camera.deviceId}
-                  streamUrl={idx === 0 ? camera.streamUrl : ''}
+                  deviceLabel={idx === 1 ? (camera.cam2Label || camera.deviceLabel) : camera.deviceLabel}
+                  streamUrl={idx === 1 ? (camera.cam2StreamUrl || '') : (camera.streamUrl || '')}
+                  lutConfig={cameraLut}
                   mirror={Boolean(camera.mirror)}
+                  previewOnly={isolatedPreview}
                   className="absolute inset-0 z-0"
                 />
               )}

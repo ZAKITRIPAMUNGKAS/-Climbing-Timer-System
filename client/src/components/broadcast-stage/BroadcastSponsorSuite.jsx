@@ -422,7 +422,7 @@ export function BroadcastTickerBar({ ticker, sponsors }) {
       const unit = item.offsetWidth + gap
       setCopies(Math.max(2, Math.ceil(viewportElement.clientWidth / Math.max(1, unit))))
       const width = Math.max(1200, element.offsetWidth || 0)
-      conveyor.style.setProperty('--broadcast-ticker-duration', `${Math.max(24, width / 48)}s`)
+      conveyor.style.setProperty('--broadcast-ticker-duration', `${Math.max(45, width / 26)}s`)
     }
     const observer = new ResizeObserver(fit)
     observer.observe(viewportElement)
@@ -462,7 +462,7 @@ export function BroadcastTickerBar({ ticker, sponsors }) {
           ref={track}
           aria-hidden="true"
           className="bc-data flex w-max whitespace-nowrap text-sm font-bold uppercase tracking-[0.14em]"
-          style={{ willChange: 'transform', animation: 'broadcastStageTickerRoll var(--broadcast-ticker-duration, 30s) linear infinite' }}
+          style={{ willChange: 'transform', animation: 'broadcastStageTickerRoll var(--broadcast-ticker-duration, 56s) linear infinite' }}
         >
           {[0, 1].map((duplicate) => (
             <div key={duplicate} ref={duplicate === 0 ? group : undefined} className="inline-flex items-center shrink-0 gap-10 pr-10">

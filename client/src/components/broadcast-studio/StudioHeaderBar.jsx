@@ -8,6 +8,7 @@ import {
   Copy,
   ExternalLink,
   Maximize2,
+  Palette,
   Minimize2,
   MoreHorizontal,
   Server,
@@ -237,6 +238,16 @@ export function StudioHeaderBar({
                 </button>
               )
             })}
+            <Link
+              to="/dashboard/broadcast-luts"
+              target="_blank"
+              rel="noopener"
+              className={`inline-flex min-h-8 items-center gap-1.5 rounded border border-amber-500/40 bg-amber-500/10 px-2.5 text-xs font-semibold text-amber-200 transition-colors hover:border-amber-400 hover:text-white ${FOCUS_RING}`}
+              title="Buka halaman Color Grading & LUTs Kamera"
+            >
+              <Palette size={13} aria-hidden="true" />
+              <span className="hidden sm:inline">LUTs</span>
+            </Link>
           </nav>
 
           {/* Kanan: Copy URL OBS + Menu + User */}

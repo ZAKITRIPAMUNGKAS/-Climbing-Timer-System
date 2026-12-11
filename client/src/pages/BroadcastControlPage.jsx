@@ -2,7 +2,13 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { io } from '../utils/realtimeSocket'
 import { BroadcastBgmPlayer, NO_COPYRIGHT_TRACKS } from '../lib/broadcastAudio'
-import { getCueScene, getObsOutputStatus, getStudioCommand, mergeStudioPatch } from '../utils/broadcastStudio'
+import {
+  getCueScene,
+  getObsOutputStatus,
+  getStudioCommand,
+  mergeStudioPatch,
+  resolveCameraSources
+} from '../utils/broadcastStudio'
 import {
   Award,
   BookOpen,
@@ -50,8 +56,9 @@ import { resolveStingerTiming } from '../lib/broadcastMotion'
 import ObsWebSocketClient from '../utils/obsWebSocket'
 import StudioHeaderBar from '../components/broadcast-studio/StudioHeaderBar'
 import StudioMonitorsPanel, { HoldToConfirmButton } from '../components/broadcast-studio/StudioMonitorsPanel'
-import { StudioObsAudio } from '../components/broadcast-studio/StudioRightSidebar'
+import { StudioObsAudio, StudioWebAudioMonitor } from '../components/broadcast-studio/StudioRightSidebar'
 import { useStudioObsAudio } from '../components/broadcast-studio/useStudioObsAudio'
+import { useLocalAudioMonitor } from '../components/broadcast-studio/useLocalAudioMonitor'
 import StudioPlaylistPanel from '../components/broadcast-studio/StudioPlaylistPanel'
 import StudioStatusFooter from '../components/broadcast-studio/StudioStatusFooter'
 import LocalServerModal from '../components/LocalServerModal'
@@ -171,7 +178,7 @@ const DEFAULT_STAGE_STATE = {
     bumper: { visible: false, title: 'SEGERA DIMULAI', subtitle: 'Sirkuit Panjat Tebing Solo Raya 2026', countdownEndTime: null, showSponsors: true },
     replay: { active: false, mode: 'replay', label: 'INSTANT REPLAY', sublabel: '', speedLabel: 'SLOW-MO', savedPath: '', clipTimestamp: null, durationSec: 0 },
     bgm: { playing: false, trackId: 'summit-horizon', title: 'Summit Horizon', artist: 'FPTI Broadcast Audio', volume: 0.35, customUrl: '', showNowPlaying: true, muted: false },
-    camera: { enabled: false, deviceId: '', deviceLabel: '', cam2DeviceId: '', cam2Label: '', streamUrl: '', mirror: false }
+    camera: { enabled: false, deviceId: '', deviceLabel: '', cam2DeviceId: '', cam2Label: '', streamUrl: '', cam2StreamUrl: '', program: 'cam1', mirror: false }
   },
   stinger: {
     nonce: 0,
@@ -289,7 +296,10 @@ function BroadcastControlPage() {
   const [obsStream, setStreamActive] = useState(null)
   const [obsRecord, setRecordActive] = useState(null)
   const [obsPending, setObsPending] = useState(null)
+  const [camProgramPending, setCamProgramPending] = useState(null)
   const obsRequestRef = useRef(null)
+  const camProgramPendingRef = useRef(null)
+  const camProgramTimerRef = useRef(null)
   const [playlistItems, setPlaylistItems] = useState(() => {
     try {
       const saved = localStorage.getItem('fpti_studio_rundown_v1')
@@ -385,6 +395,7 @@ function BroadcastControlPage() {
   const socketRef = useRef(null)
   const obsClientRef = useRef(null)
   const obsAudio = useStudioObsAudio(obsClientRef, obsConnected)
+  const localAudio = useLocalAudioMonitor()
   const monitorContainerRef = useRef(null)
   const replayReturnTimerRef = useRef(null)
   const obsSceneCutTimerRef = useRef(null)
@@ -533,6 +544,15 @@ function BroadcastControlPage() {
     socket.on('broadcast-state', (next) => {
       if (!next) return
       setStageState(next)
+      const nextProgram = next.layers?.camera?.program === 'cam2' ? 'cam2' : 'cam1'
+      if (camProgramPendingRef.current === nextProgram) {
+        camProgramPendingRef.current = null
+        setCamProgramPending(null)
+        if (camProgramTimerRef.current) {
+          clearTimeout(camProgramTimerRef.current)
+          camProgramTimerRef.current = null
+        }
+      }
     })
 
     socket.on('broadcast-sponsors-updated', () => {
@@ -581,6 +601,7 @@ function BroadcastControlPage() {
       if (replayReturnTimerRef.current) clearTimeout(replayReturnTimerRef.current)
       if (recapStepTimerRef.current) clearTimeout(recapStepTimerRef.current)
       if (undoClearTimerRef.current) clearTimeout(undoClearTimerRef.current)
+      clearTimeout(camProgramTimerRef.current)
       autoClipTimersRef.current.forEach((t) => clearTimeout(t))
       autoClipTimersRef.current = []
       socket.disconnect()
@@ -657,11 +678,20 @@ function BroadcastControlPage() {
       })
     }
     if (patch) postProgramPatch(patch)
-    socketRef.current?.emit('broadcast:update', patch)
+    if (socketRef.current?.connected) {
+      socketRef.current.emit('broadcast:update', patch)
+    } else if (patch && typeof patch === 'object') {
+      fetch('/api/broadcast/state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(patch)
+      }).catch(() => {})
+    }
   }, [postProgramPatch])
 
   const triggerStinger = useCallback((override = {}) => {
-    socketRef.current?.emit('broadcast:trigger-stinger', {
+    const payload = {
       clientId: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       style: override.style || stingerStyle || 'diagonal-wipe',
       label: override.label || stingerLabelDraft || 'SOLO RAYA 2026',
@@ -671,7 +701,17 @@ function BroadcastControlPage() {
       mode: 'wipe',
       ephemeral: Boolean(override.ephemeral),
       variant: override.variant || ''
-    })
+    }
+    if (socketRef.current?.connected) {
+      socketRef.current.emit('broadcast:trigger-stinger', payload)
+    } else {
+      fetch('/api/broadcast/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ event: 'broadcast:trigger-stinger', payload })
+      }).catch(() => {})
+    }
   }, [stingerStyle, stingerLabelDraft, stingerSublabelDraft, stingerAccent, stingerSpeed])
 
   const selectedBoulderComp = useMemo(() => {
@@ -694,6 +734,8 @@ function BroadcastControlPage() {
       } catch (err) {
         setObsError(err.message)
       }
+    } else if (targetScene && obsScenes.length > 0) {
+      setObsFeedback(`Scene OBS "${targetScene}" tidak ditemukan. Scene tersedia: ${obsScenes.map((s) => s.sceneName).join(', ')}`)
     }
   }, [obsConnected, obsScenes, stageState.obsSettings])
 
@@ -1412,7 +1454,7 @@ function BroadcastControlPage() {
     if (sceneId === 'single-athlete') {
       return {
         layoutMode: 'single',
-        layers: { ...layers, lowerThird: { visible: true }, splitHud: { visible: false } }
+        layers: { ...layers, splitHud: { visible: false } }
       }
     }
     if (sceneId === 'split-screen') {
@@ -1429,8 +1471,6 @@ function BroadcastControlPage() {
       layoutMode: 'frame-leaderboard',
       layers: {
         ...layers,
-        headerBar: { visible: true },
-        lowerThird: { visible: true },
         splitHud: { visible: false }
       }
     }
@@ -1515,7 +1555,7 @@ function BroadcastControlPage() {
     applyControlChange({ competitionId: id }, 'Kompetisi')
   }, [applyControlChange])
 
-  const canTake = Boolean(preparedPatch && socketConnected)
+  const canTake = Boolean(preparedPatch)
   const transitionLabel = transitionMode === 'cut' ? 'Cut' : stingerStyle
 
   const takePrepared = useCallback((cut = false) => {
@@ -1528,6 +1568,20 @@ function BroadcastControlPage() {
     setActiveCueId(prepared.cueId || null)
     setPrepared(null)
   }, [canTake, commitProgram, prepared, preparedPatch, stingerStyle, transitionMode])
+
+  // Camera source is a live cut: it bypasses Preview/Take but waits for the
+  // server snapshot before the button stops showing a pending state.
+  const selectProgramCamera = useCallback((program) => {
+    camProgramPendingRef.current = program
+    setCamProgramPending(program)
+    clearTimeout(camProgramTimerRef.current)
+    camProgramTimerRef.current = setTimeout(() => {
+      camProgramTimerRef.current = null
+      camProgramPendingRef.current = null
+      setCamProgramPending(null)
+    }, 4000)
+    emitUpdate({ layers: { camera: { program } } })
+  }, [emitUpdate])
 
   // Keyboard hotkeys: Esc (exit Full Studio), Alt+T (Take), 1-7 (Scenes)
   useEffect(() => {
@@ -1662,6 +1716,7 @@ function BroadcastControlPage() {
   const bgmPlaying = Boolean(effectiveBgm.playing)
   const bgmTrackId = effectiveBgm.trackId || NO_COPYRIGHT_TRACKS[0]?.id
   const effectiveCam = effectiveState.layers?.camera || {}
+  const liveCamSources = resolveCameraSources(stageState.layers?.camera || {})
 
   const activeEventsList =
     effectiveState.activeCategory === 'speed' ? speedCompetitions : boulderCompetitions
@@ -1738,8 +1793,8 @@ function BroadcastControlPage() {
               pgmExpanded={pgmExpanded}
               onTogglePgmExpanded={() => setPgmExpanded((v) => !v)}
               activeBlockingLabel={activeBlockingLabel}
-              onClearOverlays={socketConnected ? handleClearOverlays : undefined}
-              onCloseBlocking={socketConnected ? handleCloseBlocking : undefined}
+              onClearOverlays={handleClearOverlays}
+              onCloseBlocking={handleCloseBlocking}
               undoClearAvailable={Boolean(undoClearSnapshot)}
               onUndoClear={handleUndoClear}
               execMode={execMode}
@@ -1786,6 +1841,41 @@ function BroadcastControlPage() {
                       : 'Klik kartu atau tekan 1–7 untuk menaruh ke Preview, lalu tekan Take (Alt+T).'}
                   </p>
                 </div>
+                {stageState.layers?.camera?.enabled && liveCamSources.cam2Configured && (
+                  <div className="flex items-center gap-1.5" aria-label="Sumber kamera siaran">
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-zinc-400">
+                      Kamera
+                    </span>
+                    {[
+                      { id: 'cam1', label: 'Cam 1' },
+                      { id: 'cam2', label: 'Cam 2' }
+                    ].map((cam) => {
+                      const active = liveCamSources.program === cam.id
+                      return (
+                        <button
+                          key={cam.id}
+                          type="button"
+                          title="Cut sumber kamera live — langsung ke program, tanpa Take"
+                          aria-pressed={active}
+                          aria-busy={camProgramPending === cam.id}
+                          onClick={() => selectProgramCamera(cam.id)}
+                          className={`min-h-8 rounded-md border px-2.5 text-xs font-bold cursor-pointer ${FOCUS_RING} ${
+                            active
+                              ? 'border-[#DC2626] bg-[#DC2626]/15 text-white'
+                              : 'border-[#2F333B] bg-[#181A1E] text-zinc-300 hover:border-zinc-500'
+                          }`}
+                        >
+                          {cam.label}
+                        </button>
+                      )
+                    })}
+                    {camProgramPending && (
+                      <span className="text-[10px] font-semibold text-amber-300">
+                        Menyinkronkan…
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5">
@@ -2233,14 +2323,24 @@ function BroadcastControlPage() {
                   <span className="text-zinc-300">
                     Layar pembuka menutup area kamera secara penuh. Tutup Opening untuk menampilkan atlet &amp; overlay lain.
                   </span>
-                  <Link
-                    to="/dashboard/broadcast-intro"
-                    target="_blank"
-                    rel="noopener"
-                    className={`inline-flex items-center gap-1.5 rounded-md border border-[#2F333B] bg-[#181A1E] px-3 py-1.5 font-bold text-zinc-200 hover:border-zinc-500 hover:text-white ${FOCUS_RING}`}
-                  >
-                    Edit Foto &amp; Teks Intro <ExternalLink size={12} aria-hidden="true" />
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      to="/dashboard/broadcast-luts"
+                      target="_blank"
+                      rel="noopener"
+                      className={`inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 font-bold text-amber-200 hover:border-amber-400 hover:text-white ${FOCUS_RING}`}
+                    >
+                      LUTs Kamera <ExternalLink size={12} aria-hidden="true" />
+                    </Link>
+                    <Link
+                      to="/dashboard/broadcast-intro"
+                      target="_blank"
+                      rel="noopener"
+                      className={`inline-flex items-center gap-1.5 rounded-md border border-[#2F333B] bg-[#181A1E] px-3 py-1.5 font-bold text-zinc-200 hover:border-zinc-500 hover:text-white ${FOCUS_RING}`}
+                    >
+                      Edit Foto &amp; Teks Intro <ExternalLink size={12} aria-hidden="true" />
+                    </Link>
+                  </div>
                 </div>
               )}
             </section>
@@ -3338,7 +3438,7 @@ function BroadcastControlPage() {
                   </select>
                 </label>
                 <label className="text-xs">
-                  <span className="mb-1 block font-semibold text-zinc-300">Kamera Kanan (Khusus 2-Split)</span>
+                  <span className="mb-1 block font-semibold text-zinc-300">Kamera 2 (Split / Program)</span>
                   <select
                     value={effectiveCam.cam2DeviceId || ''}
                     onChange={(e) => {
@@ -3362,8 +3462,15 @@ function BroadcastControlPage() {
                   type="text"
                   value={effectiveCam.streamUrl || ''}
                   onChange={(e) => emitUpdate({ layers: { camera: { ...effectiveCam, streamUrl: e.target.value } } })}
-                  placeholder="Opsional: URL IP Camera / MJPEG"
-                  className={`${INPUT} flex-1 min-w-[220px]`}
+                  placeholder="Opsional: URL Stream Kamera 1 (IP Cam / MJPEG)"
+                  className={`${INPUT} flex-1 min-w-[200px]`}
+                />
+                <input
+                  type="text"
+                  value={effectiveCam.cam2StreamUrl || ''}
+                  onChange={(e) => emitUpdate({ layers: { camera: { ...effectiveCam, cam2StreamUrl: e.target.value } } })}
+                  placeholder="Opsional: URL Stream Kamera 2 (Split / Program)"
+                  className={`${INPUT} flex-1 min-w-[200px]`}
                 />
                 <label className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-300 cursor-pointer">
                   <input
@@ -3484,6 +3591,7 @@ function BroadcastControlPage() {
             )}
 
             <StudioObsAudio {...obsAudio} connected={obsConnected} />
+            <StudioWebAudioMonitor {...localAudio} />
           </div>
 
           {/* Kanan: Instant Replay & Bank Momen */}

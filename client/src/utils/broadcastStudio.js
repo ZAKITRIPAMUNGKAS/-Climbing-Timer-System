@@ -19,6 +19,29 @@ export function mergeStudioPatch(base, patch) {
   return result
 }
 
+/**
+ * Resolve the Program camera sources. Cam 2 falls back to Cam 1 the same way
+ * the split-2 layout does; a Cam 2 that resolves to the exact same source as
+ * Cam 1 is treated as not configured so we never open the same device twice.
+ */
+export function resolveCameraSources(camera = {}) {
+  const cam1DeviceId = camera.deviceId || ''
+  const cam1StreamUrl = String(camera.streamUrl || '').trim()
+  const cam2StreamUrl = String(camera.cam2StreamUrl || '').trim()
+  const cam2DeviceId = camera.cam2DeviceId || cam1DeviceId
+  const cam2Configured =
+    Boolean(camera.cam2DeviceId || cam2StreamUrl) &&
+    !(cam2DeviceId === cam1DeviceId && cam2StreamUrl === cam1StreamUrl)
+  return {
+    program: camera.program === 'cam2' ? 'cam2' : 'cam1',
+    cam1DeviceId,
+    cam1StreamUrl,
+    cam2DeviceId,
+    cam2StreamUrl,
+    cam2Configured
+  }
+}
+
 export function getCueScene(id) {
   if (id === 'intro') return 'opening'
   if (id === 'live') return 'single-athlete'

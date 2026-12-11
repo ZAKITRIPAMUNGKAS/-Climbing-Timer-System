@@ -38,6 +38,7 @@ const BoulderLeaderboardOverlay = lazy(() => import('./pages/BoulderLeaderboardO
 const MasterStageOverlay = lazy(() => import('./pages/MasterStageOverlay'))
 const BroadcastControlPage = lazy(() => import('./pages/BroadcastControlPage'))
 const BroadcastIntroSettingsPage = lazy(() => import('./pages/BroadcastIntroSettingsPage'))
+const BroadcastLutPage = lazy(() => import('./pages/BroadcastLutPage'))
 
 import './App.css'
 
@@ -100,6 +101,7 @@ function App() {
             <Route path="/dashboard/competitions" element={<CompetitionsManagementPage />} />
             <Route path="/dashboard/broadcast-control" element={<BroadcastControlPage />} />
             <Route path="/dashboard/broadcast-intro" element={<BroadcastIntroSettingsPage />} />
+            <Route path="/dashboard/broadcast-luts" element={<BroadcastLutPage />} />
             <Route path="/dashboard/athletes" element={<AthletesManagementPage />} />
             <Route path="/dashboard/climbers" element={<ClimbersManagementPage />} />
             <Route path="/dashboard/users" element={<UsersManagementPage />} />

@@ -105,9 +105,7 @@ export function BroadcastOpeningSlate({ intro, branding, sponsors = [] }) {
   const channelName = branding?.channelName || 'OFFICIAL BROADCAST'
 
   useLayoutEffect(() => {
-    const media = gsap.matchMedia(root.current)
-
-    media.add('(prefers-reduced-motion: no-preference)', () => {
+    const ctx = gsap.context(() => {
       const select = gsap.utils.selector(root)
       const photos = select('[data-ob-photo]')
       const wipeAccent = select('[data-ob-wipe-accent]')
@@ -197,18 +195,9 @@ export function BroadcastOpeningSlate({ intro, branding, sponsors = [] }) {
 
       // Transition Act 3 -> Act 1 (15.35s -> 15.97s) for seamless loop
       wipePhoto(2, 0, 15.35)
-    })
+    }, root.current)
 
-    media.add('(prefers-reduced-motion: reduce)', () => {
-      const select = gsap.utils.selector(root)
-      gsap.set(select('[data-beat]'), { autoAlpha: 0 })
-      gsap.set(select('[data-beat="title"]'), { autoAlpha: 1, yPercent: 0 })
-      gsap.set(select('[data-ob-photo]'), { autoAlpha: 0, scale: 1 })
-      gsap.set(select('[data-ob-photo="0"]'), { autoAlpha: 1 })
-      gsap.set(select('[data-ob-step="0"]'), { attr: { 'data-active': 'true' } })
-    })
-
-    return () => media.revert()
+    return () => ctx.revert()
   }, [intro?.theme, headline])
 
   return (

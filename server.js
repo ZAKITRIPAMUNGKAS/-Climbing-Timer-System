@@ -4726,6 +4726,8 @@
                 cam2DeviceId: '',
                 cam2Label: '',
                 streamUrl: '',
+                cam2StreamUrl: '',
+                program: 'cam1',
                 mirror: false
             }
         },
@@ -4748,6 +4750,14 @@
             replayInputName: 'Replay Media',
             autoClipOnTop: false,
             autoClipOnSpeedFinish: false
+        },
+        cameraLut: {
+            enabled: false,
+            activeId: 'none',
+            intensity: 1,
+            exposure: 0,
+            contrast: 1,
+            saturation: 1
         }
     };
 
@@ -4805,6 +4815,12 @@
                     ...(stageState.boulderRotation?.routeAssignments || { 1: null, 2: null, 3: null, 4: null }),
                     ...(patch.boulderRotation.routeAssignments || {})
                 }
+            };
+        }
+        if (patch.cameraLut && typeof patch.cameraLut === 'object') {
+            next.cameraLut = {
+                ...(stageState.cameraLut || { enabled: false, activeId: 'none', intensity: 1, exposure: 0, contrast: 1, saturation: 1 }),
+                ...patch.cameraLut
             };
         }
         if (patch.branding && typeof patch.branding === 'object') {
@@ -4974,6 +4990,82 @@
         const updated = mergeBroadcastState(req.body);
         await broadcastStageState();
         res.json(updated);
+    });
+
+    // === BROADCAST LUTs (.cube) MANAGEMENT ===
+    const LUTS_DIR = path.join(__dirname, 'data', 'luts');
+    const ensureLutsDir = () => {
+        if (!fs.existsSync(LUTS_DIR)) fs.mkdirSync(LUTS_DIR, { recursive: true });
+    };
+    const sanitizeLutId = (raw) => String(raw || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+
+    app.get('/api/broadcast/luts', (req, res) => {
+        try {
+            ensureLutsDir();
+            const files = fs.readdirSync(LUTS_DIR).filter((f) => f.endsWith('.cube'));
+            const items = files.map((file) => {
+                const fullPath = path.join(LUTS_DIR, file);
+                const stat = fs.statSync(fullPath);
+                const id = file.replace(/\.cube$/i, '');
+                let name = id;
+                let size = 0;
+                try {
+                    const head = fs.readFileSync(fullPath, 'utf8').slice(0, 1024);
+                    const titleMatch = head.match(/^TITLE\s+"?([^"\r\n]+)"?/m);
+                    const sizeMatch = head.match(/^LUT_3D_SIZE\s+(\d+)/m);
+                    if (titleMatch) name = titleMatch[1].trim();
+                    if (sizeMatch) size = parseInt(sizeMatch[1], 10) || 0;
+                } catch {
+                    // ignore header parse errors
+                }
+                return { id, name, size, createdAt: stat.mtimeMs };
+            }).sort((a, b) => b.createdAt - a.createdAt);
+            res.json(items);
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    app.get('/api/broadcast/luts/:id', (req, res) => {
+        const id = sanitizeLutId(req.params.id);
+        if (!id) return res.status(400).json({ error: 'Invalid LUT id' });
+        const filePath = path.join(LUTS_DIR, `${id}.cube`);
+        if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'LUT not found' });
+        res.type('text/plain').sendFile(filePath);
+    });
+
+    app.post('/api/broadcast/luts', requireAuth, (req, res) => {
+        try {
+            const { name, content } = req.body || {};
+            if (!content || typeof content !== 'string') {
+                return res.status(400).json({ error: 'Isi file .cube wajib disertakan' });
+            }
+            const sizeMatch = content.match(/^LUT_3D_SIZE\s+(\d+)/m);
+            if (!sizeMatch) {
+                return res.status(400).json({ error: 'Format .cube tidak valid (LUT_3D_SIZE tidak ditemukan)' });
+            }
+            const lutSize = parseInt(sizeMatch[1], 10);
+            if (!Number.isFinite(lutSize) || lutSize < 2 || lutSize > 65) {
+                return res.status(400).json({ error: 'Ukuran LUT_3D_SIZE harus antara 2 dan 65' });
+            }
+            ensureLutsDir();
+            const cleanName = String(name || 'Custom LUT').replace(/\.cube$/i, '').trim().slice(0, 60) || 'Custom LUT';
+            const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'lut';
+            const id = `${slug}-${Date.now().toString(36)}`;
+            const normalizedContent = /^TITLE\s+/m.test(content) ? content : `TITLE "${cleanName}"\n${content}`;
+            fs.writeFileSync(path.join(LUTS_DIR, `${id}.cube`), normalizedContent, 'utf8');
+            res.status(201).json({ id, name: cleanName, size: lutSize, createdAt: Date.now() });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    app.delete('/api/broadcast/luts/:id', requireAuth, (req, res) => {
+        const id = sanitizeLutId(req.params.id);
+        if (!id) return res.status(400).json({ error: 'Invalid LUT id' });
+        const filePath = path.join(LUTS_DIR, `${id}.cube`);
+        if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+        res.json({ ok: true });
     });
 
     app.get('/api/timer/boulder/state', async (req, res) => {
