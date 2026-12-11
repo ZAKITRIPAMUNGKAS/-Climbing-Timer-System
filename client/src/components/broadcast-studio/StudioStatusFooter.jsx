@@ -37,7 +37,7 @@ export function StudioStatusFooter({
 
   return (
     <footer
-      className="mt-auto sticky bottom-0 z-30 flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-[#242730] bg-[#14161A]/95 backdrop-blur-xs px-4 py-2 text-[11px] text-zinc-400 shadow-[0_-4px_16px_rgba(0,0,0,0.45)]"
+      className="mt-auto sticky bottom-0 z-30 flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-[#242730] bg-[#14161A] px-4 py-2 text-[11px] text-zinc-400 shadow-[0_-4px_16px_rgba(0,0,0,0.45)]"
       aria-label="Status dan pintasan studio"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

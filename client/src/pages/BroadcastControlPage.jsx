@@ -1878,7 +1878,7 @@ function BroadcastControlPage() {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5">
+              <div className={`grid grid-cols-2 gap-1.5 sm:grid-cols-4 ${pgmExpanded ? 'xl:grid-cols-8' : ''}`}>
                 {MAIN_SCENES.map((scene) => {
                   const Icon = scene.icon
                   const isPgm = programSceneId === scene.id
@@ -1903,7 +1903,7 @@ function BroadcastControlPage() {
                           isPgm ? 'bg-[#DC2626]' : isPvw ? 'bg-[#16A34A]' : 'bg-transparent'
                         }`}
                       />
-                      <div className="flex items-center justify-between gap-1">
+                      <div className="flex h-[18px] items-center justify-between gap-1">
                         <Icon
                           size={14}
                           className={isPgm ? 'text-[#EF4444]' : isPvw ? 'text-[#22C55E]' : 'text-zinc-400 group-hover:text-zinc-200'}
@@ -1917,14 +1917,14 @@ function BroadcastControlPage() {
                           <span className="rounded-sm bg-[#16A34A] px-1.5 py-0.5 font-mono text-[9px] font-black tracking-wider text-white">
                             PVW
                           </span>
-                        ) : (
+                        ) : Number(scene.keyNum) <= 7 ? (
                           <kbd className="rounded-sm border border-[#2F333B] bg-[#181A1E] px-1.5 py-0.5 font-mono text-[9px] font-bold text-zinc-400">
                             {scene.keyNum}
                           </kbd>
-                        )}
+                        ) : null}
                       </div>
                       <div className="truncate text-xs font-bold leading-tight">{scene.label}</div>
-                      <div className="truncate text-[10px] leading-tight text-zinc-400">{scene.sub}</div>
+                      <div className="truncate text-[10px] leading-tight text-zinc-400" title={scene.sub}>{scene.sub}</div>
                     </button>
                   )
                 })}

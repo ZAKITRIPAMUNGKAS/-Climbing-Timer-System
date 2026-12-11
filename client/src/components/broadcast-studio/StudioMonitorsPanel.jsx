@@ -21,6 +21,11 @@ const TRANSITION_OPTIONS = [
 const FOCUS_RING =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-300'
 const CORNER = 'absolute size-[clamp(8px,3%,24px)] border-white/35'
+// Header & footer PVW/PGM sama tinggi supaya kedua monitor sejajar
+const MONITOR_HEADER = 'flex h-7 items-center justify-between gap-2'
+const MONITOR_FOOTER = 'mt-auto flex min-h-7 items-center justify-between gap-2 border-t border-[#242730] pt-2'
+const STATUS_CHIP =
+  'inline-flex shrink-0 items-center rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider'
 
 export const HOLD_TO_CONFIRM_MS = 600
 
@@ -235,15 +240,15 @@ export function StudioMonitorsPanel({
 
   return (
     <section aria-label="Monitor dan eksekusi siaran" className="space-y-2 text-zinc-100">
-      <div className={`grid grid-cols-1 items-start gap-2 ${isPreviewMode && !pgmExpanded ? 'lg:grid-cols-2' : ''}`}>
+      <div className={`grid grid-cols-1 items-stretch gap-2 ${isPreviewMode && !pgmExpanded ? 'lg:grid-cols-2' : ''}`}>
         {isPreviewMode && !pgmExpanded && (
           <section
             aria-label="Preview"
-            className={`min-w-0 rounded-lg border bg-[#16181D] p-2 ${
+            className={`flex min-w-0 flex-col gap-2 rounded-lg border bg-[#16181D] p-2 ${
               previewIdle ? 'border-[#16A34A]/40' : 'border-[#16A34A]'
             }`}
           >
-            <div className="mb-1.5 flex min-h-6 items-center justify-between gap-2">
+            <div className={MONITOR_HEADER}>
               <h2
                 className={`min-w-0 truncate text-xs font-bold tracking-wide ${
                   previewIdle ? 'text-emerald-300/75' : 'text-emerald-400'
@@ -282,67 +287,35 @@ export function StudioMonitorsPanel({
               )}
               <SafeArea />
             </div>
+            <div className={MONITOR_FOOTER}>
+              <span className="truncate text-[11px] text-zinc-400">
+                {hasPending ? 'Belum tayang — tekan Take (Alt+T) untuk menayangkan' : 'Preview sama dengan Program'}
+              </span>
+            </div>
           </section>
         )}
 
         {/* Program Monitor */}
         <section
           aria-label="Program siaran"
-          className={`min-w-0 rounded-lg border bg-[#16181D] p-2 ${
+          className={`flex min-w-0 flex-col gap-2 rounded-lg border bg-[#16181D] p-2 ${
             streamActive ? 'border-[#DC2626]' : 'border-[#262932]'
           }`}
         >
-          <div className="mb-1.5 flex min-h-6 flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider ${
-                  streamActive
-                    ? 'bg-[#DC2626] text-white'
-                    : outputUnknown
-                    ? 'border border-[#D97706]/60 bg-[#D97706]/15 text-amber-300'
-                    : 'border border-[#2F333B] bg-[#0E0F12] text-zinc-200'
-                }`}
-              >
-                <Monitor size={11} aria-hidden="true" />
-                STREAM: {pgmStatus}
-              </span>
-              <span
-                className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider ${
-                  socketConnected
-                    ? 'border-[#16A34A]/60 bg-[#16A34A]/15 text-emerald-300'
-                    : 'border-[#D97706]/60 bg-[#D97706]/15 text-amber-300'
-                }`}
-              >
-                OVERLAY: {socketConnected ? 'LIVE' : 'OFFLINE'}
-              </span>
-              {obsConnected && currentObsScene && (
-                <span className="inline-flex items-center rounded border border-[#2F333B] bg-[#0E0F12] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-zinc-300">
-                  OBS: {currentObsScene}
-                </span>
-              )}
-              <span className="truncate text-xs font-bold text-zinc-200" title={programLabel}>
-                {programLabel}
+          <div className={MONITOR_HEADER}>
+            <h2 className="flex min-w-0 items-center gap-1.5 text-xs font-bold tracking-wide text-zinc-100">
+              <Monitor size={13} className={streamActive ? 'text-[#EF4444]' : 'text-zinc-400'} aria-hidden="true" />
+              <span className="truncate" title={programLabel}>
+                PGM · {programLabel}
               </span>
               {recordActive && (
-                <span className="rounded border border-[#DC2626] bg-[#DC2626]/20 px-1.5 py-0.5 text-[10px] font-bold text-red-200">
+                <span className="shrink-0 rounded border border-[#DC2626] bg-[#DC2626]/20 px-1.5 py-0.5 text-[10px] font-bold text-red-200">
                   REC
                 </span>
               )}
-              {activeBlockingLabel && (
-                <span className="inline-flex items-center gap-1.5 rounded border border-[#D97706]/50 bg-[#D97706]/15 py-0.5 pl-2 pr-1 text-[11px] font-semibold text-amber-200">
-                  <span className="max-w-[140px] truncate">Menutup layar: {activeBlockingLabel}</span>
-                  <button
-                    type="button"
-                    onClick={onCloseBlocking}
-                    className={`rounded bg-[#D97706] px-1.5 py-0.5 text-[10px] font-bold text-zinc-950 hover:bg-amber-400 cursor-pointer ${FOCUS_RING}`}
-                  >
-                    Tutup
-                  </button>
-                </span>
-              )}
-            </div>
+            </h2>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
               <div
                 role="group"
                 aria-label="Latar belakang monitor"
@@ -354,7 +327,7 @@ export function StudioMonitorsPanel({
                     type="button"
                     aria-pressed={selectedBg === id}
                     onClick={() => onChangeMonitorBg?.(id)}
-                    className={`min-h-7 rounded border px-2 text-[11px] font-semibold transition-colors cursor-pointer ${FOCUS_RING} ${
+                    className={`min-h-6 rounded border px-2 text-[11px] font-semibold transition-colors cursor-pointer ${FOCUS_RING} ${
                       selectedBg === id
                         ? 'border-[#3C4252] bg-[#272B35] text-white'
                         : 'border-transparent text-zinc-400 hover:text-zinc-100'
@@ -369,7 +342,7 @@ export function StudioMonitorsPanel({
                 onClick={onReloadPreview}
                 title="Muat ulang layar output"
                 aria-label="Muat ulang layar output"
-                className={`inline-flex size-8 items-center justify-center rounded-md border border-[#2C303A] bg-[#0C0D10] text-zinc-300 hover:border-zinc-500 hover:text-white cursor-pointer ${FOCUS_RING}`}
+                className={`inline-flex size-7 items-center justify-center rounded-md border border-[#2C303A] bg-[#0C0D10] text-zinc-300 hover:border-zinc-500 hover:text-white cursor-pointer ${FOCUS_RING}`}
               >
                 <RotateCcw size={13} aria-hidden="true" />
               </button>
@@ -379,7 +352,7 @@ export function StudioMonitorsPanel({
                 onClick={onTogglePgmExpanded}
                 title={expandLabel}
                 aria-label={expandLabel}
-                className={`inline-flex size-8 items-center justify-center rounded-md border cursor-pointer transition-colors ${FOCUS_RING} ${
+                className={`inline-flex size-7 items-center justify-center rounded-md border cursor-pointer transition-colors ${FOCUS_RING} ${
                   pgmExpanded
                     ? 'border-[#3C4252] bg-[#272B35] text-white'
                     : 'border-[#2C303A] bg-[#0C0D10] text-zinc-300 hover:border-zinc-500 hover:text-white'
@@ -420,11 +393,53 @@ export function StudioMonitorsPanel({
               </div>
             )}
           </div>
+
+          <div className={MONITOR_FOOTER}>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span
+                className={`${STATUS_CHIP} ${
+                  streamActive
+                    ? 'border-[#DC2626] bg-[#DC2626] text-white'
+                    : outputUnknown
+                    ? 'border-[#D97706]/60 bg-[#D97706]/15 text-amber-300'
+                    : 'border-[#2F333B] bg-[#0E0F12] text-zinc-200'
+                }`}
+              >
+                STREAM: {pgmStatus}
+              </span>
+              <span
+                className={`${STATUS_CHIP} ${
+                  socketConnected
+                    ? 'border-[#16A34A]/60 bg-[#16A34A]/15 text-emerald-300'
+                    : 'border-[#D97706]/60 bg-[#D97706]/15 text-amber-300'
+                }`}
+              >
+                OVERLAY: {socketConnected ? 'LIVE' : 'OFFLINE'}
+              </span>
+              {obsConnected && currentObsScene && (
+                <span className={`${STATUS_CHIP} min-w-0 border-[#2F333B] bg-[#0E0F12] text-zinc-300`}>
+                  <span className="truncate">OBS: {currentObsScene}</span>
+                </span>
+              )}
+            </div>
+            {activeBlockingLabel && (
+              <span className="inline-flex min-w-0 shrink items-center gap-1.5 rounded border border-[#D97706]/50 bg-[#D97706]/15 py-0.5 pl-2 pr-1 text-[11px] font-semibold text-amber-200">
+                <span className="truncate">Menutup layar: {activeBlockingLabel}</span>
+                <button
+                  type="button"
+                  onClick={onCloseBlocking}
+                  className={`shrink-0 rounded bg-[#D97706] px-1.5 py-0.5 text-[10px] font-bold text-zinc-950 hover:bg-amber-400 cursor-pointer ${FOCUS_RING}`}
+                >
+                  Tutup
+                </button>
+              </span>
+            )}
+          </div>
         </section>
       </div>
 
       {/* Action Bar Terpadu ala Switcher Desk */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#262932] bg-[#16181D] p-2">
+      <div className="space-y-2 rounded-lg border border-[#262932] bg-[#16181D] p-2">
         <div className="flex flex-wrap items-center gap-2">
           <div
             role="group"
@@ -502,8 +517,8 @@ export function StudioMonitorsPanel({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#242730] pt-2">
+          <div className="flex items-center gap-2">
             <span
               className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${
                 !isPreviewMode ? 'text-zinc-400' : hasPending ? 'text-emerald-400' : 'text-zinc-400'
@@ -525,6 +540,9 @@ export function StudioMonitorsPanel({
                 Batalkan
               </button>
             )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={onTake}
@@ -554,22 +572,22 @@ export function StudioMonitorsPanel({
             >
               <Scissors size={13} aria-hidden="true" /> Cut
             </button>
-          </div>
 
-          {onClearOverlays && (
-            <>
-              <span aria-hidden="true" className="hidden sm:inline-block h-6 w-px bg-[#2A2D34]" />
-              <HoldToConfirmButton
-                onConfirm={onClearOverlays}
-                aria-label="Bersihkan semua overlay di layar (tahan untuk konfirmasi)"
-                title="Sembunyikan semua elemen grafis di layar Program"
-                fillClassName="bg-[#D97706]/35"
-                className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border border-[#D97706]/50 bg-[#D97706]/10 px-3 text-xs font-bold text-amber-200 transition-colors hover:bg-[#D97706]/20 cursor-pointer ${FOCUS_RING}`}
-              >
-                Bersihkan Layar · tahan
-              </HoldToConfirmButton>
-            </>
-          )}
+            {onClearOverlays && (
+              <>
+                <span aria-hidden="true" className="mx-0.5 hidden h-6 w-px bg-[#2A2D34] sm:inline-block" />
+                <HoldToConfirmButton
+                  onConfirm={onClearOverlays}
+                  aria-label="Bersihkan semua overlay di layar (tahan untuk konfirmasi)"
+                  title="Sembunyikan semua elemen grafis di layar Program"
+                  fillClassName="bg-[#D97706]/35"
+                  className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border border-[#D97706]/50 bg-[#D97706]/10 px-3 text-xs font-bold text-amber-200 transition-colors hover:bg-[#D97706]/20 cursor-pointer ${FOCUS_RING}`}
+                >
+                  Bersihkan Layar · tahan
+                </HoldToConfirmButton>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
