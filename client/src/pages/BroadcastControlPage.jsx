@@ -233,6 +233,19 @@ const MAIN_SCENES = [
   { id: 'sponsors', keyNum: '8', label: 'Sponsor', sub: 'Layar / Strip / Loop', icon: Sparkles }
 ]
 
+// Scenes that show a single full camera; each remembers its own Cam 1 / Cam 2.
+const CAMERA_SCENES = ['frame-standings', 'single-athlete']
+const SCENE_CAMS_STORAGE_KEY = 'fpti_scene_cams'
+
+function loadSceneCams() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SCENE_CAMS_STORAGE_KEY) || '{}')
+    return Object.fromEntries(CAMERA_SCENES.map((id) => [id, saved?.[id] === 'cam2' ? 'cam2' : 'cam1']))
+  } catch {
+    return Object.fromEntries(CAMERA_SCENES.map((id) => [id, 'cam1']))
+  }
+}
+
 const OVERLAY_TOGGLES = [
   { key: 'lowerThird', label: 'Nama Atlet', icon: Tv },
   { key: 'timer', label: 'Jam Timer', icon: Clock },
@@ -293,6 +306,9 @@ function BroadcastControlPage() {
   })
   const [userLabel, setUserLabel] = useState('Operator')
   const [prepared, setPrepared] = useState(null)
+  const [sceneCams, setSceneCams] = useState(loadSceneCams)
+  const sceneCamsRef = useRef(sceneCams)
+  sceneCamsRef.current = sceneCams
   const [obsStream, setStreamActive] = useState(null)
   const [obsRecord, setRecordActive] = useState(null)
   const [obsPending, setObsPending] = useState(null)
@@ -1532,7 +1548,11 @@ function BroadcastControlPage() {
   const applySceneAction = useCallback((sceneId, extraPatch = {}, customLabel = null) => {
     const sceneMeta = MAIN_SCENES.find((s) => s.id === sceneId)
     const label = customLabel || sceneMeta?.label || sceneId
-    const basePatch = buildScenePatch(sceneId)
+    let basePatch = buildScenePatch(sceneId)
+    const liveCamera = stageStateRef.current?.layers?.camera || {}
+    if (CAMERA_SCENES.includes(sceneId) && liveCamera.enabled && resolveCameraSources(liveCamera).cam2Configured) {
+      basePatch = mergeStudioPatch(basePatch, { layers: { camera: { program: sceneCamsRef.current[sceneId] || 'cam1' } } })
+    }
     const fullPatch = extraPatch && Object.keys(extraPatch).length > 0 ? mergeStudioPatch(basePatch, extraPatch) : basePatch
 
     if (execMode === 'preview-take') {
@@ -1582,6 +1602,34 @@ function BroadcastControlPage() {
     }, 4000)
     emitUpdate({ layers: { camera: { program } } })
   }, [emitUpdate])
+
+  // Per-scene camera on the scene cards. On the live (PGM) scene it cuts
+  // immediately; on the staged (PVW) scene it updates the pending Take;
+  // otherwise it is remembered and applied when that scene is chosen.
+  const chooseSceneCam = useCallback((sceneId, cam) => {
+    setSceneCams((prev) => {
+      const next = { ...prev, [sceneId]: cam }
+      try { localStorage.setItem(SCENE_CAMS_STORAGE_KEY, JSON.stringify(next)) } catch { /* storage full/blocked */ }
+      return next
+    })
+    if (programSceneId === sceneId) {
+      selectProgramCamera(cam)
+    } else if (prepared?.sceneId === sceneId) {
+      setPrepared((prev) => (prev ? { ...prev, patch: mergeStudioPatch(prev.patch || {}, { layers: { camera: { program: cam } } }) } : prev))
+    }
+  }, [programSceneId, prepared?.sceneId, selectProgramCamera])
+
+  // Keep the live scene's card in sync with cuts made by the header switcher or Alt+1/Alt+2.
+  const liveCameraProgram = stageState.layers?.camera?.program === 'cam2' ? 'cam2' : 'cam1'
+  useEffect(() => {
+    if (!CAMERA_SCENES.includes(programSceneId)) return
+    setSceneCams((prev) => {
+      if (prev[programSceneId] === liveCameraProgram) return prev
+      const next = { ...prev, [programSceneId]: liveCameraProgram }
+      try { localStorage.setItem(SCENE_CAMS_STORAGE_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+      return next
+    })
+  }, [programSceneId, liveCameraProgram])
 
   // Keyboard hotkeys: Esc (exit Full Studio), Alt+T (Take), 1-7 (Scenes)
   useEffect(() => {
@@ -1899,13 +1947,15 @@ function BroadcastControlPage() {
                   const Icon = scene.icon
                   const isPgm = programSceneId === scene.id
                   const isPvw = execMode === 'preview-take' && prepared?.sceneId === scene.id && !isPgm
+                  const showCamPick = CAMERA_SCENES.includes(scene.id) && Boolean(stageState.layers?.camera?.enabled)
+                  const pickedCam = isPgm ? liveCamSources.program : (sceneCams[scene.id] || 'cam1')
                   return (
+                    <div key={scene.id} className="relative">
                     <button
-                      key={scene.id}
                       type="button"
                       onClick={() => applySceneAction(scene.id)}
                       aria-pressed={isPgm || isPvw}
-                      className={`group relative overflow-hidden flex flex-col gap-1 rounded-md border px-2.5 py-2 text-left transition-colors cursor-pointer ${FOCUS_RING} ${
+                      className={`group relative overflow-hidden flex h-full w-full flex-col gap-1 rounded-md border px-2.5 py-2 text-left transition-colors cursor-pointer ${FOCUS_RING} ${
                         isPgm
                           ? 'border-[#DC2626] bg-[#DC2626]/15 text-white'
                           : isPvw
@@ -1940,8 +1990,46 @@ function BroadcastControlPage() {
                         ) : null}
                       </div>
                       <div className="truncate text-xs font-bold leading-tight">{scene.label}</div>
-                      <div className="truncate text-[10px] leading-tight text-zinc-400" title={scene.sub}>{scene.sub}</div>
+                      <div className={`truncate text-[10px] leading-tight text-zinc-400 ${showCamPick ? 'pr-[68px]' : ''}`} title={scene.sub}>{scene.sub}</div>
                     </button>
+                    {showCamPick && (
+                      <div
+                        role="group"
+                        aria-label={`Kamera untuk ${scene.label}`}
+                        className="absolute bottom-1.5 right-1.5 flex overflow-hidden rounded border border-[#2F333B] bg-[#14161A]"
+                      >
+                        {['cam1', 'cam2'].map((cam) => {
+                          const selected = (liveCamSources.cam2Configured ? pickedCam : 'cam1') === cam
+                          const unavailable = cam === 'cam2' && !liveCamSources.cam2Configured
+                          return (
+                            <button
+                              key={cam}
+                              type="button"
+                              disabled={unavailable}
+                              aria-pressed={selected}
+                              title={
+                                unavailable
+                                  ? 'Pilih perangkat Kamera 2 dulu di Persiapan → Kamera Browser'
+                                  : isPgm
+                                  ? `Ganti ke ${cam === 'cam1' ? 'Cam 1' : 'Cam 2'} sekarang (langsung tayang)`
+                                  : `${scene.label} memakai ${cam === 'cam1' ? 'Cam 1' : 'Cam 2'} saat ditayangkan`
+                              }
+                              onClick={() => chooseSceneCam(scene.id, cam)}
+                              className={`min-h-6 px-2 font-mono text-[10px] font-black cursor-pointer disabled:cursor-not-allowed disabled:opacity-35 ${FOCUS_RING} ${
+                                selected
+                                  ? isPgm
+                                    ? 'bg-[#DC2626] text-white'
+                                    : 'bg-zinc-200 text-zinc-900'
+                                  : 'text-zinc-400 hover:bg-[#1F2228] hover:text-zinc-100'
+                              }`}
+                            >
+                              {cam === 'cam1' ? 'C1' : 'C2'}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+                    </div>
                   )
                 })}
               </div>
