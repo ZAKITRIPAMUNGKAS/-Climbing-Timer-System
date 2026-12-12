@@ -224,7 +224,8 @@ export function StudioMonitorsPanel({
   previewFrameUrl = '/overlay/stage?preview=1&pv=1',
   currentObsScene = '',
   obsConnected = false,
-  socketConnected = true
+  socketConnected = true,
+  programFooterExtra = null
 }) {
   const isPreviewMode = execMode === 'preview-take'
   const pvw = usePreviewFrame(isPreviewMode ? (previewPatch || stageState || null) : null)
@@ -435,6 +436,7 @@ export function StudioMonitorsPanel({
               </span>
             )}
           </div>
+          {programFooterExtra && <div className="border-t border-[#242730] pt-2">{programFooterExtra}</div>}
         </section>
       </div>
 

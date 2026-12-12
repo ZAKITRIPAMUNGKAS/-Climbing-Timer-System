@@ -1775,6 +1775,96 @@ function BroadcastControlPage() {
   const effectiveCam = effectiveState.layers?.camera || {}
   const liveCamSources = resolveCameraSources(stageState.layers?.camera || {})
 
+  // Live camera control under the PGM monitor: ON/OFF, Cam 1 / Cam 2 cut, and
+  // the device feeding the on-air camera — so even with a single camera the
+  // source can be swapped without leaving Live Studio.
+  const liveCam = stageState.layers?.camera || {}
+  const onAirCamKey = liveCamSources.cam2Configured ? liveCamSources.program : 'cam1'
+  const onAirDeviceId = onAirCamKey === 'cam2' ? (liveCam.cam2DeviceId || '') : (liveCam.deviceId || '')
+  const setOnAirDevice = (deviceId) => {
+    if (deviceId === '__detect__') {
+      handleDetectCameras()
+      return
+    }
+    const dev = cameraDevices.find((d) => d.deviceId === deviceId)
+    const label = dev?.label || ''
+    emitUpdate({
+      layers: {
+        camera: onAirCamKey === 'cam2'
+          ? { cam2DeviceId: deviceId, cam2Label: label || 'Kamera 2' }
+          : { deviceId, deviceLabel: label || 'Kamera 1' }
+      }
+    })
+  }
+  const cameraQuickSwitch = (
+    <div className="flex flex-wrap items-center gap-1.5" aria-label="Kontrol kamera siaran">
+      <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-zinc-400">
+        <Camera size={12} aria-hidden="true" /> Kamera
+      </span>
+      <button
+        type="button"
+        onClick={() => emitUpdate({ layers: { camera: { enabled: !liveCam.enabled } } })}
+        aria-pressed={Boolean(liveCam.enabled)}
+        title={liveCam.enabled ? 'Matikan kamera browser di overlay' : 'Nyalakan kamera browser di overlay'}
+        className={`inline-flex min-h-7 items-center gap-1 rounded-md px-2 text-[11px] font-bold cursor-pointer ${FOCUS_RING} ${
+          liveCam.enabled ? 'bg-[#16A34A] text-white hover:bg-[#15803D]' : 'bg-[#2F333B] text-zinc-200 hover:bg-zinc-600'
+        }`}
+      >
+        {liveCam.enabled ? <Video size={12} aria-hidden="true" /> : <VideoOff size={12} aria-hidden="true" />}
+        {liveCam.enabled ? 'ON' : 'OFF'}
+      </button>
+      {liveCam.enabled && (
+        <>
+          <div className="flex overflow-hidden rounded-md border border-[#2F333B]" role="group" aria-label="Kamera tayang">
+            {[
+              { id: 'cam1', label: 'Cam 1', key: 'Alt+1' },
+              { id: 'cam2', label: 'Cam 2', key: 'Alt+2' }
+            ].map((cam) => {
+              const unavailable = cam.id === 'cam2' && !liveCamSources.cam2Configured
+              const active = onAirCamKey === cam.id
+              return (
+                <button
+                  key={cam.id}
+                  type="button"
+                  disabled={unavailable}
+                  aria-pressed={active}
+                  aria-busy={camProgramPending === cam.id}
+                  title={unavailable ? 'Kamera 2 belum dipilih — atur di Persiapan → Kamera Browser' : `Cut ke ${cam.label} (${cam.key}) — scene tetap`}
+                  onClick={() => selectProgramCamera(cam.id)}
+                  className={`min-h-7 px-2.5 text-[11px] font-bold cursor-pointer disabled:cursor-not-allowed disabled:opacity-35 ${FOCUS_RING} ${
+                    active ? 'bg-[#DC2626] text-white' : 'bg-[#181A1E] text-zinc-300 hover:bg-[#1F2228]'
+                  }`}
+                >
+                  {cam.label}
+                </button>
+              )
+            })}
+          </div>
+          <select
+            value={cameraDevices.some((d) => d.deviceId === onAirDeviceId) ? onAirDeviceId : ''}
+            onChange={(e) => setOnAirDevice(e.target.value)}
+            aria-label={`Perangkat untuk ${onAirCamKey === 'cam2' ? 'Cam 2' : 'Cam 1'}`}
+            title="Ganti perangkat kamera yang sedang tayang"
+            className={`min-h-7 max-w-[11rem] truncate rounded-md border border-[#2F333B] bg-[#0E0F12] px-2 text-[11px] font-semibold text-zinc-200 cursor-pointer ${FOCUS_RING}`}
+          >
+            <option value="">
+              {(onAirCamKey === 'cam2' ? liveCam.cam2Label : liveCam.deviceLabel) || 'Kamera default'}
+            </option>
+            {cameraDevices
+              .filter((d) => d.deviceId !== onAirDeviceId)
+              .map((d, idx) => (
+                <option key={d.deviceId || idx} value={d.deviceId}>
+                  {d.label || `Kamera ${idx + 1}`}
+                </option>
+              ))}
+            <option value="__detect__">{detectingCameras ? 'Mencari…' : '↻ Deteksi kamera…'}</option>
+          </select>
+          {camProgramPending && <span className="text-[10px] font-semibold text-amber-300">Menyinkronkan…</span>}
+        </>
+      )}
+    </div>
+  )
+
   const activeEventsList =
     effectiveState.activeCategory === 'speed' ? speedCompetitions : boulderCompetitions
 
@@ -1883,6 +1973,7 @@ function BroadcastControlPage() {
               streamActive={streamActive}
               recordActive={recordActive}
               currentObsScene={currentObsScene}
+              programFooterExtra={cameraQuickSwitch}
               obsConnected={obsConnected}
               socketConnected={socketConnected}
             />
@@ -1898,48 +1989,6 @@ function BroadcastControlPage() {
                       : 'Klik kartu atau tekan 1–7 untuk menaruh ke Preview, lalu tekan Take (Alt+T).'}
                   </p>
                 </div>
-                {stageState.layers?.camera?.enabled && (
-                  <div className="flex items-center gap-1.5" aria-label="Sumber kamera siaran">
-                    <span className="text-[11px] font-bold uppercase tracking-wide text-zinc-400">
-                      Kamera
-                    </span>
-                    {[
-                      { id: 'cam1', label: 'Cam 1', key: 'Alt+1' },
-                      { id: 'cam2', label: 'Cam 2', key: 'Alt+2' }
-                    ].map((cam) => {
-                      const active = liveCamSources.program === cam.id || (cam.id === 'cam1' && !liveCamSources.cam2Configured)
-                      const unavailable = cam.id === 'cam2' && !liveCamSources.cam2Configured
-                      return (
-                        <button
-                          key={cam.id}
-                          type="button"
-                          disabled={unavailable}
-                          title={
-                            unavailable
-                              ? 'Pilih perangkat Kamera 2 sekali di Persiapan → Kamera Browser, setelah itu bisa ganti langsung dari sini'
-                              : `Cut kamera live (${cam.key}) — scene tetap, tanpa Take`
-                          }
-                          aria-pressed={active}
-                          aria-busy={camProgramPending === cam.id}
-                          onClick={() => selectProgramCamera(cam.id)}
-                          className={`min-h-8 rounded-md border px-2.5 text-xs font-bold cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING} ${
-                            active
-                              ? 'border-[#DC2626] bg-[#DC2626]/15 text-white'
-                              : 'border-[#2F333B] bg-[#181A1E] text-zinc-300 hover:border-zinc-500'
-                          }`}
-                        >
-                          {cam.label}
-                          <kbd className="ml-1.5 hidden font-mono text-[9px] font-semibold text-zinc-500 sm:inline">{cam.key}</kbd>
-                        </button>
-                      )
-                    })}
-                    {camProgramPending && (
-                      <span className="text-[10px] font-semibold text-amber-300">
-                        Menyinkronkan…
-                      </span>
-                    )}
-                  </div>
-                )}
               </div>
 
               <div className={`grid grid-cols-2 gap-1.5 sm:grid-cols-4 ${pgmExpanded ? 'xl:grid-cols-8' : ''}`}>
