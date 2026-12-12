@@ -149,6 +149,17 @@ const DEFAULT_STAGE_STATE = {
 /**
  * MasterStageOverlay — World-Class Broadcast Graphics Stage (Solo Raya 2026 Cobalt & Crisp White System)
  */
+
+// Single-feed layouts (frame + PiP) open only the Program camera, so a Cam 2
+// cut re-opens the device instead of being ignored.
+function programCameraProps(camera = {}) {
+  const src = resolveCameraSources(camera || {})
+  const useCam2 = src.cam2Configured && src.program === 'cam2'
+  return useCam2
+    ? { deviceId: src.cam2DeviceId, deviceLabel: camera.cam2Label || '', streamUrl: src.cam2StreamUrl, allowDefaultFallback: false }
+    : { deviceId: src.cam1DeviceId, deviceLabel: camera.deviceLabel || '', streamUrl: src.cam1StreamUrl }
+}
+
 function MasterStageOverlay() {
   const [searchParams] = useSearchParams()
   const isolatedPreview = searchParams.get('pv') === '1'
@@ -820,9 +831,14 @@ function MasterStageOverlay() {
   const cameraCam2Configured = camSources.cam2Configured
   const [displayProgram, setDisplayProgram] = useState('cam1')
   const [cameraReady, setCameraReady] = useState({ cam1: false, cam2: false })
+  // When Cam 2 cannot open while Cam 1 is running (device busy / USB
+  // bandwidth), fall back to opening only the Program camera. Switching then
+  // takes ~1 s of re-open instead of silently staying on Cam 1.
+  const [cam2DualFailed, setCam2DualFailed] = useState(false)
 
   useEffect(() => {
     setCameraReady({ cam1: false, cam2: false })
+    setCam2DualFailed(false)
     setDisplayProgram('cam1')
   }, [
     layers.camera?.enabled,
@@ -832,13 +848,18 @@ function MasterStageOverlay() {
     camSources.cam2StreamUrl
   ])
 
+  const cameraSingleFeed = cameraCam2Configured && cam2DualFailed
+
   useEffect(() => {
     if (!cameraCam2Configured || cameraProgram === 'cam1') {
       setDisplayProgram('cam1')
       return
     }
-    if (cameraReady.cam2 || isolatedPreview) setDisplayProgram('cam2')
-  }, [cameraCam2Configured, cameraProgram, cameraReady.cam2, isolatedPreview])
+    if (cameraReady.cam2 || isolatedPreview || cameraSingleFeed) setDisplayProgram('cam2')
+  }, [cameraCam2Configured, cameraProgram, cameraReady.cam2, isolatedPreview, cameraSingleFeed])
+
+  const showCam1Feed = !cameraSingleFeed || cameraProgram === 'cam1'
+  const showCam2Feed = cameraCam2Configured && (!cameraSingleFeed || cameraProgram === 'cam2')
 
   const isFrameMode = layoutMode === 'frame-leaderboard'
   const isObservationMode = layoutMode === 'observation'
@@ -998,31 +1019,39 @@ function MasterStageOverlay() {
             layoutMode !== 'pip-leaderboard' &&
             !['split-2', 'split-3', 'split-4'].includes(layoutMode) && (
             <>
-              <BroadcastCameraFeed
-                deviceId={camSources.cam1DeviceId}
-                deviceLabel={layers.camera.deviceLabel}
-                streamUrl={camSources.cam1StreamUrl}
-                lutConfig={displayProgram === 'cam1' || !cameraCam2Configured ? stageState.cameraLut : null}
-                mirror={Boolean(layers.camera.mirror)}
-                previewOnly={isolatedPreview}
-                onReady={() =>
-                  setCameraReady((prev) => (prev.cam1 ? prev : { ...prev, cam1: true }))
-                }
-                className={`absolute inset-0 z-0 pointer-events-none ${
-                  cameraCam2Configured && displayProgram === 'cam2' ? 'invisible' : ''
-                }`}
-              />
-              {cameraCam2Configured && (
+              {showCam1Feed && (
                 <BroadcastCameraFeed
+                  key="cam1"
+                  deviceId={camSources.cam1DeviceId}
+                  deviceLabel={layers.camera.deviceLabel}
+                  streamUrl={camSources.cam1StreamUrl}
+                  lutConfig={displayProgram === 'cam1' || !cameraCam2Configured ? stageState.cameraLut : null}
+                  mirror={Boolean(layers.camera.mirror)}
+                  previewOnly={isolatedPreview}
+                  onReady={() =>
+                    setCameraReady((prev) => (prev.cam1 ? prev : { ...prev, cam1: true }))
+                  }
+                  className={`absolute inset-0 z-0 pointer-events-none ${
+                    cameraCam2Configured && displayProgram === 'cam2' ? 'invisible' : ''
+                  }`}
+                />
+              )}
+              {showCam2Feed && (
+                <BroadcastCameraFeed
+                  key={cameraSingleFeed ? 'cam2-single' : 'cam2'}
                   deviceId={camSources.cam2DeviceId}
                   deviceLabel={layers.camera.cam2Label || layers.camera.deviceLabel}
                   streamUrl={camSources.cam2StreamUrl}
                   lutConfig={displayProgram === 'cam2' ? stageState.cameraLut : null}
                   mirror={Boolean(layers.camera.mirror)}
                   previewOnly={isolatedPreview}
+                  allowDefaultFallback={false}
                   onReady={() =>
                     setCameraReady((prev) => (prev.cam2 ? prev : { ...prev, cam2: true }))
                   }
+                  onError={() => {
+                    if (!cameraSingleFeed) setCam2DualFailed(true)
+                  }}
                   className={`absolute inset-0 z-0 pointer-events-none ${
                     displayProgram === 'cam2' ? '' : 'invisible'
                   }`}
@@ -1691,9 +1720,7 @@ function SoloRayaFrameWithLeaderboard({
         <BroadcastPlate tone="camera" className="relative z-10 flex h-full w-full min-h-0 flex-col overflow-hidden">
           {camera?.enabled && (
             <BroadcastCameraFeed
-              deviceId={camera.deviceId}
-              deviceLabel={camera.deviceLabel}
-              streamUrl={camera.streamUrl}
+              {...programCameraProps(camera)}
               lutConfig={cameraLut}
               mirror={Boolean(camera.mirror)}
               previewOnly={isolatedPreview}
@@ -1847,9 +1874,7 @@ function SplitScreenHud({
             <BroadcastPlate tone="camera" className="relative z-10 w-full h-full flex flex-col justify-between p-3.5 overflow-hidden">
               {camera?.enabled && (
                 <BroadcastCameraFeed
-                  deviceId={camera.deviceId}
-                  deviceLabel={camera.deviceLabel}
-                  streamUrl={camera.streamUrl}
+                  {...programCameraProps(camera)}
                   lutConfig={cameraLut}
                   mirror={Boolean(camera.mirror)}
                   previewOnly={isolatedPreview}

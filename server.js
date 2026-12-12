@@ -165,6 +165,11 @@
                             ...parsed,
                             config: { ...boulderState.config, ...(parsed.config || {}) }
                         };
+                        // A running timer survives a Passenger restart/spin-down:
+                        // resume the loop so phase changes keep happening.
+                        if (!IS_VERCEL && boulderState.phase !== 'IDLE' && !boulderState.isPaused && boulderState.endsAt && !boulderTimerInterval) {
+                            startBoulderTimerLoop();
+                        }
                     }
                 } catch (e) {
                     console.warn(`[DB] Invalid ${row.setting_key} JSON:`, e.message);
@@ -6155,16 +6160,12 @@ app.get('/berita/:id', async (req, res, next) => {
             boulderBroadcastState();
         } else if (action === 'skipPhase') {
             if (boulderState.phase === 'CLIMBING') {
-                boulderState.phase = 'REST';
-                boulderState.timeLeft = boulderState.config.restDuration;
-                boulderState.endsAt = Date.now() + boulderState.timeLeft * 1000;
-                boulderState.lastSoundPlayed = null;
+                setBoulderPhase('REST', boulderState.config.restDuration);
+                if (boulderState.isPaused) boulderState.endsAt = null;
                 boulderIo.emit('play-sound', { type: 'finish' });
             } else if (boulderState.phase === 'REST') {
-                boulderState.phase = 'CLIMBING';
-                boulderState.timeLeft = boulderState.config.climbDuration;
-                boulderState.endsAt = Date.now() + boulderState.timeLeft * 1000;
-                boulderState.lastSoundPlayed = null;
+                setBoulderPhase('CLIMBING', boulderState.config.climbDuration);
+                if (boulderState.isPaused) boulderState.endsAt = null;
                 boulderIo.emit('play-sound', { type: 'start' });
             }
             boulderBroadcastState();
@@ -6189,30 +6190,42 @@ app.get('/berita/:id', async (req, res, next) => {
         return getComputedBoulderState();
     }
 
+    function setBoulderPhase(phase, seconds) {
+        boulderState.phase = phase;
+        boulderState.timeLeft = seconds;
+        boulderState.endsAt = Date.now() + seconds * 1000;
+        boulderState.lastSoundPlayed = null;
+    }
+
+    // The deadline (endsAt) is the single source of truth: timeLeft is derived
+    // from it on every tick, and every phase change sets a fresh deadline.
+    // Previously the loop decremented timeLeft by itself while clients read
+    // endsAt, which was never renewed on automatic CLIMBING<->REST changes, so
+    // the overlay froze at 0:00 after the first climb. Ticking at 250 ms keeps
+    // second boundaries (and countdown beeps) from being skipped by jitter.
     function startBoulderTimerLoop() {
         if (boulderTimerInterval) {
             clearInterval(boulderTimerInterval);
         }
+        let lastEmitKey = '';
 
         boulderTimerInterval = setInterval(() => {
             if (boulderState.isPaused || boulderState.phase === "IDLE") {
-                boulderBroadcastState();
                 return;
             }
 
+            if (!boulderState.endsAt) {
+                boulderState.endsAt = Date.now() + Math.max(0, boulderState.timeLeft) * 1000;
+            }
+            boulderState.timeLeft = Math.max(0, Math.ceil((boulderState.endsAt - Date.now()) / 1000));
             const currentTime = boulderState.timeLeft;
 
             // LOGIKA AUDIO TRIGGERS
-            if (boulderState.phase === "CLIMBING" && !boulderState.isPaused) {
+            if (boulderState.phase === "CLIMBING") {
                 if (currentTime === boulderState.config.warningTime && boulderState.lastSoundPlayed !== 'warning') {
                     boulderIo.emit('play-sound', { type: 'warning' });
                     boulderState.lastSoundPlayed = 'warning';
                 }
-                
-                if (currentTime === boulderState.config.countdownTime + 1) {
-                    boulderState.lastSoundPlayed = null;
-                }
-                
                 if (currentTime <= boulderState.config.countdownTime && currentTime > 0) {
                     const expectedSoundKey = `countdown-${currentTime}`;
                     if (boulderState.lastSoundPlayed !== expectedSoundKey) {
@@ -6222,29 +6235,30 @@ app.get('/berita/:id', async (req, res, next) => {
                 }
             }
 
-            if (boulderState.timeLeft > 0) {
-                boulderState.timeLeft--;
-            }
-
             // LOGIKA PERPINDAHAN FASE
-            if (boulderState.timeLeft <= 0) {
+            let phaseChanged = false;
+            if (currentTime <= 0) {
+                phaseChanged = true;
                 if (boulderState.phase === "CLIMBING") {
-                    boulderState.phase = "REST";
-                    boulderState.timeLeft = boulderState.config.restDuration;
-                    boulderState.lastSoundPlayed = null;
+                    setBoulderPhase("REST", boulderState.config.restDuration);
                     setTimeout(() => {
                         boulderIo.emit('play-sound', { type: 'finish' });
                     }, 300);
                 } else if (boulderState.phase === "REST") {
-                    boulderState.phase = "CLIMBING";
-                    boulderState.timeLeft = boulderState.config.climbDuration;
-                    boulderState.lastSoundPlayed = null;
+                    setBoulderPhase("CLIMBING", boulderState.config.climbDuration);
                     boulderIo.emit('play-sound', { type: 'start' });
                 }
             }
 
-            boulderBroadcastState();
-        }, 1000);
+            const emitKey = `${boulderState.phase}:${boulderState.timeLeft}`;
+            if (phaseChanged) {
+                lastEmitKey = emitKey;
+                boulderBroadcastState();
+            } else if (emitKey !== lastEmitKey) {
+                lastEmitKey = emitKey;
+                boulderIo.emit('sync-time', getComputedBoulderState());
+            }
+        }, 250);
     }
 
     // ============================================
@@ -6394,12 +6408,7 @@ app.get('/berita/:id', async (req, res, next) => {
         console.log('[BOULDER] Client connected:', socket.id);
         
         // Send current state to newly connected client
-        socket.emit('sync-time', {
-            phase: boulderState.phase,
-            timeLeft: boulderState.timeLeft,
-            isPaused: boulderState.isPaused,
-            config: boulderState.config
-        });
+        socket.emit('sync-time', getComputedBoulderState());
 
         socket.on('startTimer', () => applyBoulderTimerCommand({ action: 'startTimer' }));
         socket.on('pauseTimer', () => applyBoulderTimerCommand({ action: 'pauseTimer' }));

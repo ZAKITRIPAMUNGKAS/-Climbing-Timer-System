@@ -55,6 +55,10 @@ export function getStudioCommand(event) {
       event.target?.isContentEditable ||
       event.target?.closest?.('input, textarea, select, button, a, summary, [role="button"], [role="switch"], [role="tab"], dialog')) return null
   if (event.altKey && !event.shiftKey && event.code === 'KeyT') return 'take'
+  // Alt+1 / Alt+2: live cut between Cam 1 and Cam 2 without leaving the scene
+  if (event.altKey && !event.shiftKey && (event.code === 'Digit1' || event.code === 'Digit2')) {
+    return `camera:${event.code.slice(5)}`
+  }
   if (!event.altKey && !event.shiftKey && /^Digit[1-7]$/.test(event.code || '')) {
     return `scene:${event.code.slice(5)}`
   }

@@ -1598,6 +1598,15 @@ function BroadcastControlPage() {
         takePrepared()
         return
       }
+      if (cmd.startsWith('camera:')) {
+        const cam = `cam${cmd.slice(7)}`
+        const cams = resolveCameraSources(stageStateRef.current?.layers?.camera || {})
+        if (stageStateRef.current?.layers?.camera?.enabled && (cam === 'cam1' || cams.cam2Configured)) {
+          event.preventDefault()
+          selectProgramCamera(cam)
+        }
+        return
+      }
       if (cmd.startsWith('scene:')) {
         const idx = Number(cmd.slice(6)) - 1
         const scene = MAIN_SCENES[idx]
@@ -1609,7 +1618,7 @@ function BroadcastControlPage() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [fullStudioMode, mainTab, showGuideModal, localServerModalOpen, execMode, canTake, takePrepared, applySceneAction])
+  }, [fullStudioMode, mainTab, showGuideModal, localServerModalOpen, execMode, canTake, takePrepared, applySceneAction, selectProgramCamera])
 
   const handleRunPlaylistCue = (item) => {
     const sceneId = getCueScene(item.sceneId)
@@ -1841,31 +1850,38 @@ function BroadcastControlPage() {
                       : 'Klik kartu atau tekan 1–7 untuk menaruh ke Preview, lalu tekan Take (Alt+T).'}
                   </p>
                 </div>
-                {stageState.layers?.camera?.enabled && liveCamSources.cam2Configured && (
+                {stageState.layers?.camera?.enabled && (
                   <div className="flex items-center gap-1.5" aria-label="Sumber kamera siaran">
                     <span className="text-[11px] font-bold uppercase tracking-wide text-zinc-400">
                       Kamera
                     </span>
                     {[
-                      { id: 'cam1', label: 'Cam 1' },
-                      { id: 'cam2', label: 'Cam 2' }
+                      { id: 'cam1', label: 'Cam 1', key: 'Alt+1' },
+                      { id: 'cam2', label: 'Cam 2', key: 'Alt+2' }
                     ].map((cam) => {
-                      const active = liveCamSources.program === cam.id
+                      const active = liveCamSources.program === cam.id || (cam.id === 'cam1' && !liveCamSources.cam2Configured)
+                      const unavailable = cam.id === 'cam2' && !liveCamSources.cam2Configured
                       return (
                         <button
                           key={cam.id}
                           type="button"
-                          title="Cut sumber kamera live — langsung ke program, tanpa Take"
+                          disabled={unavailable}
+                          title={
+                            unavailable
+                              ? 'Pilih perangkat Kamera 2 sekali di Persiapan → Kamera Browser, setelah itu bisa ganti langsung dari sini'
+                              : `Cut kamera live (${cam.key}) — scene tetap, tanpa Take`
+                          }
                           aria-pressed={active}
                           aria-busy={camProgramPending === cam.id}
                           onClick={() => selectProgramCamera(cam.id)}
-                          className={`min-h-8 rounded-md border px-2.5 text-xs font-bold cursor-pointer ${FOCUS_RING} ${
+                          className={`min-h-8 rounded-md border px-2.5 text-xs font-bold cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING} ${
                             active
                               ? 'border-[#DC2626] bg-[#DC2626]/15 text-white'
                               : 'border-[#2F333B] bg-[#181A1E] text-zinc-300 hover:border-zinc-500'
                           }`}
                         >
                           {cam.label}
+                          <kbd className="ml-1.5 hidden font-mono text-[9px] font-semibold text-zinc-500 sm:inline">{cam.key}</kbd>
                         </button>
                       )
                     })}

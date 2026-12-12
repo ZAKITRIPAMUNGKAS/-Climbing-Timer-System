@@ -13,6 +13,8 @@ export function BroadcastCameraFeed({
   previewOnly = false,
   lutConfig = null,
   onReady = null,
+  onError = null,
+  allowDefaultFallback = true,
   className = ''
 }) {
   const videoRef = useRef(null)
@@ -22,6 +24,8 @@ export function BroadcastCameraFeed({
   lutParamsRef.current = lutConfig
   const onReadyRef = useRef(onReady)
   onReadyRef.current = onReady
+  const onErrorRef = useRef(onError)
+  onErrorRef.current = onError
   const [camError, setCamError] = useState('')
   const [lutReady, setLutReady] = useState(false)
   const cleanUrl = String(streamUrl || '').trim()
@@ -45,32 +49,68 @@ export function BroadcastCameraFeed({
     let cancelled = false
     let activeStream = null
 
-    const acquireStream = async () => {
-      const baseVideo = { width: { ideal: 1920 }, height: { ideal: 1080 } }
-      if (!deviceId) {
-        return navigator.mediaDevices.getUserMedia({ audio: false, video: baseVideo })
-      }
-      try {
-        return await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: { deviceId: { exact: deviceId }, ...baseVideo }
-        })
-      } catch (err) {
-        if (err?.name !== 'OverconstrainedError' && err?.name !== 'NotFoundError') throw err
-        // Cross-browser/OBS fallback: match by deviceLabel if available, else default camera
-        if (deviceLabel && navigator.mediaDevices?.enumerateDevices) {
-          const all = await navigator.mediaDevices.enumerateDevices()
-          const matched = all.find(
-            (d) => d.kind === 'videoinput' && d.label && d.label.toLowerCase() === deviceLabel.toLowerCase()
-          )
-          if (matched?.deviceId) {
-            return navigator.mediaDevices.getUserMedia({
-              audio: false,
-              video: { deviceId: { exact: matched.deviceId }, ...baseVideo }
-            })
+    // Two USB cameras at 1080p often exceed one USB controller's bandwidth,
+    // and Windows reports that as NotReadableError. Step the resolution down
+    // before giving up, and retry briefly while another feed releases a device.
+    const RESOLUTIONS = [
+      { width: { ideal: 1920 }, height: { ideal: 1080 } },
+      { width: { ideal: 1280 }, height: { ideal: 720 } },
+      {}
+    ]
+    const RETRYABLE = new Set(['NotReadableError', 'OverconstrainedError', 'AbortError', 'TrackStartError'])
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+    const openDevice = async (videoBase) => {
+      let lastErr = null
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        for (const res of RESOLUTIONS) {
+          if (cancelled) throw new DOMException('cancelled', 'AbortError')
+          try {
+            return await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...videoBase, ...res } })
+          } catch (err) {
+            lastErr = err
+            if (!RETRYABLE.has(err?.name)) throw err
           }
         }
-        return navigator.mediaDevices.getUserMedia({ audio: false, video: baseVideo })
+        if (lastErr?.name !== 'NotReadableError' && lastErr?.name !== 'AbortError') break
+        await wait(700)
+      }
+      throw lastErr
+    }
+
+    const acquireStream = async () => {
+      if (!deviceId) {
+        return openDevice({})
+      }
+      try {
+        return await openDevice({ deviceId: { exact: deviceId } })
+      } catch (err) {
+        if (err?.name !== 'OverconstrainedError' && err?.name !== 'NotFoundError') throw err
+        // Device IDs differ per browser (Chrome vs OBS): match by label instead.
+        // Labels stay empty until this page has opened any camera once, so a
+        // default stream is opened to unlock them when needed.
+        let unlockStream = null
+        const findByLabel = async () => {
+          if (!deviceLabel || !navigator.mediaDevices?.enumerateDevices) return null
+          const all = await navigator.mediaDevices.enumerateDevices()
+          return all.find(
+            (d) => d.kind === 'videoinput' && d.label && d.label.toLowerCase() === deviceLabel.toLowerCase()
+          ) || null
+        }
+        let matched = await findByLabel()
+        if (!matched && deviceLabel) {
+          unlockStream = await openDevice({}).catch(() => null)
+          matched = await findByLabel()
+        }
+        if (matched?.deviceId) {
+          if (unlockStream) unlockStream.getTracks().forEach((t) => t.stop())
+          return openDevice({ deviceId: { exact: matched.deviceId } })
+        }
+        // Cam 1 may show the default camera; Cam 2 must not, otherwise it
+        // silently mirrors Cam 1 and the switch looks broken.
+        if (allowDefaultFallback) return unlockStream || openDevice({})
+        if (unlockStream) unlockStream.getTracks().forEach((t) => t.stop())
+        throw err
       }
     }
 
@@ -88,7 +128,15 @@ export function BroadcastCameraFeed({
         }
       } catch (err) {
         if (!cancelled) {
-          setCamError(err?.name === 'NotAllowedError' ? 'Izin kamera belum diberikan' : 'Kamera tidak tersedia')
+          console.warn('[Camera] gagal membuka', deviceLabel || deviceId || 'default', err?.name, err?.message)
+          const messages = {
+            NotAllowedError: 'Izin kamera belum diberikan',
+            NotReadableError: 'Kamera sedang dipakai aplikasi lain / bandwidth USB penuh',
+            OverconstrainedError: 'Kamera tidak ditemukan di perangkat ini',
+            NotFoundError: 'Kamera tidak ditemukan di perangkat ini'
+          }
+          setCamError(`${messages[err?.name] || 'Kamera tidak tersedia'}${deviceLabel ? ` (${deviceLabel})` : ''}`)
+          if (onErrorRef.current) onErrorRef.current(err)
         }
       }
     }
@@ -104,7 +152,7 @@ export function BroadcastCameraFeed({
         videoRef.current.srcObject = null
       }
     }
-  }, [deviceId, deviceLabel, cleanUrl, previewOnly])
+  }, [deviceId, deviceLabel, cleanUrl, previewOnly, allowDefaultFallback])
 
   useEffect(() => {
     setLutReady(false)
