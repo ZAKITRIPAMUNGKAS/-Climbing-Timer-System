@@ -32,7 +32,7 @@ class SocketManager {
       reconnectionDelayMax: 5000,
       reconnectionAttempts: this.maxReconnectAttempts,
       timeout: 20000,
-      transports: ['websocket', 'polling']
+      transports: ['polling', 'websocket']
     })
 
     this.setupEventHandlers()

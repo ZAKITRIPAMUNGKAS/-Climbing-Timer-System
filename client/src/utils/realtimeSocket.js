@@ -65,7 +65,9 @@ class SupabaseSocketAdapter {
       // Fallback transparently to local Socket.IO server
       this._fallbackSocket = socketIoClient(this.namespace, {
         reconnection: true,
-        transports: ['websocket', 'polling']
+        // Polling first, then upgrade: shared hosting (LiteSpeed) may block a direct
+        // websocket, and socket.io-client 4.8 does not fall back on its own.
+        transports: ['polling', 'websocket']
       })
       for (const [ev, cbs] of this.listeners.entries()) {
         for (const cb of cbs) this._fallbackSocket.on(ev, cb)

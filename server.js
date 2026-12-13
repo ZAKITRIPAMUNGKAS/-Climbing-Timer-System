@@ -96,7 +96,11 @@
         }, pool);
 
     // Session configuration (scoped strictly to auth-sensitive routes so static/public GETs never exhaust DB pool)
-    const isPassenger = Boolean(process.env.PASSENGER_APP_ENV || process.env.IN_PASSENGER);
+    // cPanel runs the app through Phusion Passenger or LiteSpeed lsnode.js. Neither makes
+    // this file require.main, so detect both; otherwise server.listen() is skipped and the
+    // host serves the bare Express app without Socket.IO or the boulder timer loop.
+    const isLsnode = /lsnode/i.test((require.main && require.main.filename) || '') || Boolean(process.env.LSNODE_SOCKET);
+    const isPassenger = Boolean(process.env.PASSENGER_APP_ENV || process.env.IN_PASSENGER) || isLsnode;
     const sessionMiddleware = session({
         secret: process.env.SESSION_SECRET || 'fpti-karanganyar-secret-key-change-in-production',
         store: sessionStore,
